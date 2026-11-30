@@ -63,16 +63,16 @@ it('gives the fast-checked fields to safe() and validated() in a form request ho
     $request->validateResolved();
 
     $native = Validator::make($data, [
-        'interactions' => 'array|max:400',
-        'interactions.*' => 'filled',
-        'questions' => 'array|max:400',
-        'questions.*' => 'filled',
-        'items' => 'array',
-        'items.*.n' => 'required|integer',
-        'timeShift' => 'nullable|numeric',
-        'note' => 'string|exclude_if:mode,skip',
-        'mode' => 'nullable|string',
-        'translate_content' => 'nullable|boolean',
+        'interactions' => ['array', 'max:400'],
+        'interactions.*' => ['filled'],
+        'questions' => ['array', 'max:400'],
+        'questions.*' => ['filled'],
+        'items' => ['array'],
+        'items.*.n' => ['required', 'integer'],
+        'timeShift' => ['nullable', 'numeric'],
+        'note' => ['string', 'exclude_if:mode,skip'],
+        'mode' => ['nullable', 'string'],
+        'translate_content' => ['nullable', 'boolean'],
     ]);
 
     expect($request->validatedInHook)->toBe($expected)
