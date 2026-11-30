@@ -7,10 +7,9 @@ use SanderMuller\FluentValidation\FluentSchema;
 use SanderMuller\FluentValidation\HasFluentRules;
 
 /**
- * A form request that reads safe() and validated() in an after hook. The
- * shape follows a hihaho request: flat fields and array fields that pass a
- * fast check, a wildcard item field, and a field that an exclude rule drops.
- * A subclass decides how the hook is added.
+ * A form request that reads safe() and validated() in an after hook. It has
+ * flat and array fields that pass a fast check, a wildcard item field, and a
+ * field that an exclude rule drops. A subclass adds the hook.
  */
 abstract class AfterHookFluentFormRequest extends FormRequest
 {
@@ -21,8 +20,6 @@ abstract class AfterHookFluentFormRequest extends FormRequest
 
     /** @var array<array-key, mixed>|null */
     public ?array $validatedInHook = null;
-
-    public ?bool $translateInHook = null;
 
     /** @return array<string, mixed> */
     public function schema(FluentSchema $rules): array
@@ -44,6 +41,5 @@ abstract class AfterHookFluentFormRequest extends FormRequest
     {
         $this->safeInHook = $this->safe()->all();
         $this->validatedInHook = $this->validated();
-        $this->translateInHook = $this->safe()->boolean('translate_content');
     }
 }

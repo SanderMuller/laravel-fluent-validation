@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterHookFluentFormRequest;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterHookFluentValidator;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterMethodAfterHookFluentFormRequest;
@@ -12,20 +13,6 @@ use SanderMuller\FluentValidation\Tests\Fixtures\WithValidatorAfterHookFluentFor
 // check before Laravel's loop. Laravel runs the after hooks inside passes(),
 // so validated() and safe() in a hook must already see those rules again.
 // =========================================================================
-
-/**
- * @param  class-string<AfterHookFluentFormRequest>  $class
- * @param  array<string, mixed>  $data
- */
-function validatedAfterHookRequest(string $class, array $data): AfterHookFluentFormRequest
-{
-    $request = $class::createFrom(Request::create('/test', 'POST', $data));
-    $request->setContainer(app());
-    $request->setRedirector(resolve(Redirector::class));
-    $request->validateResolved();
-
-    return $request;
-}
 
 /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
 function afterHookCases(): array
@@ -39,7 +26,8 @@ function afterHookCases(): array
         'translate_content' => true,
     ];
 
-    // Laravel's validated() puts a key with wildcard children after the others.
+    // Laravel's validated() puts a key with wildcard children after the others,
+    // the form request test asserts this against Laravel's own validator.
     return [
         'an exclude rule that fires' => [
             [...$data, 'mode' => 'skip'],
@@ -67,21 +55,34 @@ function afterHookCases(): array
     ];
 }
 
-foreach ([
+/** @param  class-string<AfterHookFluentFormRequest>  $class */
+it('gives the fast-checked fields to safe() and validated() in a form request hook', function (string $class, array $data, array $expected): void {
+    $request = $class::createFrom(Request::create('/test', 'POST', $data));
+    $request->setContainer(app());
+    $request->setRedirector(resolve(Redirector::class));
+    $request->validateResolved();
+
+    $native = Validator::make($data, [
+        'interactions' => 'array|max:400',
+        'interactions.*' => 'filled',
+        'questions' => 'array|max:400',
+        'questions.*' => 'filled',
+        'items' => 'array',
+        'items.*.n' => 'required|integer',
+        'timeShift' => 'nullable|numeric',
+        'note' => 'string|exclude_if:mode,skip',
+        'mode' => 'nullable|string',
+        'translate_content' => 'nullable|boolean',
+    ]);
+
+    expect($request->validatedInHook)->toBe($expected)
+        ->and($request->safeInHook)->toBe($expected)
+        ->and($request->validated())->toBe($expected)
+        ->and($native->validated())->toBe($expected);
+})->with([
     'withValidator()' => WithValidatorAfterHookFluentFormRequest::class,
     'after()' => AfterMethodAfterHookFluentFormRequest::class,
-] as $hook => $class) {
-    foreach (afterHookCases() as $name => [$data, $expected]) {
-        it("gives the fast-checked fields to safe() and validated() in a form request hook from {$hook}: {$name}", function () use ($class, $data, $expected): void {
-            $request = validatedAfterHookRequest($class, $data);
-
-            expect($request->validatedInHook)->toBe($expected)
-                ->and($request->safeInHook)->toBe($expected)
-                ->and($request->translateInHook)->toBeTrue()
-                ->and($request->validated())->toBe($expected);
-        });
-    }
-}
+])->with(afterHookCases());
 
 it('gives the fast-checked fields to validated() in a FluentValidator after hook', function (string $mode, array $expected): void {
     $validator = new AfterHookFluentValidator([

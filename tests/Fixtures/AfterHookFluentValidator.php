@@ -6,7 +6,7 @@ use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\FluentValidator;
 
 /**
- * A FluentValidator that reads validated() in an after hook.
+ * The factory does not make it, so validated() keeps the rule order.
  */
 final class AfterHookFluentValidator extends FluentValidator
 {
