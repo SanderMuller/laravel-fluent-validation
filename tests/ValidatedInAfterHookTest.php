@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterHookFluentFormRequest;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterHookFluentValidator;
 use SanderMuller\FluentValidation\Tests\Fixtures\AfterMethodAfterHookFluentFormRequest;
+use SanderMuller\FluentValidation\Tests\Fixtures\ExcludedItemAfterHookFluentFormRequest;
 use SanderMuller\FluentValidation\Tests\Fixtures\WithValidatorAfterHookFluentFormRequest;
 
 // =========================================================================
@@ -111,4 +112,19 @@ it('gives the fast-checked fields to validated() in a FluentValidator after hook
         'mode' => 'keep',
         'translate_content' => true,
     ]],
+]);
+
+// The expected arrays match Laravel, see FixtureFormRequestParityTest.
+it('leaves the rules below an item that Laravel excludes out of validated() in a hook', function (array $data, array $expected): void {
+    $request = ExcludedItemAfterHookFluentFormRequest::createFrom(Request::create('/test', 'POST', $data));
+    $request->setContainer(app());
+    $request->setRedirector(resolve(Redirector::class));
+    $request->validateResolved();
+
+    expect($request->validatedInHook)->toBe($expected)
+        ->and($request->safeInHook)->toBe($expected)
+        ->and($request->validated())->toBe($expected);
+})->with([
+    'every item excluded' => [['items' => [['status' => 'drop', 'note' => 'n'], ['status' => 'drop']]], ['items' => []]],
+    'the item with the key kept' => [['items' => [['status' => 'keep', 'note' => 'n'], ['status' => 'drop']]], ['items' => [['note' => 'n']]]],
 ]);
