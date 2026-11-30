@@ -165,19 +165,30 @@ class OptimizedValidator extends MemoizingValidator
             return $this->finalizeWithoutParent();
         }
 
-        $result = $this->excludedAttributes === [] ? parent::passes() : $this->passesBeforeAfterHooks();
+        try {
+            return $this->passesBeforeAfterHooks($removedRules, $originalRules);
+        } finally {
+            $this->restoreRemovedRules($removedRules, $originalRules);
+        }
+    }
 
-        // Restore fast-checked rules in their original order, so validated()
-        // returns their data in rule order. (Excluded rules are intentionally
-        // NOT restored, nor are the rules below a path Laravel excluded.)
+    /**
+     * Restores the fast-checked rules in their original order, so validated()
+     * returns their data in rule order. Excluded rules are intentionally NOT
+     * restored, nor are the rules below a path Laravel excluded. Running it
+     * again gives the same rules.
+     *
+     * @param  array<string, mixed>  $removedRules
+     * @param  array<array-key, mixed>  $originalRules
+     */
+    private function restoreRemovedRules(array $removedRules, array $originalRules): void
+    {
         if ($this->excludeAttributes !== []) {
             $removedRules = array_filter($removedRules, fn (string $attribute): bool => ! $this->shouldBeExcluded($attribute), ARRAY_FILTER_USE_KEY);
         }
 
         $kept = $this->rules + $removedRules;
         $this->rules = array_replace(array_intersect_key($originalRules, $kept), $kept);
-
-        return $result;
     }
 
     /**
@@ -203,13 +214,25 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * Laravel removes the data of the excluded attributes after its loop and
-     * before the after hooks, so the data goes in a hook that runs first.
+     * Laravel runs the after hooks inside its passes(), so a hook that runs
+     * first restores the fast-checked rules for validated() and safe() in the
+     * hooks. Laravel removes the data of the excluded attributes after its
+     * loop and before the after hooks, so that data goes in the same hook.
+     *
+     * @param  array<string, mixed>  $removedRules
+     * @param  array<array-key, mixed>  $originalRules
      */
-    private function passesBeforeAfterHooks(): bool
+    private function passesBeforeAfterHooks(array $removedRules, array $originalRules): bool
     {
+        if ($this->after === [] && $this->excludedAttributes === []) {
+            return parent::passes();
+        }
+
         $after = $this->after;
-        $this->after = [$this->removeExcludedAttributes(...), ...$after];
+        $this->after = [function () use ($removedRules, $originalRules): void {
+            $this->removeExcludedAttributes();
+            $this->restoreRemovedRules($removedRules, $originalRules);
+        }, ...$after];
 
         try {
             return parent::passes();
