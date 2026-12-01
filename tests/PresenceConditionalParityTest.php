@@ -132,14 +132,14 @@ it('without a custom message, a failing item gets the required_without message',
 
 // ---------- Translator override detection -----------------------------------
 
-it('translator validation.custom.{field}.required_without override wins over rewrite', function (): void {
+it('translator validation.custom.{field}.required_without does not reach the item field, as in Laravel', function (): void {
     Lang::addLines([
         'validation.custom.postcode.required_without' => 'Postcode verplicht',
     ], 'en');
 
     $errors = runPresenceItems([[]]);
-    expect($errors)->toHaveKey('addresses.0.postcode')
-        ->and($errors['addresses.0.postcode'])->toContain('Postcode verplicht');
+    expect($errors)->toBe(validator(['addresses' => [[]]], ['addresses.*.postcode' => 'required_without:addresses.*.birthdate|string'])->errors()->toArray())
+        ->and($errors['addresses.0.postcode'])->not->toContain('Postcode verplicht');
 });
 
 // ---------- Phase 2: required_with, required_with_all, required_without_all ----
@@ -362,10 +362,8 @@ it('phase 3: multi-param translator override still preserves original rule', fun
         ->errors()
         ->toArray();
 
-    expect($errors)->toHaveKey('items.0.postcode');
-    $msg = $errors['items.0.postcode'][0];
-    // Rule preserved (not rewritten to `required`); native message shape contains `required_with`.
-    expect($msg)->toContain('required_with');
+    // Rule preserved (not rewritten to `required`), so the custom line applies.
+    expect($errors)->toBe(['items.0.postcode' => ['Custom multi']]);
 });
 
 // ---------- Codex phase-2-4 review: str_getcsv parity -----------------------
@@ -518,12 +516,8 @@ it('required_without honors wildcard-keyed translator override (validation.custo
     ]);
     $errors = $ruleSet->check(['addresses' => [[]]])->errors()->toArray();
 
-    // Rule must be preserved (not rewritten to plain `required`). Proof:
-    // the native Laravel validation message key for the unrewritten rule
-    // contains `required_without`, while a rewrite would say `required`.
-    expect($errors)->toHaveKey('addresses.0.postcode');
-    $msg = $errors['addresses.0.postcode'][0];
-    expect($msg)->toContain('required_without');
+    // Rule must be preserved (not rewritten to plain `required`), so the custom line applies.
+    expect($errors)->toBe(['addresses.0.postcode' => ['Postcode bij adres verplicht']]);
 });
 
 // ----------------------------------------------------------------------------

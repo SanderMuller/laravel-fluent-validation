@@ -427,7 +427,7 @@ it('required_if: inline $messages[{wildcard path}.required_if] keeps rule intact
     expect($errors)->toBe(['addresses.0.postcode' => ['Vul postcode in']]);
 });
 
-it('required_if: translator validation.custom.{field}.required_if override keeps rule intact', function (): void {
+it('required_if: translator validation.custom.{field}.required_if does not reach the item field, as in Laravel', function (): void {
     Lang::addLines([
         'validation.custom.postcode.required_if' => 'Postcode verplicht wanneer admin',
     ], 'en');
@@ -436,8 +436,8 @@ it('required_if: translator validation.custom.{field}.required_if override keeps
         static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
     );
-    expect($errors)->toHaveKey('addresses.0.postcode')
-        ->and($errors['addresses.0.postcode'])->toContain('Postcode verplicht wanneer admin');
+    expect($errors)->toBe(validator(['addresses' => [['flag' => 'admin']]], ['addresses.*.postcode' => 'required_if:addresses.*.flag,admin|string'])->errors()->toArray())
+        ->and($errors['addresses.0.postcode'])->not->toContain('Postcode verplicht wanneer admin');
 });
 
 it('required_if: translator wildcard-keyed override keeps rule intact', function (): void {
@@ -453,10 +453,8 @@ it('required_if: translator wildcard-keyed override keeps rule intact', function
     ]);
     $errors = $ruleSet->check(['addresses' => [['flag' => 'admin']]])->errors()->toArray();
 
-    expect($errors)->toHaveKey('addresses.0.postcode');
-    $msg = $errors['addresses.0.postcode'][0];
     // Rule preserved (not rewritten to bare `required`) so translator fires.
-    expect($msg)->toContain('required_if');
+    expect($errors)->toBe(['addresses.0.postcode' => ['Postcode per adres verplicht']]);
 });
 
 it('prohibited_if: inline override keeps prohibited_if rule intact', function (): void {

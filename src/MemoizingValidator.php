@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation;
 
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
@@ -79,6 +80,17 @@ class MemoizingValidator extends Validator
      * @var (Closure(string): string)|null
      */
     private ?Closure $placeholderAttribute = null;
+
+    /** The attribute whose message getMessage() looks up. */
+    private ?string $messageAttribute = null;
+
+    /**
+     * Whether a `validation.custom` line names one item, such as
+     * `addresses.1.postcode`, by translator and locale.
+     *
+     * @var array<string, bool>
+     */
+    private array $hasItemCustomLines = [];
 
     /**
      * Clear the static parse cache. Used by tests that need a known cache
@@ -157,7 +169,7 @@ class MemoizingValidator extends Validator
     {
         if ($this->replacePlaceholderInString((string) $attribute) !== (string) $attribute) {
             // Laravel looks up the type of the attribute with and without the placeholder.
-            return parent::getMessage($attribute, $rule);
+            return $this->messageFor((string) $attribute, (string) $rule);
         }
 
         $sources = [$this->customMessages, $this->fallbackMessages];
@@ -167,10 +179,13 @@ class MemoizingValidator extends Validator
             $this->messageSources = $sources;
         }
 
-        $key = spl_object_id($this->translator) . '|' . $this->translator->getLocale() . '|' . ($this->translator instanceof Translator ? $this->translator->getFallback() : '') . '|' . $this->getAttributeType($attribute) . '|' . $rule . '|' . $attribute;
+        $translatorKey = spl_object_id($this->translator) . '|' . $this->translator->getLocale() . '|' . ($this->translator instanceof Translator ? $this->translator->getFallback() : '');
+        // A line for one item gives each item its own message.
+        $path = $this->placeholderAttribute instanceof Closure && ($this->hasItemCustomLines[$translatorKey] ??= $this->hasItemCustomLines()) ? $this->itemPath((string) $attribute) : '';
+        $key = $translatorKey . '|' . $this->getAttributeType($attribute) . '|' . $rule . '|' . $attribute . '|' . $path;
 
         if (! isset($this->messageTemplates[$key])) {
-            $message = parent::getMessage($attribute, $rule);
+            $message = $this->messageFor((string) $attribute, (string) $rule);
 
             if (! is_string($message)) {
                 return $message;
@@ -180,6 +195,78 @@ class MemoizingValidator extends Validator
         }
 
         return $this->messageTemplates[$key];
+    }
+
+    /** @return string */
+    private function messageFor(string $attribute, string $rule): mixed
+    {
+        $this->messageAttribute = $attribute;
+
+        try {
+            return parent::getMessage($attribute, $rule);
+        } finally {
+            $this->messageAttribute = null;
+        }
+    }
+
+    /**
+     * Laravel looks up the `validation.custom` line of a wildcard item's field
+     * by its full path, such as `addresses.0.postcode`.
+     *
+     * @param  array<array-key, mixed>|string  $keys
+     */
+    protected function getCustomMessageFromTranslator($keys): string
+    {
+        $keys = Arr::wrap($keys);
+
+        if (! $this->placeholderAttribute instanceof Closure || $this->messageAttribute === null) {
+            return parent::getCustomMessageFromTranslator($keys);
+        }
+
+        $prefix = 'validation.custom.' . $this->messageAttribute . '.';
+        $itemPrefix = 'validation.custom.' . $this->itemPath($this->messageAttribute) . '.';
+        $itemKeys = array_map(static fn (mixed $key): mixed => is_string($key) && str_starts_with($key, $prefix) ? $itemPrefix . substr($key, strlen($prefix)) : $key, $keys);
+        $message = parent::getCustomMessageFromTranslator($itemKeys);
+
+        $lastKey = Arr::last($keys);
+
+        // Laravel returns the last key when no line matches.
+        return $message === Arr::last($itemKeys) && is_string($lastKey) ? $lastKey : $message;
+    }
+
+    /**
+     * Laravel looks up the `validation.attributes` line of a wildcard item's
+     * field by its full path. A bare name of a top-level field keeps its name.
+     *
+     * @param  string  $name
+     */
+    protected function getAttributeFromTranslations($name): ?string
+    {
+        return parent::getAttributeFromTranslations($this->itemPath((string) $name));
+    }
+
+    /**
+     * The full path of a field of the wildcard item, or the name as it is
+     * for a name that is not a field of the item.
+     */
+    private function itemPath(string $name): string
+    {
+        if (! $this->placeholderAttribute instanceof Closure || ! isset($this->implicitAttributes[$this->getPrimaryAttribute($name)])) {
+            return $name;
+        }
+
+        return ($this->placeholderAttribute)($name);
+    }
+
+    private function hasItemCustomLines(): bool
+    {
+        foreach (array_keys(Arr::dot((array) $this->translator->get('validation.custom'))) as $line) {
+            if (preg_match('/(^|\.)\d+(\.|$)/', (string) $line) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
