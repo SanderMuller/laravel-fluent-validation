@@ -204,7 +204,7 @@ it('benchmarks presence conditionals with nested dependent fields vs native', fu
         'contacts' => FluentRule::array()->required()->each([
             'first_name' => FluentRule::string()->required()->max(255),
             'last_name' => FluentRule::string()->required()->max(255),
-            'postcode' => FluentRule::field()->requiredWithout('profile.birthdate')->nullable()->rule('string')->rule('max:10'),
+            'postcode' => FluentRule::field()->requiredWithout('contacts.*.profile.birthdate')->nullable()->rule('string')->rule('max:10'),
             'profile.birthdate' => FluentRule::date()->nullable(),
             'phone' => FluentRule::string()->nullable()->max(20),
         ]),
@@ -263,7 +263,7 @@ it('benchmarks value conditionals vs native', function (): void {
         'contacts' => FluentRule::array()->required()->each([
             'first_name' => FluentRule::string()->required()->max(255),
             'last_name' => FluentRule::string()->required()->max(255),
-            'postcode' => FluentRule::field()->requiredIf('role', 'admin')->nullable()->rule('string')->rule('max:10'),
+            'postcode' => FluentRule::field()->requiredIf('contacts.*.role', 'admin')->nullable()->rule('string')->rule('max:10'),
             'role' => FluentRule::string()->required(),
             'phone' => FluentRule::string()->nullable()->max(20),
         ]),

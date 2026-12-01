@@ -29,7 +29,7 @@ FluentRule::array()->each([
 
 `each()` works standalone and through form requests with `HasFluentRules`. The trait and [`RuleSet`](11-ruleset.md) both [optimize wildcard expansion](09-performance.md).
 
-To compare with another field of the same item, use its full wildcard path: `->after('items.*.starts_at')`, `->requiredIf('items.*.type', 'digital')`. That form means the same in a form request and in a `RuleSet`. In a form request, a bare name such as `->after('starts_at')` means the top-level field, as in native Laravel.
+To compare with another field of the same item, use its full wildcard path: `->after('items.*.starts_at')`, `->requiredIf('items.*.type', 'digital')`. A bare name such as `->after('starts_at')` means the top-level field, as in native Laravel. This holds in a form request and in a `RuleSet`.
 
 ```php
 'items' => FluentRule::array()->required()->each([

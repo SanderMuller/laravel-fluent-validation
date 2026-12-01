@@ -9,8 +9,8 @@ use SanderMuller\FluentValidation\RuleSet;
 
 // =========================================================================
 // RuleSet validates a wildcard item with the item's data only, and reads a
-// bare field name as a sibling. When the top-level data has that field,
-// Laravel reads the top-level field, so the group goes to full expansion.
+// bare field name as a sibling. Laravel reads the top-level field, so the
+// group goes to full expansion when the top-level data or an item has it.
 // =========================================================================
 
 /**
@@ -76,6 +76,31 @@ it('reports the same errors as native for references inside each()', function (a
         ['items' => 'required|array', 'items.*.start' => 'required|date', 'items.*.end' => 'required|date|after:items.*.start'],
         ['items' => [['start' => '2025-01-01', 'end' => '2025-06-01'], ['start' => '2025-06-01', 'end' => '2025-01-01']]],
     ],
+    'bare name that only an item has' => [
+        ['items' => FluentRule::array()->required()->each(['f' => FluentRule::string()->requiredIf('mode', 'strict')])],
+        ['items' => 'required|array', 'items.*.f' => 'required_if:mode,strict|string'],
+        ['items' => [['mode' => 'strict']]],
+    ],
+    'bare name that only some items have' => [
+        ['items' => FluentRule::array()->required()->each(['f' => FluentRule::string()->requiredUnless('mode', 'loose')])],
+        ['items' => 'required|array', 'items.*.f' => 'required_unless:mode,loose|string'],
+        ['items' => [['a' => 1], ['mode' => 'loose'], ['mode' => 'x']]],
+    ],
+    'bare dotted name that only an item has' => [
+        ['items' => FluentRule::array()->required()->each(['f' => FluentRule::string()->prohibitedIf('meta.mode', 'strict')])],
+        ['items' => 'required|array', 'items.*.f' => 'prohibited_if:meta.mode,strict|string'],
+        ['items' => [['meta' => ['mode' => 'strict'], 'f' => 'a']]],
+    ],
+    'bare comparison name that only an item has' => [
+        ['items' => FluentRule::array()->required()->each(['f' => FluentRule::string()->same('other')])],
+        ['items' => 'required|array', 'items.*.f' => 'string|same:other'],
+        ['items' => [['other' => 'a', 'f' => 'a']]],
+    ],
+    'bare name that only an item has, flat string rule' => [
+        ['items' => 'required|array', 'items.*.f' => 'required_with:mode|string'],
+        ['items' => 'required|array', 'items.*.f' => 'required_with:mode|string'],
+        ['items' => [['mode' => 'x']]],
+    ],
     'in_array of a top-level list' => [
         ['allowed' => 'array', 'items' => FluentRule::array()->required()->each(['x' => FluentRule::string()->required()->inArray('allowed.*')])],
         ['allowed' => 'array', 'items' => 'required|array', 'items.*.x' => 'required|string|in_array:allowed.*'],
@@ -98,7 +123,7 @@ it('keeps the per-item path for references inside the item and literal values', 
     'comparison values of a conditional' => [['x' => 'required_if:items.*.type,order_date']],
     'unique table and column' => [['email' => 'unique:users,email']],
     'rules that name no field' => [['name' => 'required|string|in:order_date']],
-    'bare sibling name not in the top-level data' => [['x' => 'required_if:flag,admin']],
+    'bare name in neither the top-level data nor an item' => [['x' => 'required_if:flag,admin']],
 ]);
 
 it('sends a group with a field outside the item to full expansion', function (array $groupRules): void {
@@ -120,3 +145,16 @@ it('sends a group with a field outside the item to full expansion', function (ar
         public function validate(string $attribute, mixed $value, Closure $fail): void {}
     }]]],
 ]);
+
+it('sends a group to full expansion when only an item has a bare name', function (): void {
+    expect(OutsideItemReferences::exist(['x' => 'required_if:flag,admin'], 'items', ['items' => [['y' => 1], ['flag' => 'admin']]]))->toBeTrue()
+        ->and(OutsideItemReferences::exist(['x' => 'required_if:flag,admin'], 'items', ['items' => [['y' => 1], 'scalar']]))->toBeFalse();
+});
+
+it('keeps a field in validated() when an exclude rule names a field that only an item has', function (): void {
+    $data = ['items' => [['mode' => 'strict', 'f' => 'keep']]];
+    $fluent = ['items' => FluentRule::array()->required()->each(['mode' => FluentRule::string(), 'f' => FluentRule::string()->excludeIf('mode', 'strict')])];
+    $native = ['items' => 'required|array', 'items.*.mode' => 'string', 'items.*.f' => 'exclude_if:mode,strict|string'];
+
+    expect(RuleSet::from($fluent)->validate($data))->toBe(validator($data, $native)->validated());
+});

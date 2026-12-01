@@ -19,7 +19,7 @@ use SanderMuller\FluentValidation\RuleSet;
 function runPresenceItems(array $items, array $messages = []): array
 {
     $ruleSet = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredWithout('birthdate')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredWithout('addresses.*.birthdate')->rule('string'),
     ]);
 
     /** @var array<string, array<int, string>> */
@@ -90,7 +90,7 @@ it('required_without: verdicts match native Laravel for every shape', function (
 
     foreach ($shapes as $shape) {
         $native = validator($shape, ['postcode' => 'required_without:birthdate|string'])->fails();
-        $fluent = RuleSet::from(['addresses.*.postcode' => FluentRule::field()->requiredWithout('birthdate')->rule('string')])
+        $fluent = RuleSet::from(['addresses.*.postcode' => FluentRule::field()->requiredWithout('addresses.*.birthdate')->rule('string')])
             ->check(['addresses' => [$shape]])
             ->fails();
 
@@ -124,7 +124,7 @@ it('custom message on bare-field key is used when rule stays active', function (
 it('without a custom message, a failing item gets the required_without message', function (): void {
     $errors = runPresenceItems([[]]);
 
-    expect($errors['addresses.0.postcode'] ?? null)->toBe(['The addresses.0.postcode field is required when birthdate is not present.']);
+    expect($errors['addresses.0.postcode'] ?? null)->toBe(['The addresses.0.postcode field is required when addresses.0.birthdate is not present.']);
 });
 
 // ---------- Translator override detection -----------------------------------
@@ -146,10 +146,10 @@ function fieldWithPresenceRule(string $ruleName): FieldRule
     $field = FluentRule::field();
 
     return match ($ruleName) {
-        'required_with' => $field->requiredWith('birthdate'),
-        'required_without' => $field->requiredWithout('birthdate'),
-        'required_with_all' => $field->requiredWithAll('birthdate'),
-        'required_without_all' => $field->requiredWithoutAll('birthdate'),
+        'required_with' => $field->requiredWith('addresses.*.birthdate'),
+        'required_without' => $field->requiredWithout('addresses.*.birthdate'),
+        'required_with_all' => $field->requiredWithAll('addresses.*.birthdate'),
+        'required_without_all' => $field->requiredWithoutAll('addresses.*.birthdate'),
         default => throw new LogicException('Unknown rule ' . $ruleName),
     };
 }
@@ -299,7 +299,7 @@ it('phase 3: multi-param parity matches native Laravel across full rule × shape
         foreach ($shapes as $shape) {
             $native = validator($shape, ['postcode' => $rule . ':a,b|string'])->fails();
 
-            $field = fieldWithMultiParamPresenceRule($rule, ['a', 'b'])->rule('string');
+            $field = fieldWithMultiParamPresenceRule($rule, ['items.*.a', 'items.*.b'])->rule('string');
             $fluent = RuleSet::from(['items.*.postcode' => $field])
                 ->check(['items' => [$shape]])
                 ->fails();
@@ -310,7 +310,7 @@ it('phase 3: multi-param parity matches native Laravel across full rule × shape
 });
 
 it('phase 3: required_with_all with 3 params — all present activates rule', function (): void {
-    $field = fieldWithMultiParamPresenceRule('required_with_all', ['a', 'b', 'c'])->rule('string');
+    $field = fieldWithMultiParamPresenceRule('required_with_all', ['items.*.a', 'items.*.b', 'items.*.c'])->rule('string');
     $ruleSet = RuleSet::from(['items.*.postcode' => $field]);
 
     // All three present → rule active → target absent fails.
@@ -323,7 +323,7 @@ it('phase 3: required_with_all with 3 params — all present activates rule', fu
 });
 
 it('phase 3: required_without_all with 3 params — all absent activates rule', function (): void {
-    $field = fieldWithMultiParamPresenceRule('required_without_all', ['a', 'b', 'c'])->rule('string');
+    $field = fieldWithMultiParamPresenceRule('required_without_all', ['items.*.a', 'items.*.b', 'items.*.c'])->rule('string');
     $ruleSet = RuleSet::from(['items.*.postcode' => $field]);
 
     // All three absent → rule active → target absent fails.
@@ -336,7 +336,7 @@ it('phase 3: required_without_all with 3 params — all absent activates rule', 
 });
 
 it('phase 3: multi-param with nested dotted sibling paths', function (): void {
-    $field = fieldWithMultiParamPresenceRule('required_with', ['profile.first_name', 'profile.last_name'])->rule('string');
+    $field = fieldWithMultiParamPresenceRule('required_with', ['items.*.profile.first_name', 'items.*.profile.last_name'])->rule('string');
     $ruleSet = RuleSet::from(['items.*.postcode' => $field]);
 
     // Nested first_name present → ANY present → rule active → target absent fails.
@@ -353,7 +353,7 @@ it('phase 3: multi-param translator override still preserves original rule', fun
         'validation.custom.items.*.postcode.required_with' => 'Custom multi',
     ], 'en');
 
-    $field = fieldWithMultiParamPresenceRule('required_with', ['a', 'b'])->rule('string');
+    $field = fieldWithMultiParamPresenceRule('required_with', ['items.*.a', 'items.*.b'])->rule('string');
     $errors = RuleSet::from(['items.*.postcode' => $field])
         ->check(['items' => [['a' => 'A']]])
         ->errors()
@@ -379,7 +379,7 @@ it('phase 3: multi-param translator override still preserves original rule', fun
 function parityForRawPresenceRule(string $ruleString, array $items): array
 {
     $nativeFails = array_map(
-        static fn (array $item): bool => validator($item, ['postcode' => $ruleString])->fails(),
+        static fn (array $item): bool => validator(['items' => [$item]], ['items.*.postcode' => $ruleString])->fails(),
         $items,
     );
 
@@ -456,7 +456,7 @@ it('parity: CSV-quoted params (required_with:"a,b",c) matches Laravel', function
 
 it('required_without resolves nested sibling paths via data_get (profile.birthdate)', function (): void {
     $ruleSet = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredWithout('profile.birthdate')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredWithout('addresses.*.profile.birthdate')->rule('string'),
     ]);
 
     // Nested sibling PRESENT — rule should deactivate, postcode absence is fine.
@@ -497,7 +497,7 @@ it('required_without honors wildcard-keyed translator override (validation.custo
     ], 'en');
 
     $ruleSet = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredWithout('birthdate')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredWithout('addresses.*.birthdate')->rule('string'),
     ]);
     $errors = $ruleSet->check(['addresses' => [[]]])->errors()->toArray();
 

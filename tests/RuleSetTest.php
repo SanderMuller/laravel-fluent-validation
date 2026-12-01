@@ -2627,7 +2627,7 @@ it('wildcard fast path rejects field-ref date violation (after:sibling)', functi
     $rules = [
         'events' => FluentRule::array()->required()->each([
             'start_date' => FluentRule::date()->required(),
-            'end_date' => FluentRule::date()->required()->after('start_date'),
+            'end_date' => FluentRule::date()->required()->after('events.*.start_date'),
         ]),
     ];
 
@@ -2644,7 +2644,7 @@ it('wildcard fast path accepts field-ref date when ordering is correct', functio
     $rules = [
         'events' => FluentRule::array()->required()->each([
             'start_date' => FluentRule::date()->required(),
-            'end_date' => FluentRule::date()->required()->after('start_date'),
+            'end_date' => FluentRule::date()->required()->after('events.*.start_date'),
         ]),
     ];
 
@@ -2660,7 +2660,7 @@ it('wildcard fast path rejects field-ref date violation (before:sibling)', funct
     $rules = [
         'events' => FluentRule::array()->required()->each([
             'start_date' => FluentRule::date()->required(),
-            'registration_deadline' => FluentRule::date()->required()->before('start_date'),
+            'registration_deadline' => FluentRule::date()->required()->before('events.*.start_date'),
         ]),
     ];
 
@@ -2677,7 +2677,7 @@ it('wildcard fast path enforces same:FIELD equality against sibling', function (
     $rules = [
         'users' => FluentRule::array()->required()->each([
             'password' => FluentRule::string()->required(),
-            'password_confirmation' => FluentRule::string()->required()->rule('same:password'),
+            'password_confirmation' => FluentRule::string()->required()->rule('same:users.*.password'),
         ]),
     ];
 
@@ -2697,7 +2697,7 @@ it('wildcard fast path enforces gte:FIELD (numeric)', function (): void {
     $rules = [
         'slots' => FluentRule::array()->required()->each([
             'stock' => FluentRule::integer()->required(),
-            'sold' => FluentRule::integer()->required()->rule('lte:stock'),
+            'sold' => FluentRule::integer()->required()->rule('lte:slots.*.stock'),
         ]),
     ];
 
@@ -2719,7 +2719,7 @@ it('wildcard fast path enforces combined gt + lt gates in one rule', function ()
         'offers' => FluentRule::array()->required()->each([
             'min_price' => FluentRule::numeric()->required(),
             'max_price' => FluentRule::numeric()->required(),
-            'price' => FluentRule::numeric()->required()->rule('gt:min_price')->rule('lt:max_price'),
+            'price' => FluentRule::numeric()->required()->rule('gt:offers.*.min_price')->rule('lt:offers.*.max_price'),
         ]),
     ];
 
@@ -2749,7 +2749,7 @@ it('wildcard fast path enforces gt:FIELD (string length)', function (): void {
     $rules = [
         'entries' => FluentRule::array()->required()->each([
             'short' => FluentRule::string()->required(),
-            'long' => FluentRule::string()->required()->rule('gt:short'),
+            'long' => FluentRule::string()->required()->rule('gt:entries.*.short'),
         ]),
     ];
 
@@ -2793,7 +2793,7 @@ it('wildcard fast path enforces confirmed (default suffix)', function (): void {
 it('wildcard fast path enforces confirmed:custom_name', function (): void {
     $rules = [
         'users' => FluentRule::array()->required()->each([
-            'pwd' => FluentRule::string()->required()->rule('confirmed:pwd_check'),
+            'pwd' => FluentRule::string()->required()->rule('confirmed:users.*.pwd_check'),
         ]),
     ];
 
@@ -2813,7 +2813,7 @@ it('wildcard fast path enforces different:FIELD against sibling', function (): v
     $rules = [
         'users' => FluentRule::array()->required()->each([
             'username' => FluentRule::string()->required(),
-            'nickname' => FluentRule::string()->required()->rule('different:username'),
+            'nickname' => FluentRule::string()->required()->rule('different:users.*.username'),
         ]),
     ];
 
@@ -2835,7 +2835,7 @@ it('wildcard fast path enforces combined field-refs (after:a|before:b) in one ru
             'start' => FluentRule::date()->required(),
             'end' => FluentRule::date()->required(),
             // checkpoint must sit strictly between start and end.
-            'checkpoint' => FluentRule::date()->required()->after('start')->before('end'),
+            'checkpoint' => FluentRule::date()->required()->after('events.*.start')->before('events.*.end'),
         ]),
     ];
 
@@ -2859,7 +2859,7 @@ it('wildcard fast path enforces required_with (sibling present → required)', f
     $rules = [
         'contacts' => FluentRule::array()->required()->each([
             'phone' => FluentRule::string()->nullable(),
-            'phone_type' => FluentRule::string()->requiredWith('phone'),
+            'phone_type' => FluentRule::string()->requiredWith('contacts.*.phone'),
         ]),
     ];
 
@@ -2886,7 +2886,7 @@ it('wildcard fast path enforces required_with with multi-param (any sibling pres
         'rows' => FluentRule::array()->required()->each([
             'a' => FluentRule::string()->nullable(),
             'b' => FluentRule::string()->nullable(),
-            'label' => FluentRule::string()->rule('required_with:a,b')->max(50),
+            'label' => FluentRule::string()->rule('required_with:rows.*.a,rows.*.b')->max(50),
         ]),
     ];
 
@@ -2916,7 +2916,7 @@ it('wildcard fast path fast-checks required_with alone (stripped rule is empty)'
     $rules = [
         'items' => FluentRule::array()->required()->each([
             'trigger' => FluentRule::string()->nullable(),
-            'conditional' => FluentRule::field()->rule('required_with:trigger'),
+            'conditional' => FluentRule::field()->rule('required_with:items.*.trigger'),
         ]),
     ];
 
@@ -2936,7 +2936,7 @@ it('wildcard fast path enforces required_without (sibling absent → required)',
     $rules = [
         'users' => FluentRule::array()->required()->each([
             'email' => FluentRule::string()->nullable(),
-            'phone' => FluentRule::string()->requiredWithout('email'),
+            'phone' => FluentRule::string()->requiredWithout('users.*.email'),
         ]),
     ];
 
@@ -2959,7 +2959,7 @@ it('wildcard fast path enforces required_with_all (all siblings present → requ
         'cards' => FluentRule::array()->required()->each([
             'number' => FluentRule::string()->nullable(),
             'expiry' => FluentRule::string()->nullable(),
-            'cvc' => FluentRule::string()->rule('required_with_all:number,expiry'),
+            'cvc' => FluentRule::string()->rule('required_with_all:cards.*.number,cards.*.expiry'),
         ]),
     ];
 
@@ -2982,7 +2982,7 @@ it('wildcard fast path enforces required_without_all (all siblings absent → re
         'contacts' => FluentRule::array()->required()->each([
             'email' => FluentRule::string()->nullable(),
             'phone' => FluentRule::string()->nullable(),
-            'fallback' => FluentRule::string()->rule('required_without_all:email,phone'),
+            'fallback' => FluentRule::string()->rule('required_without_all:contacts.*.email,contacts.*.phone'),
         ]),
     ];
 

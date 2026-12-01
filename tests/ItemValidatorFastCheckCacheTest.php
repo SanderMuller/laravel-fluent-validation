@@ -23,7 +23,7 @@ function runMemoConditionalItems(array $items): array
 {
     /** @var array<string, array<int, string>> */
     return RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
     ])->check(['addresses' => $items])->errors()->toArray();
 }
 
@@ -59,7 +59,7 @@ it('matches native Laravel verdicts across a mixed batch', function (): void {
     ];
 
     $fluent = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
     ])->check(['addresses' => $items])->fails();
 
     $native = validator(['addresses' => $items], [
@@ -73,7 +73,7 @@ it('validates a large run of identical reductions correctly', function (): void 
     $items = array_fill(0, 50, ['flag' => 'admin', 'postcode' => '1234AB']);
 
     $fails = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
     ])->check(['addresses' => $items])->fails();
 
     expect($fails)->toBeFalse();

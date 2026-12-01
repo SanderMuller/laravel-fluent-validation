@@ -124,7 +124,7 @@ it('prohibited|nullable: empty passes, non-empty fails', function (): void {
 // ---------- Item-aware path — prohibited + sibling-ref rules ---------------
 
 it('prohibited|same:other: absent and explicit-null both match Laravel (slow-path fallback)', function (): void {
-    $ruleSet = RuleSet::from(['items.*.field' => 'prohibited|same:other']);
+    $ruleSet = RuleSet::from(['items.*.field' => 'prohibited|same:items.*.other']);
 
     foreach ([[], ['other' => 'X'], ['field' => null, 'other' => 'X'], ['field' => 'X', 'other' => 'X']] as $shape) {
         $native = validator($shape, ['field' => 'prohibited|same:other'])->fails();
@@ -134,7 +134,7 @@ it('prohibited|same:other: absent and explicit-null both match Laravel (slow-pat
 });
 
 it('prohibited|different:other: absent and explicit-null both match Laravel', function (): void {
-    $ruleSet = RuleSet::from(['items.*.field' => 'prohibited|different:other']);
+    $ruleSet = RuleSet::from(['items.*.field' => 'prohibited|different:items.*.other']);
 
     foreach ([[], ['other' => 'X'], ['field' => null, 'other' => 'X'], ['field' => 'Y', 'other' => 'X']] as $shape) {
         $native = validator($shape, ['field' => 'prohibited|different:other'])->fails();

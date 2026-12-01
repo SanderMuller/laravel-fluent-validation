@@ -57,7 +57,7 @@ function assertValueParity(string $flatRule, Closure $ruleBuilder, array $shapes
 
 it('required_if: active → postcode present passes', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin', 'postcode' => '1234AB']],
     );
     expect($errors)->toBeEmpty();
@@ -65,7 +65,7 @@ it('required_if: active → postcode present passes', function (): void {
 
 it('required_if: active → postcode missing fails', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -73,7 +73,7 @@ it('required_if: active → postcode missing fails', function (): void {
 
 it('required_if: inactive (value mismatch) → postcode missing passes', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'user']],
     );
     expect($errors)->toBeEmpty();
@@ -81,7 +81,7 @@ it('required_if: inactive (value mismatch) → postcode missing passes', functio
 
 it('required_if: dep missing → Arr::has short-circuit → inactive', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [[]],
     );
     expect($errors)->toBeEmpty();
@@ -90,7 +90,7 @@ it('required_if: dep missing → Arr::has short-circuit → inactive', function 
 it('required_if: verdicts match native Laravel across grid', function (): void {
     assertValueParity(
         'required_if:flag,admin|string',
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [
             ['flag' => 'admin', 'postcode' => '1234AB'],
             ['flag' => 'admin'],
@@ -112,7 +112,7 @@ it('required_if: verdicts match native Laravel across grid', function (): void {
 
 it('required_unless: dep mismatch → rule active → required', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredUnless('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredUnless('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'user']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -120,7 +120,7 @@ it('required_unless: dep mismatch → rule active → required', function (): vo
 
 it('required_unless: dep match → rule inactive → postcode may be absent', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredUnless('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredUnless('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
     );
     expect($errors)->toBeEmpty();
@@ -128,7 +128,7 @@ it('required_unless: dep match → rule inactive → postcode may be absent', fu
 
 it('required_unless: dep missing + "null" value → null-conversion makes rule inactive', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredUnless('flag', 'null')->rule('string'),
+        static fn () => FluentRule::field()->requiredUnless('addresses.*.flag', 'null')->rule('string'),
         [[]],
     );
     expect($errors)->toBeEmpty();
@@ -137,7 +137,7 @@ it('required_unless: dep missing + "null" value → null-conversion makes rule i
 it('required_unless: verdicts match native Laravel across grid', function (): void {
     assertValueParity(
         'required_unless:flag,admin|string',
-        static fn () => FluentRule::field()->requiredUnless('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredUnless('addresses.*.flag', 'admin')->rule('string'),
         [
             ['flag' => 'admin'],
             ['flag' => 'admin', 'postcode' => '1234AB'],
@@ -154,7 +154,7 @@ it('required_unless: verdicts match native Laravel across grid', function (): vo
 it('required_unless: "null" literal → null-conversion parity', function (): void {
     assertValueParity(
         'required_unless:flag,null|string',
-        static fn () => FluentRule::field()->requiredUnless('flag', 'null')->rule('string'),
+        static fn () => FluentRule::field()->requiredUnless('addresses.*.flag', 'null')->rule('string'),
         [
             [],
             ['flag' => null],
@@ -170,7 +170,7 @@ it('required_unless: "null" literal → null-conversion parity', function (): vo
 
 it('prohibited_if: active → postcode present fails', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'admin', 'postcode' => '1234AB']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -178,7 +178,7 @@ it('prohibited_if: active → postcode present fails', function (): void {
 
 it('prohibited_if: active → postcode absent passes', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'admin']],
     );
     expect($errors)->toBeEmpty();
@@ -186,7 +186,7 @@ it('prohibited_if: active → postcode absent passes', function (): void {
 
 it('prohibited_if: inactive → postcode may be present', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'user', 'postcode' => '1234AB']],
     );
     expect($errors)->toBeEmpty();
@@ -194,7 +194,7 @@ it('prohibited_if: inactive → postcode may be present', function (): void {
 
 it('prohibited_if: dep missing + "null" value → null-conversion makes rule active', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'null'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'null'),
         [['postcode' => '1234AB']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -203,7 +203,7 @@ it('prohibited_if: dep missing + "null" value → null-conversion makes rule act
 it('prohibited_if: verdicts match native Laravel across grid', function (): void {
     assertValueParity(
         'prohibited_if:flag,admin',
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [
             ['flag' => 'admin', 'postcode' => '1234AB'],
             ['flag' => 'admin'],
@@ -222,7 +222,7 @@ it('prohibited_if: verdicts match native Laravel across grid', function (): void
 
 it('prohibited_unless: dep mismatch → prohibited active → postcode fails', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedUnless('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedUnless('addresses.*.flag', 'admin'),
         [['flag' => 'user', 'postcode' => '1234AB']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -230,7 +230,7 @@ it('prohibited_unless: dep mismatch → prohibited active → postcode fails', f
 
 it('prohibited_unless: dep match → inactive → postcode allowed', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedUnless('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedUnless('addresses.*.flag', 'admin'),
         [['flag' => 'admin', 'postcode' => '1234AB']],
     );
     expect($errors)->toBeEmpty();
@@ -239,7 +239,7 @@ it('prohibited_unless: dep match → inactive → postcode allowed', function ()
 it('prohibited_unless: verdicts match native Laravel across grid', function (): void {
     assertValueParity(
         'prohibited_unless:flag,admin',
-        static fn () => FluentRule::field()->prohibitedUnless('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedUnless('addresses.*.flag', 'admin'),
         [
             ['flag' => 'admin', 'postcode' => '1234AB'],
             ['flag' => 'admin'],
@@ -258,7 +258,7 @@ it('prohibited_unless: verdicts match native Laravel across grid', function (): 
 
 it('required_if: nested dep path resolves via data_get', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('profile.role', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.profile.role', 'admin')->rule('string'),
         [['profile' => ['role' => 'admin']]],
     );
     expect($errors)->toHaveKey('addresses.0.postcode');
@@ -267,7 +267,7 @@ it('required_if: nested dep path resolves via data_get', function (): void {
 it('required_if: nested dep path — verdicts match native', function (): void {
     assertValueParity(
         'required_if:profile.role,admin|string',
-        static fn () => FluentRule::field()->requiredIf('profile.role', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.profile.role', 'admin')->rule('string'),
         [
             ['profile' => ['role' => 'admin']],
             ['profile' => ['role' => 'admin'], 'postcode' => 'X'],
@@ -286,7 +286,7 @@ it('required_if: nested dep path — verdicts match native', function (): void {
 it('required_if: numeric-string "1" matches int 1 via loose in_array', function (): void {
     assertValueParity(
         'required_if:flag,1|string',
-        static fn () => FluentRule::field()->requiredIf('flag', '1')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', '1')->rule('string'),
         [
             ['flag' => 1],
             ['flag' => 1, 'postcode' => 'X'],
@@ -305,7 +305,7 @@ it('required_if: numeric-string "1" matches int 1 via loose in_array', function 
 it('required_if: "true" value + actual bool dep → bool conversion (strict match)', function (): void {
     assertValueParity(
         'required_if:flag,true|string',
-        static fn () => FluentRule::field()->requiredIf('flag', 'true')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'true')->rule('string'),
         [
             ['flag' => true],
             ['flag' => true, 'postcode' => 'X'],
@@ -333,7 +333,7 @@ it('required_if: shouldConvertToBoolean fires when dep has boolean rule', functi
 
         $fluent = RuleSet::from([
             'addresses.*.flag' => FluentRule::boolean(),
-            'addresses.*.postcode' => FluentRule::field()->requiredIf('flag', 'true')->rule('string'),
+            'addresses.*.postcode' => FluentRule::field()->requiredIf('addresses.*.flag', 'true')->rule('string'),
         ])->check(['addresses' => [$shape]])->fails();
 
         expect($fluent)->toBe($native, 'shape: ' . json_encode($shape));
@@ -373,7 +373,7 @@ it('validator cache keys on rule content, not just field names, for value condit
     // and incorrectly fire `required`.
     $ruleSet = RuleSet::from([
         'users.*.postcode' => FluentRule::field()
-            ->requiredIf('role', 'admin')
+            ->requiredIf('users.*.role', 'admin')
             ->rule($alwaysFail),
     ]);
 
@@ -390,7 +390,7 @@ it('validator cache keys on rule content, not just field names, for value condit
 it('prohibited_unless: "null" literal → null-conversion parity', function (): void {
     assertValueParity(
         'prohibited_unless:flag,null',
-        static fn () => FluentRule::field()->prohibitedUnless('flag', 'null'),
+        static fn () => FluentRule::field()->prohibitedUnless('addresses.*.flag', 'null'),
         [
             [],
             ['flag' => null],
@@ -407,7 +407,7 @@ it('prohibited_unless: "null" literal → null-conversion parity', function (): 
 
 it('required_if: inline $messages[{field}.required_if] keeps rule intact', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
         ['postcode.required_if' => 'Vul postcode in'],
     );
@@ -421,7 +421,7 @@ it('required_if: translator validation.custom.{field}.required_if override keeps
     ], 'en');
 
     $errors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
     );
     expect($errors)->toHaveKey('addresses.0.postcode')
@@ -437,7 +437,7 @@ it('required_if: translator wildcard-keyed override keeps rule intact', function
     ], 'en');
 
     $ruleSet = RuleSet::from([
-        'addresses.*.postcode' => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        'addresses.*.postcode' => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
     ]);
     $errors = $ruleSet->check(['addresses' => [['flag' => 'admin']]])->errors()->toArray();
 
@@ -449,7 +449,7 @@ it('required_if: translator wildcard-keyed override keeps rule intact', function
 
 it('prohibited_if: inline override keeps prohibited_if rule intact', function (): void {
     $errors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'admin', 'postcode' => 'X']],
         ['postcode.prohibited_if' => 'Niet toegestaan voor admin'],
     );
@@ -459,7 +459,7 @@ it('prohibited_if: inline override keeps prohibited_if rule intact', function ()
 
 it('rewrite path uses generic required/prohibited message (rule name not leaked)', function (): void {
     $requiredErrors = runValueItems(
-        static fn () => FluentRule::field()->requiredIf('flag', 'admin')->rule('string'),
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
     );
     expect($requiredErrors['addresses.0.postcode'][0])
@@ -467,7 +467,7 @@ it('rewrite path uses generic required/prohibited message (rule name not leaked)
         ->not->toContain('required_if');
 
     $prohibitedErrors = runValueItems(
-        static fn () => FluentRule::field()->prohibitedIf('flag', 'admin'),
+        static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'admin', 'postcode' => 'X']],
     );
     expect($prohibitedErrors['addresses.0.postcode'][0])

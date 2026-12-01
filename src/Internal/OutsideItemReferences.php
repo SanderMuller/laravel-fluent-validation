@@ -7,8 +7,9 @@ use Illuminate\Support\Arr;
 /**
  * Finds wildcard groups whose rules name a field that the per-item validator
  * cannot read as Laravel does. The per-item validator sees only the item's
- * data and reads a bare name such as `after:order_date` as a sibling. When the
- * top-level data has that field, Laravel reads the top-level field instead.
+ * data and reads a bare name such as `after:order_date` as a sibling. Laravel
+ * reads the top-level field, so the reading differs when the top-level data
+ * or an item has that field.
  * A path into another wildcard (`same:other.*.x`), and a sibling path whose
  * stripped name Laravel parses as a date (`after:items.*.now` becomes
  * `after:now`), also change meaning per item. `in_array` always reads its
@@ -36,7 +37,9 @@ final class OutsideItemReferences
      */
     public static function exist(array $groupRules, string $parent, array $data): bool
     {
-        return self::existWithPrefix($groupRules, $parent . '.*.', $data);
+        $items = data_get($data, $parent);
+
+        return self::existWithPrefix($groupRules, $parent . '.*.', $data, is_array($items) ? $items : []);
     }
 
     /**
@@ -49,14 +52,15 @@ final class OutsideItemReferences
      */
     public static function fromItemRule(array $itemRule, array $data): bool
     {
-        return self::existWithPrefix($itemRule, null, $data);
+        return self::existWithPrefix($itemRule, null, $data, []);
     }
 
     /**
      * @param  array<string, mixed>  $groupRules
      * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $items  the items whose fields the per-item validator reads
      */
-    private static function existWithPrefix(array $groupRules, ?string $prefix, array $data): bool
+    private static function existWithPrefix(array $groupRules, ?string $prefix, array $data, array $items): bool
     {
         $candidates = [];
         self::$resolvedDates = [];
@@ -66,7 +70,7 @@ final class OutsideItemReferences
                 return true;
             }
 
-            if (self::namesOutside($name, $parameters, $prefix, $data)) {
+            if (self::namesOutside($name, $parameters, $prefix, $data, $items)) {
                 $candidates[$name] = true;
             }
         }
@@ -103,13 +107,14 @@ final class OutsideItemReferences
     /**
      * @param  list<string>  $parameters
      * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $items
      */
-    private static function namesOutside(string $name, array $parameters, ?string $prefix, array $data): bool
+    private static function namesOutside(string $name, array $parameters, ?string $prefix, array $data, array $items): bool
     {
         $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
 
         foreach (array_slice($parameters, 0, $count) as $parameter) {
-            if (self::isOutside($name, trim($parameter), $prefix, $data)) {
+            if (self::isOutside($name, trim($parameter), $prefix, $data, $items)) {
                 return true;
             }
         }
@@ -117,8 +122,11 @@ final class OutsideItemReferences
         return false;
     }
 
-    /** @param  array<string, mixed>  $data */
-    private static function isOutside(string $name, string $field, ?string $prefix, array $data): bool
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $items
+     */
+    private static function isOutside(string $name, string $field, ?string $prefix, array $data, array $items): bool
     {
         $isDateRule = isset(self::DATE_RULES[$name]);
 
@@ -131,7 +139,19 @@ final class OutsideItemReferences
             return false;
         }
 
-        return str_contains($field, '*') || Arr::has($data, $field);
+        return str_contains($field, '*') || Arr::has($data, $field) || self::anItemHas($items, $field);
+    }
+
+    /** @param  array<array-key, mixed>  $items */
+    private static function anItemHas(array $items, string $field): bool
+    {
+        foreach ($items as $item) {
+            if (is_array($item) && Arr::has($item, $field)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
