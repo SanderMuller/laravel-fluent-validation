@@ -85,7 +85,7 @@ class MemoizingValidator extends Validator
     private ?string $messageAttribute = null;
 
     /**
-     * Whether a `validation.custom` line names one item, such as
+     * Whether a `validation.custom` line has a numeric segment, such as
      * `addresses.1.postcode`, by translator and locale.
      *
      * @var array<string, bool>
@@ -158,7 +158,8 @@ class MemoizingValidator extends Validator
     /**
      * Looks up the message template once per attribute, rule and attribute
      * type. The key also holds the translator, its locale and its fallback
-     * locale, and a change of the custom or fallback messages drops the kept
+     * locale, and the item's path when a custom line has a numeric segment.
+     * A change of the custom or fallback messages drops the kept
      * templates. Translation lines added while the validator lives are not
      * seen.
      *
@@ -180,7 +181,7 @@ class MemoizingValidator extends Validator
         }
 
         $translatorKey = spl_object_id($this->translator) . '|' . $this->translator->getLocale() . '|' . ($this->translator instanceof Translator ? $this->translator->getFallback() : '');
-        // A line for one item gives each item its own message.
+        // A line for one numbered item gives each item its own message.
         $path = $this->placeholderAttribute instanceof Closure && ($this->hasItemCustomLines[$translatorKey] ??= $this->hasItemCustomLines()) ? $this->itemPath((string) $attribute) : '';
         $key = $translatorKey . '|' . $this->getAttributeType($attribute) . '|' . $rule . '|' . $attribute . '|' . $path;
 
@@ -215,7 +216,7 @@ class MemoizingValidator extends Validator
      *
      * @param  array<array-key, mixed>|string  $keys
      */
-    protected function getCustomMessageFromTranslator($keys): string
+    protected function getCustomMessageFromTranslator($keys): mixed
     {
         $keys = Arr::wrap($keys);
 

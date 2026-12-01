@@ -48,7 +48,19 @@ final class OutsideItemReferences
     {
         $items = data_get($data, $parent);
 
-        return self::existWithPrefix($groupRules, $parent . '.*.', $data, is_array($items) ? $items : [], array_map(strval(...), array_keys($groupRules)));
+        return self::existWithPrefix($groupRules, $parent . '.*.', $data, is_array($items) ? $items : [], self::fieldKeys($groupRules));
+    }
+
+    /**
+     * The group's rule keys without the `*` of a rule on the item itself: a
+     * scalar item has no field with a bare name.
+     *
+     * @param  array<string, mixed>  $groupRules
+     * @return list<string>
+     */
+    private static function fieldKeys(array $groupRules): array
+    {
+        return array_values(array_filter(array_map(strval(...), array_keys($groupRules)), static fn (string $key): bool => $key !== '*'));
     }
 
     /**

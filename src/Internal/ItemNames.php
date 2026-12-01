@@ -24,9 +24,11 @@ final class ItemNames
 
     /**
      * The caller's messages or attribute names without the keys of a
-     * top-level field that has an item field's name. Laravel applies them to
-     * the top-level field only, but the per-item validator would apply them
-     * to the item field. A bare name that an item field has never reaches
+     * top-level field that has an item field's name, such as the attribute
+     * name `mode` or the message `mode.required`. Laravel applies them to the
+     * top-level field only, but the per-item validator would apply them to
+     * the item field. Keys with a `*`, and a message keyed by the field name
+     * alone, stay. A bare name that an item field has never reaches
      * the per-item validator, see `OutsideItemReferences`.
      *
      * @param  array<string, string>  $values

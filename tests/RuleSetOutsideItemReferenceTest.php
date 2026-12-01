@@ -229,3 +229,10 @@ it('keeps the per-item path for a top-level label on a field no item names', fun
         ->and(RuleSet::from($rules)->check(['items' => [['x' => 1]]])->errors()->toArray())
         ->toBe(['items.0.name' => ['The items.0.name field is required.']]);
 });
+
+it('keeps the per-item path for a bare name in a scalar each() or an item rule', function (array $groupRules): void {
+    expect(OutsideItemReferences::exist(stringKeyed($groupRules), 'tags', ['tags' => ['a', 'b']]))->toBeFalse();
+})->with([
+    'scalar each()' => [['*' => 'required_with:mode|string']],
+    'item rule and field rules' => [['*' => 'array', 'f' => 'required_with:mode']],
+]);
