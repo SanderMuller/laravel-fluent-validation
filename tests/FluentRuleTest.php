@@ -934,6 +934,19 @@ it('reports the present_if error first for an absent accepted field', function (
     expect($v->errors()->first('f'))->toBe('The f field must be present when x is y.');
 });
 
+it('keeps chain order between presentIf and excludeIf like native rules', function (string $chain, string $native): void {
+    $rule = $chain === 'presentIf first'
+        ? FluentRule::string()->presentIf('x', 'y')->excludeIf('x', 'y')
+        : FluentRule::string()->excludeIf('x', 'y')->presentIf('x', 'y');
+
+    expect($rule->compiledRules())->toBe($native)
+        ->and(ValidatorFacade::make(['x' => 'y'], ['f' => $rule])->errors()->messages())
+        ->toBe(ValidatorFacade::make(['x' => 'y'], ['f' => $native])->errors()->messages());
+})->with([
+    ['presentIf first', 'present_if:x,y|exclude_if:x,y|string'],
+    ['excludeIf first', 'exclude_if:x,y|present_if:x,y|string'],
+]);
+
 it('validates array with BackedEnum keys', function (): void {
     $v = makeValidator(
         ['data' => ['low' => 1, 'medium' => 2]],
