@@ -242,6 +242,34 @@ it('takes the path in RuleSet first for a literal date in the date format of the
         ->toBe(PrevalidatedValidator::class);
 });
 
+/**
+ * @return array<string, array{array<string, mixed>, array<string, mixed>}>
+ */
+function ruleSetFirstStringBareNameCases(): array
+{
+    return [
+        'no item has the field' => [['items.*.p' => 'string|required_with:code'], ['items' => [['p' => 'x']]]],
+        'an item has the field' => [['items.*.p' => 'required_without:birthdate|string'], ['items' => [['birthdate' => '1990-01-01', 'p' => 'x']]]],
+        'in each()' => [['items' => FluentRule::array()->each(['p' => FluentRule::string()->requiredWithout('birthdate')])], ['items' => [['birthdate' => '1990-01-01', 'p' => 'x']]]],
+    ];
+}
+
+it('takes the path in RuleSet first for a bare name in a string rule', function (string $case): void {
+    [$rules, $data] = ruleSetFirstStringBareNameCases()[$case];
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest($rules, $data));
+
+    expect($validator::class)->toBe(PrevalidatedValidator::class)
+        ->and($validator->validated())->toBe(validator($data, $rules)->validated());
+})->with(array_keys(ruleSetFirstStringBareNameCases()));
+
+it('leaves a bare name that only Laravel reads correctly to the full path', function (array $rules): void {
+    expect(RuleSetFirstGate::allows($rules))->toBeFalse();
+})->with([
+    'a tuple' => [['items.*.code' => [['same', 'code']]]],
+    'a Laravel rule object' => [['items.*.end' => [Rule::date()->before('start')]]],
+    'a date rule' => [['items.*.end' => 'date|after:start']],
+]);
+
 it('leaves a database rule object to the full path', function (mixed $rule): void {
     expect(RuleSetFirstGate::allows(['items.*.name' => ['string', $rule]]))->toBeFalse()
         ->and(RuleSetFirstGate::allows(['items.*.name' => ['string']]))->toBeTrue();

@@ -31,8 +31,9 @@ use Stringable;
  * - A database rule would run its query twice when the request fails: once
  *   in RuleSet and once on the full path.
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
- *   the top-level field in Laravel. When the data has no such top-level
- *   field, RuleSet reads the name as a field of the item.
+ *   the top-level field in Laravel. RuleSet reads it the same way in a string
+ *   rule, except in a date rule, where a `date_format` can make it a literal
+ *   date. In a tuple or a rule object, RuleSet does not see the name.
  *
  * @internal Implementation detail of `HasFluentRules`.
  */
@@ -113,6 +114,7 @@ final class RuleSetFirstGate
     private static function namesTopLevelField(mixed $rule, FieldLocalRules $fieldLocalRules, array $compiledRules): bool
     {
         $reads = [];
+        $fromString = [];
 
         foreach (self::parts($rule) as $object) {
             $parts = self::asLaravelReads($object);
@@ -121,13 +123,21 @@ final class RuleSetFirstGate
                 return true;
             }
 
-            array_push($reads, ...$parts);
+            foreach ($parts as $part) {
+                $reads[] = $part;
+                $fromString[] = is_string($object);
+            }
         }
 
         $format = self::dateFormat($reads);
 
-        foreach ($reads as $part) {
+        foreach ($reads as $index => $part) {
             $isDateRule = isset(self::DATE_RULES[self::name($part)]);
+
+            // RuleSet reads a bare name in a string rule as Laravel does, see OutsideItemReferences.
+            if ($fromString[$index] && ! $isDateRule) {
+                continue;
+            }
 
             foreach ($fieldLocalRules->references([$part]) as $field) {
                 if (! str_contains($field, '*') && (! $isDateRule || ! self::isLiteralDate($field, $format, $compiledRules))) {
