@@ -27,6 +27,8 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
     /** @var list<string> */
     protected array $modes = [];
 
+    protected bool $withoutMxRecord = false;
+
     public function __construct(protected bool $useDefaults = true)
     {
         $this->seedLastConstraint('email');
@@ -47,6 +49,19 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
     public function validateMxRecord(): static
     {
         $this->modes[] = 'dns';
+        $this->withoutMxRecord = false;
+
+        return $this;
+    }
+
+    /**
+     * Skip the MX record check, also when the app's `Email::defaults()` has
+     * one. The other default checks and rules stay.
+     */
+    public function withoutMxRecord(): static
+    {
+        $this->modes = array_values(array_diff($this->modes, ['dns']));
+        $this->withoutMxRecord = true;
 
         return $this;
     }
@@ -143,9 +158,18 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
         // Use Email::default() when defaults are enabled and the app has configured them.
         if ($this->useDefaults && Email::$defaultCallback !== null) {
-            return Email::default();
+            return $this->withoutMxRecord ? self::withoutMx(Email::default()) : Email::default();
         }
 
         return 'email';
+    }
+
+    /** A copy, as `Email::defaults()` can hold one shared instance. */
+    private static function withoutMx(Email $email): Email
+    {
+        $email = clone $email;
+        $email->validateMxRecord = false;
+
+        return $email;
     }
 }

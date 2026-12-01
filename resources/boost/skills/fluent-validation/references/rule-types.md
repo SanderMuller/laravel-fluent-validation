@@ -17,6 +17,7 @@
 
 - `FluentRule::email()` uses `Email::default()` when app defaults are configured. Pass `defaults: false` for basic validation: `FluentRule::email(defaults: false)`
 - Explicit modes override defaults: `rfcCompliant(strict?)`, `strict()`, `validateMxRecord()`, `preventSpoofing()`, `withNativeValidation(allowUnicode?)`
+- `withoutMxRecord()` keeps `Email::default()` but skips its MX check; with explicit modes it removes `dns`
 - Constraints: `max($n)`, `confirmed()`, `same($field)`, `different($field)`, `inArray($field)`, `distinct($mode?)`
 - Embedded: `in($values)`, `notIn($values)`, `enum($class, $callback?)`, `unique($table, $column?)`, `exists($table, $column?)`
 - Also available as `FluentRule::string()->email(...$modes)` for inline use

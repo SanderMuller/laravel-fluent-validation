@@ -54,6 +54,7 @@ FluentRule::email()->required()                     // uses Email::default() if 
 FluentRule::email(defaults: false)->required()       // basic 'email' validation
 FluentRule::email()->rfcCompliant()->strict()         // explicit modes override defaults
 FluentRule::email()->validateMxRecord()->preventSpoofing()
+FluentRule::email()->withoutMxRecord()                // Email::default() without the MX check
 FluentRule::email()->required()->unique('users', 'email')
 FluentRule::email()->distinct()                      // for `'emails.*'` rules; also: inArray('values.*')
 ```

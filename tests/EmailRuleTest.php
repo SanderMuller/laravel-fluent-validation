@@ -138,6 +138,50 @@ it('explicit modes override app defaults', function (): void {
     }
 });
 
+it('withoutMxRecord() keeps the app defaults except the MX check', function (Closure $setDefaults): void {
+    $setDefaults();
+
+    try {
+        $compiled = FluentRule::email()->withoutMxRecord()->compiledRules();
+        $email = is_array($compiled) ? $compiled[1] : null;
+
+        if (! $email instanceof Email) {
+            throw new RuntimeException('The rule compiled no Email rule object.');
+        }
+
+        expect($email->validateMxRecord)->toBeFalse()
+            ->and($email->strictRfcCompliant)->toBeTrue()
+            ->and($email->preventSpoofing)->toBeTrue()
+            ->and(Email::default()->validateMxRecord)->toBeTrue()
+            ->and(validator(['email' => 'user@example.invalid'], ['email' => FluentRule::email()->withoutMxRecord()])->passes())->toBeTrue()
+            ->and(validator(['email' => 'user@example.invalid'], ['email' => FluentRule::email()])->passes())->toBeFalse()
+            ->and(validator(['email' => str_repeat('b', 60) . '@' . implode('.', array_fill(0, 4, str_repeat('c', 60))) . '.nl'], ['email' => FluentRule::email()->withoutMxRecord()])->errors()->get('email'))
+            ->toContain('The email field must not be greater than 255 characters.');
+    } finally {
+        Email::$defaultCallback = null;
+    }
+})->with([
+    'a callback' => [fn () => Email::defaults(fn () => (new Email())->rfcCompliant(strict: true)->preventSpoofing()->validateMxRecord()->rules(['max:255']))],
+    'an instance' => [fn () => Email::defaults((new Email())->rfcCompliant(strict: true)->preventSpoofing()->validateMxRecord()->rules(['max:255']))],
+]);
+
+it('withoutMxRecord() removes the MX check from explicit modes', function (): void {
+    expect(FluentRule::email()->rfcCompliant()->validateMxRecord()->withoutMxRecord()->compiledRules())->toBe('string|email:rfc')
+        ->and(FluentRule::email()->withoutMxRecord()->validateMxRecord()->compiledRules())->toBe('string|email:dns');
+});
+
+it('withoutMxRecord() keeps the basic email check without app defaults', function (): void {
+    Email::defaults(fn () => (new Email())->validateMxRecord());
+
+    try {
+        expect(FluentRule::email(defaults: false)->withoutMxRecord()->compiledRules())->toBe('string|email');
+    } finally {
+        Email::$defaultCallback = null;
+    }
+
+    expect(FluentRule::email()->withoutMxRecord()->compiledRules())->toBe('string|email');
+});
+
 it('defaults: false with label works', function (): void {
     Email::defaults(fn () => (new Email())->validateMxRecord());
 
