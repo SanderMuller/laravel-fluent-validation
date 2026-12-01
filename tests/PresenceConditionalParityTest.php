@@ -116,10 +116,12 @@ it('wildcard-path message key keeps the rule and delivers the message', function
     expect($errors)->toBe(['addresses.0.postcode' => ['Vul postcode in']]);
 });
 
-it('custom message on bare-field key is used when rule stays active', function (): void {
-    $errors = runPresenceItems([[]], ['postcode.required_without' => 'Vul postcode in']);
-    expect($errors)->toHaveKey('addresses.0.postcode')
-        ->and($errors['addresses.0.postcode'])->toContain('Vul postcode in');
+it('a message keyed by the bare field name does not reach the item field, as in Laravel', function (): void {
+    $messages = ['postcode.required_without' => 'Vul postcode in'];
+
+    expect(runPresenceItems([[]], $messages))
+        ->toBe(validator(['addresses' => [[]]], ['addresses.*.postcode' => 'required_without:addresses.*.birthdate|string'], $messages)->errors()->toArray())
+        ->not->toContain(['Vul postcode in']);
 });
 
 it('without a custom message, a failing item gets the required_without message', function (): void {

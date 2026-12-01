@@ -405,14 +405,26 @@ it('prohibited_unless: "null" literal → null-conversion parity', function (): 
 // Message preservation — active+override path keeps original rule name
 // =========================================================================
 
-it('required_if: inline $messages[{field}.required_if] keeps rule intact', function (): void {
+it('required_if: inline $messages[{field}.required_if] does not reach the item field, as in Laravel', function (): void {
+    $messages = ['postcode.required_if' => 'Vul postcode in'];
     $errors = runValueItems(
         static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
         [['flag' => 'admin']],
-        ['postcode.required_if' => 'Vul postcode in'],
+        $messages,
     );
-    expect($errors)->toHaveKey('addresses.0.postcode')
-        ->and($errors['addresses.0.postcode'])->toContain('Vul postcode in');
+
+    expect($errors)->toBe(validator(['addresses' => [['flag' => 'admin']]], ['addresses.*.postcode' => 'required_if:addresses.*.flag,admin|string'], $messages)->errors()->toArray())
+        ->and($errors['addresses.0.postcode'])->not->toContain('Vul postcode in');
+});
+
+it('required_if: inline $messages[{wildcard path}.required_if] keeps rule intact', function (): void {
+    $errors = runValueItems(
+        static fn () => FluentRule::field()->requiredIf('addresses.*.flag', 'admin')->rule('string'),
+        [['flag' => 'admin']],
+        ['addresses.*.postcode.required_if' => 'Vul postcode in'],
+    );
+
+    expect($errors)->toBe(['addresses.0.postcode' => ['Vul postcode in']]);
 });
 
 it('required_if: translator validation.custom.{field}.required_if override keeps rule intact', function (): void {
@@ -451,10 +463,10 @@ it('prohibited_if: inline override keeps prohibited_if rule intact', function ()
     $errors = runValueItems(
         static fn () => FluentRule::field()->prohibitedIf('addresses.*.flag', 'admin'),
         [['flag' => 'admin', 'postcode' => 'X']],
-        ['postcode.prohibited_if' => 'Niet toegestaan voor admin'],
+        ['addresses.*.postcode.prohibited_if' => 'Niet toegestaan voor admin'],
     );
-    expect($errors)->toHaveKey('addresses.0.postcode')
-        ->and($errors['addresses.0.postcode'])->toContain('Niet toegestaan voor admin');
+
+    expect($errors)->toBe(['addresses.0.postcode' => ['Niet toegestaan voor admin']]);
 });
 
 it('rewrite path uses generic required/prohibited message (rule name not leaked)', function (): void {

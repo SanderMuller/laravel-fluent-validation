@@ -102,11 +102,12 @@ final class WildcardGroupPasses
         // Field keys are identical before and after the rewrite, so the
         // extracted metadata stays correctly keyed.
         $metadataRules = $isScalar ? ['_v' => $groupRules['*']] : $groupRules;
-        [$itemMessages, $itemAttributes] = RuleMetadata::extract($metadataRules);
-        $itemMessages = ItemAttributeNames::relativeToItem($messages, $parent, $isScalar) + $messages + $itemMessages;
-        $itemAttributes = ItemAttributeNames::relativeToItem($attributes, $parent, $isScalar) + $attributes + $itemAttributes;
-
         [$rawItemRules, $references] = $isScalar ? self::rewriteRulesForPerItem($metadataRules, $parent, '_v.') : self::rewriteRulesForPerItem($groupRules, $parent);
+        $itemNames = [...array_map(strval(...), array_keys($metadataRules)), ...$references];
+
+        [$itemMessages, $itemAttributes] = RuleMetadata::extract($metadataRules);
+        $itemMessages = ItemAttributeNames::relativeToItem($messages, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($messages, $itemNames, $parent, areMessages: true) + $itemMessages;
+        $itemAttributes = ItemAttributeNames::relativeToItem($attributes, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($attributes, $itemNames, $parent, areMessages: false) + $itemAttributes;
 
         return [$compile($rawItemRules), $itemMessages, $itemAttributes, $isScalar, $references];
     }

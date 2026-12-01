@@ -158,3 +158,74 @@ it('keeps a field in validated() when an exclude rule names a field that only an
 
     expect(RuleSet::from($fluent)->validate($data))->toBe(validator($data, $native)->validated());
 });
+
+it('names a field as native does when a top-level field and an item field share the name', function (array $fluent, array $native, array $messages, array $attributes, array $data): void {
+    $data = stringKeyed($data);
+
+    expect(RuleSet::from(stringKeyed($fluent))->check($data)->errors()->toArray())
+        ->not->toBeEmpty()
+        ->toBe(validator($data, $native, stringKeyed($messages), stringKeyed($attributes))->errors()->toArray());
+})->with([
+    'bare name with a label on the item field' => [
+        ['items' => FluentRule::array()->each(['mode' => FluentRule::string()->nullable()->label('Item mode'), 'f' => FluentRule::string()->requiredWithout('mode')])],
+        ['items' => 'array', 'items.*.mode' => 'nullable|string', 'items.*.f' => 'required_without:mode|string'],
+        [], ['items.*.mode' => 'Item mode'],
+        ['items' => [['f' => null]]],
+    ],
+    'bare comparison name with a label on the item field' => [
+        ['items' => FluentRule::array()->each(['code' => FluentRule::string()->nullable()->label('Item code'), 'f' => FluentRule::string()->same('code')])],
+        ['items' => 'array', 'items.*.code' => 'nullable|string', 'items.*.f' => 'string|same:code'],
+        [], ['items.*.code' => 'Item code'],
+        ['items' => [['f' => 'x']]],
+    ],
+    'bare name of an item field without labels' => [
+        ['items' => FluentRule::array()->each(['mode' => FluentRule::string()->nullable(), 'f' => FluentRule::string()->requiredWithout('mode')])],
+        ['items' => 'array', 'items.*.mode' => 'nullable|string', 'items.*.f' => 'required_without:mode|string'],
+        [], [],
+        ['items' => [['f' => null]]],
+    ],
+    'bare name with a label on both fields' => [
+        ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['mode' => FluentRule::string()->nullable()->label('Item mode'), 'f' => FluentRule::string()->requiredWithout('mode')])],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'nullable|string', 'items.*.f' => 'required_without:mode|string'],
+        [], ['mode' => 'Top mode', 'items.*.mode' => 'Item mode'],
+        ['items' => [['f' => null]]],
+    ],
+    'item field with a label on both fields' => [
+        ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['mode' => FluentRule::string()->required()->label('Item mode')])],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
+        [], ['mode' => 'Top mode', 'items.*.mode' => 'Item mode'],
+        ['items' => [['x' => 1]]],
+    ],
+    'item field with a label on the top-level field' => [
+        ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['mode' => FluentRule::string()->required()])],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
+        [], ['mode' => 'Top mode'],
+        ['items' => [['x' => 1]]],
+    ],
+    'full path with a label on both fields' => [
+        ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['mode' => FluentRule::string()->nullable()->label('Item mode'), 'f' => FluentRule::string()->requiredWithout('items.*.mode')])],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'nullable|string', 'items.*.f' => 'required_without:items.*.mode|string'],
+        [], ['mode' => 'Top mode', 'items.*.mode' => 'Item mode'],
+        ['items' => [['f' => null]]],
+    ],
+    'item field with a message for the top-level field' => [
+        ['mode' => FluentRule::string()->required()->message('Top message'), 'items' => FluentRule::array()->each(['mode' => FluentRule::string()->required()])],
+        ['mode' => 'required|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
+        ['mode.required' => 'Top message'], [],
+        ['mode' => 'a', 'items' => [['x' => 1]]],
+    ],
+    'bare name with a label on the top-level field' => [
+        ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['f' => FluentRule::string()->requiredWithout('mode')])],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.f' => 'required_without:mode|string'],
+        [], ['mode' => 'Top mode'],
+        ['items' => [['f' => null]]],
+    ],
+]);
+
+it('keeps the per-item path for a top-level label on a field no item names', function (): void {
+    $rules = ['title' => FluentRule::string()->nullable()->label('Title'), 'items' => FluentRule::array()->each(['name' => FluentRule::string()->required()])];
+
+    expect(OutsideItemReferences::exist(['name' => 'required|string'], 'items', ['items' => [['x' => 1]]]))->toBeFalse()
+        ->and(RuleSet::from($rules)->check(['items' => [['x' => 1]]])->errors()->toArray())
+        ->toBe(['items.0.name' => ['The items.0.name field is required.']]);
+});
