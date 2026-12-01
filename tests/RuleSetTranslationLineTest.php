@@ -60,3 +60,12 @@ it('uses the custom line of each item for a failure in many items', function ():
     expect(RuleSet::from($rules)->check($data)->errors()->toArray())
         ->toBe(validator($data, ['tags' => 'array', 'tags.*' => 'string'])->errors()->toArray());
 });
+
+it('uses the custom line of an item with a string key', function (): void {
+    Lang::addLines(['validation.required' => ':attribute is required.', 'validation.custom.items.b.name.required' => 'Item b needs a name.'], 'en');
+    $data = ['items' => ['a' => ['x' => 1], 'b' => ['x' => 1]]];
+    $rules = ['items' => 'array', 'items.*.name' => 'required'];
+
+    expect(RuleSet::from($rules)->check($data)->errors()->toArray())
+        ->toBe(validator($data, $rules)->errors()->toArray());
+});

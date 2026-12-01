@@ -7,6 +7,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
@@ -85,12 +86,15 @@ class MemoizingValidator extends Validator
     private ?string $messageAttribute = null;
 
     /**
-     * Whether a `validation.custom` line has a numeric segment, such as
-     * `addresses.1.postcode`, by translator and locale.
+     * Whether a `validation.custom` line can name one item, such as
+     * `addresses.1.postcode`, by translator, locale and group.
      *
      * @var array<string, bool>
      */
     private array $hasItemCustomLines = [];
+
+    /** The messages and attribute names keyed as Laravel reads them for an item field. */
+    private ?ItemMessageSources $itemSources = null;
 
     /**
      * Clear the static parse cache. Used by tests that need a known cache
@@ -158,7 +162,8 @@ class MemoizingValidator extends Validator
     /**
      * Looks up the message template once per attribute, rule and attribute
      * type. The key also holds the translator, its locale and its fallback
-     * locale, and the item's path when a custom line has a numeric segment.
+     * locale, and the item's path when a message or custom line can name one
+     * item.
      * A change of the custom or fallback messages drops the kept
      * templates. Translation lines added while the validator lives are not
      * seen.
@@ -181,8 +186,8 @@ class MemoizingValidator extends Validator
         }
 
         $translatorKey = spl_object_id($this->translator) . '|' . $this->translator->getLocale() . '|' . ($this->translator instanceof Translator ? $this->translator->getFallback() : '');
-        // A line for one numbered item gives each item its own message.
-        $path = $this->placeholderAttribute instanceof Closure && ($this->hasItemCustomLines[$translatorKey] ??= $this->hasItemCustomLines()) ? $this->itemPath((string) $attribute) : '';
+        // A message or line for one item gives each item its own message.
+        $path = $this->placeholderAttribute instanceof Closure && ($this->itemSources?->hasItemMessages === true || ($this->hasItemCustomLines[$translatorKey . '|' . $this->itemSources?->parent] ??= $this->hasItemCustomLines())) ? $this->itemPath((string) $attribute) : '';
         $key = $translatorKey . '|' . $this->getAttributeType($attribute) . '|' . $rule . '|' . $attribute . '|' . $path;
 
         if (! isset($this->messageTemplates[$key])) {
@@ -262,12 +267,62 @@ class MemoizingValidator extends Validator
     private function hasItemCustomLines(): bool
     {
         foreach (array_keys(Arr::dot((array) $this->translator->get('validation.custom'))) as $line) {
-            if (preg_match('/(^|\.)\d+(\.|$)/', (string) $line) === 1) {
+            if ($this->itemSources instanceof ItemMessageSources ? $this->itemSources->namesOneItem((string) $line) : preg_match('/(^|\.)\d+(\.|$)/', (string) $line) === 1) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Laravel looks up the caller's message for a wildcard item's field by
+     * the field's full path.
+     *
+     * @param  string  $attribute
+     * @param  string  $lowerRule
+     * @param  array<array-key, mixed>|null  $source
+     */
+    protected function getFromLocalArray($attribute, $lowerRule, $source = null): mixed
+    {
+        if ((bool) $source || ! $this->itemSources instanceof ItemMessageSources) {
+            return parent::getFromLocalArray($attribute, $lowerRule, $source);
+        }
+
+        if ($this->itemSources->messages === []) {
+            return null;
+        }
+
+        return parent::getFromLocalArray($this->itemPath((string) $attribute), $lowerRule, $this->itemSources->messages);
+    }
+
+    /**
+     * Laravel looks up the caller's name for a wildcard item's field by the
+     * field's full path, and a rule object's label as an exact name.
+     *
+     * @param  string  $attribute
+     * @param  array<array-key, mixed>|null  $source
+     */
+    protected function getAttributeFromLocalArray($attribute, $source = null): mixed
+    {
+        if ((bool) $source || ! $this->itemSources instanceof ItemMessageSources) {
+            return parent::getAttributeFromLocalArray($attribute, $source);
+        }
+
+        $path = $this->itemPath((string) $attribute);
+        $callerAttributes = $this->itemSources->attributes;
+
+        if (isset($callerAttributes[$path])) {
+            return $callerAttributes[$path];
+        }
+
+        $ruleAttributes = $this->itemSources->ruleAttributes;
+
+        if ($path !== $attribute && $ruleAttributes !== [] && ($label = parent::getAttributeFromLocalArray($attribute, $ruleAttributes)) !== null) {
+            return $label;
+        }
+
+        return $callerAttributes === [] ? null : parent::getAttributeFromLocalArray($path, $callerAttributes);
     }
 
     /**
@@ -278,6 +333,12 @@ class MemoizingValidator extends Validator
     public function setPlaceholderAttribute(Closure $placeholderAttribute): void
     {
         $this->placeholderAttribute = $placeholderAttribute;
+    }
+
+    /** @internal Set by the per-item path of `RuleSet`. */
+    public function setItemSources(ItemMessageSources $itemSources): void
+    {
+        $this->itemSources = $itemSources;
     }
 
     /**

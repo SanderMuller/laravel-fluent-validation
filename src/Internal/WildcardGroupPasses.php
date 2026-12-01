@@ -26,7 +26,7 @@ final class WildcardGroupPasses
      * @param  array<string, string>  $attributes
      * @param  array<string, mixed>  $data
      * @param  Closure(array<string, mixed>): array<string, mixed>  $compile  `RuleSet::compile()`
-     * @return list<array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>}>|null
+     * @return list<array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}>|null
      */
     public static function for(array $groupRules, string $parent, array $messages, array $attributes, array $data, bool $stopOnFirstFailure, Closure $compile): ?array
     {
@@ -49,7 +49,7 @@ final class WildcardGroupPasses
             }
 
             $passes[] = self::groupPass($itemRule, $parent, $messages, $attributes, $compile);
-            $passes[] = self::groupPass($fieldRules, $parent, $fieldMessages, $attributes, $compile);
+            $passes[] = self::groupPass($fieldRules, $parent, $fieldMessages, $attributes, $compile, $messages);
         }
 
         foreach ($passes as [$itemRules]) {
@@ -89,9 +89,10 @@ final class WildcardGroupPasses
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  Closure(array<string, mixed>): array<string, mixed>  $compile
-     * @return array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>}
+     * @param  array<string, string>|null  $callerMessages  the messages before the field pass left some out
+     * @return array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}
      */
-    private static function groupPass(array $groupRules, string $parent, array $messages, array $attributes, Closure $compile): array
+    private static function groupPass(array $groupRules, string $parent, array $messages, array $attributes, Closure $compile, ?array $callerMessages = null): array
     {
         $isScalar = array_keys($groupRules) === ['*'];
 
@@ -105,11 +106,12 @@ final class WildcardGroupPasses
         [$rawItemRules, $references] = $isScalar ? self::rewriteRulesForPerItem($metadataRules, $parent, '_v.') : self::rewriteRulesForPerItem($groupRules, $parent);
         $itemNames = [...array_map(strval(...), array_keys($metadataRules)), ...$references];
 
-        [$itemMessages, $itemAttributes] = RuleMetadata::extract($metadataRules);
-        $itemMessages = ItemAttributeNames::relativeToItem($messages, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($messages, $itemNames, $parent, areMessages: true) + $itemMessages;
-        $itemAttributes = ItemAttributeNames::relativeToItem($attributes, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($attributes, $itemNames, $parent, areMessages: false) + $itemAttributes;
+        [$ruleMessages, $ruleAttributes] = RuleMetadata::extract($metadataRules);
+        $sources = new ItemMessageSources($parent, $callerMessages ?? $messages, $attributes, $ruleMessages, $ruleAttributes);
+        $itemMessages = ItemAttributeNames::relativeToItem($messages, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($messages, $itemNames, $parent, areMessages: true) + $ruleMessages;
+        $itemAttributes = ItemAttributeNames::relativeToItem($attributes, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($attributes, $itemNames, $parent, areMessages: false) + $ruleAttributes;
 
-        return [$compile($rawItemRules), $itemMessages, $itemAttributes, $isScalar, $references];
+        return [$compile($rawItemRules), $itemMessages, $itemAttributes, $isScalar, $references, $sources];
     }
 
     /**

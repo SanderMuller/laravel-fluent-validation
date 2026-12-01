@@ -23,6 +23,15 @@ function stringKeyed(array $array): array
 }
 
 /**
+ * @param  array<array-key, mixed>  $array
+ * @return array<string, string>
+ */
+function stringValues(array $array): array
+{
+    return array_filter(stringKeyed($array), is_string(...));
+}
+
+/**
  * @param  array<array-key, mixed>  $groupRules
  */
 function readsOutsideItems(array $groupRules): bool
@@ -161,10 +170,12 @@ it('keeps a field in validated() when an exclude rule names a field that only an
 
 it('names a field as native does when a top-level field and an item field share the name', function (array $fluent, array $native, array $messages, array $attributes, array $data): void {
     $data = stringKeyed($data);
+    $messages = stringValues($messages);
+    $attributes = stringValues($attributes);
 
-    expect(RuleSet::from(stringKeyed($fluent))->check($data)->errors()->toArray())
+    expect(RuleSet::from(stringKeyed($fluent))->check($data, $messages, $attributes)->errors()->toArray())
         ->not->toBeEmpty()
-        ->toBe(validator($data, $native, stringKeyed($messages), stringKeyed($attributes))->errors()->toArray());
+        ->toBe(validator($data, $native, $messages, $attributes)->errors()->toArray());
 })->with([
     'bare name with a label on the item field' => [
         ['items' => FluentRule::array()->each(['mode' => FluentRule::string()->nullable()->label('Item mode'), 'f' => FluentRule::string()->requiredWithout('mode')])],
@@ -213,6 +224,48 @@ it('names a field as native does when a top-level field and an item field share 
         ['mode' => 'required|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
         ['mode.required' => 'Top message'], [],
         ['mode' => 'a', 'items' => [['x' => 1]]],
+    ],
+    'item field with a wildcard message for a top-level list' => [
+        ['tags' => 'nullable|array', 'tags.*' => 'string', 'items' => 'array', 'items.*.tags' => 'array', 'items.*.tags.*' => 'string'],
+        ['tags' => 'nullable|array', 'tags.*' => 'string', 'items' => 'array', 'items.*.tags' => 'array', 'items.*.tags.*' => 'string'],
+        ['tags.*.string' => 'Top tag message'], [],
+        ['items' => [['tags' => [1]]]],
+    ],
+    'item field with a wildcard label for a top-level list' => [
+        ['tags' => 'nullable|array', 'tags.*' => 'string', 'items' => 'array', 'items.*.tags' => 'array', 'items.*.tags.*' => 'string'],
+        ['tags' => 'nullable|array', 'tags.*' => 'string', 'items' => 'array', 'items.*.tags' => 'array', 'items.*.tags.*' => 'string'],
+        [], ['tags.*' => 'Top tag'],
+        ['items' => [['tags' => [1]]]],
+    ],
+    'item field with a message for the whole top-level field' => [
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
+        ['mode' => 'nullable|string', 'items' => 'array', 'items.*.mode' => 'required|string'],
+        ['mode' => 'Top whole message'], [],
+        ['items' => [['x' => 1]]],
+    ],
+    'item field with a leading wildcard message and label' => [
+        ['items' => 'array', 'items.*.mode' => 'required|string'],
+        ['items' => 'array', 'items.*.mode' => 'required|string'],
+        ['*.required' => 'Any required'], ['*' => 'Any field'],
+        ['items' => [['x' => 1]]],
+    ],
+    'item field with a message for the full item path' => [
+        ['items' => 'array', 'items.*.mode' => 'required|string'],
+        ['items' => 'array', 'items.*.mode' => 'required|string'],
+        ['*.*.mode.required' => 'Deep wildcard', 'items.*.mode' => ['string' => 'Whole item field']], ['items.*.mode' => 'Item mode'],
+        ['items' => [['x' => 1], ['mode' => 5]]],
+    ],
+    'item field with a label and a message from the rule object' => [
+        ['items' => FluentRule::array()->each(['mode' => FluentRule::string()->required()->label('Item mode')->message('Item required')])],
+        ['items' => 'array', 'items.*.mode' => 'required|string'],
+        ['items.*.mode.required' => 'Item required'], ['items.*.mode' => 'Item mode'],
+        ['items' => [['x' => 1]]],
+    ],
+    'string item keys with a message for one item' => [
+        ['items' => 'array', 'items.*.name' => 'required'],
+        ['items' => 'array', 'items.*.name' => 'required'],
+        ['items.b.name.required' => 'B message'], ['items.a.name' => 'A name'],
+        ['items' => ['a' => ['x' => 1], 'b' => ['x' => 1]]],
     ],
     'bare name with a label on the top-level field' => [
         ['mode' => FluentRule::string()->nullable()->label('Top mode'), 'items' => FluentRule::array()->each(['f' => FluentRule::string()->requiredWithout('mode')])],

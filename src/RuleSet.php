@@ -24,6 +24,7 @@ use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\ItemErrorCollector;
 use SanderMuller\FluentValidation\Internal\ItemGroupValidator;
+use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
@@ -797,9 +798,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
             // Only the last pass can exclude a field, see WildcardGroupPasses.
             $excluded = [];
 
-            foreach ($passes as [$itemRules, $itemMessages, $itemAttributes, $isScalar, $references]) {
+            foreach ($passes as [$itemRules, $itemMessages, $itemAttributes, $isScalar, $references, $sources]) {
                 $excluded = [];
-                $allErrors += $this->validateItems($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excluded, $references);
+                $allErrors += $this->validateItems($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excluded, $references, $sources);
             }
 
             $excludedFields[$parent] = $excluded;
@@ -823,12 +824,12 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  list<string>  $references  the item fields that a wildcard reference names
      * @return array<string, list<string>>
      */
-    private function validateItems(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array &$excludedFields = [], array $references = []): array
+    private function validateItems(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array &$excludedFields = [], array $references = [], ?ItemMessageSources $sources = null): array
     {
         // With stopOnFirstFailure a group stops at an error on its first rule key.
         $stopAt = $this->stopOnFirstFailure ? (string) array_key_first($itemRules) : null;
 
-        return (new ItemGroupValidator($this->ruleCompiler, $this->errorCollector, $stopAt, $references))
+        return (new ItemGroupValidator($this->ruleCompiler, $this->errorCollector, $stopAt, $references, $sources))
             ->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excludedFields);
     }
 

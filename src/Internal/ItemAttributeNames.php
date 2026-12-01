@@ -41,6 +41,7 @@ final class ItemAttributeNames
      * @param  array<string, string>  $messages  the item validator's messages
      * @param  array<string, string>  $attributes  the item validator's attribute names
      * @param  list<string>  $references  the item fields that a wildcard reference names, such as `type` for `items.*.type`
+     * @param  ItemMessageSources|null  $sources  the messages and names keyed as Laravel keys them
      */
     public function __construct(
         private readonly bool $isScalar,
@@ -49,6 +50,7 @@ final class ItemAttributeNames
         array $messages,
         array $attributes,
         private readonly array $references = [],
+        private readonly ?ItemMessageSources $sources = null,
     ) {
         $patterns = array_map(static fn (string $key): string => str_replace('\\*', '[^.]*', preg_quote($key, '/')), $ruleKeys);
 
@@ -166,6 +168,10 @@ final class ItemAttributeNames
 
         if ($validator instanceof MemoizingValidator) {
             $validator->setPlaceholderAttribute($this->placeholderResolver ??= $this->placeholderPath(...));
+
+            if ($this->sources instanceof ItemMessageSources) {
+                $validator->setItemSources($this->sources);
+            }
         }
 
         // Laravel uses the first message that fits in the caller's order, but
