@@ -32,6 +32,14 @@ final class OutsideItemReferences
     private static array $resolvedDates = [];
 
     /**
+     * The studly names of the rules whose parameters name fields. `unique` is
+     * a dependent rule, but its parameters are a table and a column.
+     *
+     * @var array<string, int>|null
+     */
+    private static ?array $fieldRules = null;
+
+    /**
      * @param  array<string, mixed>  $groupRules  the group's rules before the per-item rewrite
      * @param  array<string, mixed>  $data  the data under validation
      */
@@ -63,10 +71,7 @@ final class OutsideItemReferences
     private static function existWithPrefix(array $groupRules, ?string $prefix, array $data, array $items): bool
     {
         self::$resolvedDates = [];
-
-        // Only the parameters of dependent rules name fields. `unique` is a
-        // dependent rule, but its parameters are a table and a column.
-        $fieldRules = array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
+        $fieldRules = self::$fieldRules ??= array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
 
         foreach (self::ruleParts($groupRules) as [$name, $parameters]) {
             if ($name === 'InArray') {
