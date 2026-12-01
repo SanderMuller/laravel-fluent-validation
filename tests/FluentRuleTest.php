@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Fluent;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\AnyOf;
@@ -901,6 +902,36 @@ it('validates array with requiredArrayKeys', function (): void {
         ['data' => FluentRule::array()->requiredArrayKeys('name', 'email')]
     );
     expect($v->passes())->toBeFalse();
+});
+
+it('keeps requiredArrayKeys after the array type rule', function (): void {
+    $rule = FluentRule::array()->nullable()->requiredIf('x', 'y')->requiredArrayKeys('a', 'b');
+
+    expect($rule->compiledRules())->toBe('nullable|required_if:x,y|array|required_array_keys:a,b');
+});
+
+it('reports the same first error as native rules for a non-array value with requiredArrayKeys', function (): void {
+    $data = ['x' => 'y', 'data' => 'not-an-array'];
+
+    $native = ValidatorFacade::make($data, ['data' => ['nullable', 'array', ['required_if', 'x', 'y'], ['required_array_keys', 'a', 'b']]]);
+    $fluent = ValidatorFacade::make($data, ['data' => FluentRule::array()->nullable()->requiredIf('x', 'y')->requiredArrayKeys('a', 'b')]);
+
+    expect($fluent->errors()->first('data'))
+        ->toBe($native->errors()->first('data'))
+        ->toBe('The data field must be an array.');
+});
+
+it('moves present_* conditionals in front of the type rule like present', function (): void {
+    expect(FluentRule::accepted()->presentIf('x', 'y')->compiledRules())->toBe('present_if:x,y|accepted')
+        ->and(FluentRule::accepted()->presentUnless('x', 'z')->compiledRules())->toBe('present_unless:x,z|accepted')
+        ->and(FluentRule::declined()->presentWith('x')->compiledRules())->toBe('present_with:x|declined')
+        ->and(FluentRule::string()->presentWithAll('x', 'w')->compiledRules())->toBe('present_with_all:x,w|string');
+});
+
+it('reports the present_if error first for an absent accepted field', function (): void {
+    $v = ValidatorFacade::make(['x' => 'y'], ['f' => FluentRule::accepted()->presentIf('x', 'y')]);
+
+    expect($v->errors()->first('f'))->toBe('The f field must be present when x is y.');
 });
 
 it('validates array with BackedEnum keys', function (): void {

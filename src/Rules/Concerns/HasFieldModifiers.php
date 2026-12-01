@@ -420,8 +420,14 @@ trait HasFieldModifiers
 
     private function isPresenceConstraint(string $constraint): bool
     {
+        // `required_array_keys` checks array content, not presence: it must stay after the `array` type rule.
+        if (str_starts_with($constraint, 'required_array_keys')) {
+            return false;
+        }
+
         return in_array($constraint, ['required', 'nullable', 'sometimes', 'filled', 'present', 'missing', 'bail', 'exclude', 'prohibited'], true)
             || str_starts_with($constraint, 'required_')
+            || str_starts_with($constraint, 'present_')
             || str_starts_with($constraint, 'missing_')
             || str_starts_with($constraint, 'exclude_')
             || str_starts_with($constraint, 'prohibited_');
