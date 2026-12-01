@@ -2,6 +2,34 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.49.0 - 2026-12-01
+
+<!-- verified-sha: 18b7f107698c466da904cfc7c89d17e77ec436b2 -->
+### Added
+
+- `FluentRule::email()->withoutMxRecord()` keeps your `Email::defaults()` setup and turns off only its MX check. Strict RFC, spoof protection and extra rules such as `max:255` stay. Use it where an MX lookup gets in the way, for example on a form that edits existing users. With explicit modes, it removes `dns`.
+
+### Fixed
+
+- The fast check for `not_in` now follows Laravel 12.75 and 13.45, where a value fails when it equals a listed number (`'1.0'` for `not_in:1`), and an array fails when any of its values is listed. On older Laravel versions the check stays as before.
+
+### Changed
+
+- In a `RuleSet`, a bare field name in a wildcard rule now means the top-level field, as in native Laravel. Before, `RuleSet::check()`, `RuleSet::validate()` and `FluentRulesTester` read `requiredIf('mode', 'strict')` inside `each()` as the item's own `mode`. Form requests already read the top-level field since 1.48.1.
+  
+  **Migration:** to compare with a field of the same item, use the full wildcard path: `requiredIf('items.*.mode', 'strict')`, `after('items.*.starts_at')`.
+  
+  A bare name inside a Laravel rule object, such as `Rule::date()->before('starts_at')`, still reads the item's field in a `RuleSet`.
+  
+
+### Performance
+
+- A form request whose wildcard rules use a bare name in a string rule, such as `required_without:birthdate`, now validates with the faster RuleSet-first path again. Since 1.48.1 it always took the full path.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.48.6...1.49.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
 ## 1.48.6 - 2026-12-01
 
 <!-- verified-sha: 2ff8e8cc703bfe424b48cb75fcc2da8df60020a1 -->
@@ -380,6 +408,7 @@ $safe->nullableInteger('rank', 0);  // 0 when the field is blank
 
 
 
+
 ```
 ### Fixed
 
@@ -433,6 +462,7 @@ $safe = $request->safe();
 
 $safe->nullableString('nickname');          // 'Johnny', or null
 $safe->nullableString('nickname', 'guest'); // 'guest' when the field is empty
+
 
 
 
@@ -990,6 +1020,7 @@ Malformed wildcard rule key [items*]: a wildcard segment must be written as '.*'
 
 
 
+
 ```
 This matches the package's existing fail-fast on malformed array-rule keys.
 
@@ -1061,6 +1092,7 @@ The supported framework constraint narrows accordingly:
 
 ```
 illuminate/*: ^11.0||^12.0||^13.0  ->  ^12.0||^13.0
+
 
 
 
@@ -1182,6 +1214,7 @@ The file was plain markdown — zero Blade directives, zero render-time tokens �
 
 
 
+
 ```
 So the standing guidance never landed in `CLAUDE.md` / `AGENTS.md`; contributors only got it on-demand via the `fluent-validation*` skills, not as always-on context.
 
@@ -1213,6 +1246,7 @@ Conditional-required and presence modifiers never emit that literal `required` s
 FluentRule::email()->requiredIf($enabled)->nullable()
 // before: passed — requirement dropped          ❌
 // after:  fails, matching native Laravel         ✅
+
 
 
 
@@ -1300,6 +1334,7 @@ The remap built a synthetic `Validator::make([], [])`, pushed the error message 
 $caught->validator->errors()->keys();   // ['actions']                      ✅
 $caught->validator->errors()->first();  // human-readable message          ✅
 $caught->validator->failed();           // []                              ❌
+
 
 
 
@@ -1435,6 +1470,7 @@ $validated = RuleSet::from([
 
 
 
+
 ```
 Top-level keys outside the rule set are already excluded from `validated()`; this flag extends the same behavior to nested array shapes declared via `children()`, `each()`, or dotted rule keys. Maps to Laravel's `Validator::$excludeUnvalidatedArrayKeys`, but gives per-`RuleSet` control instead of relying on whatever the host factory's flag happens to be set to — useful when an application has called `Factory::includeUnvalidatedArrayKeys()` globally and a specific call site needs the strict default back.
 
@@ -1452,6 +1488,7 @@ $validated = RuleSet::from([...])->validate($request->all());
 
 // 1.27
 $validated = RuleSet::from([...])->validate($request);
+
 
 
 
