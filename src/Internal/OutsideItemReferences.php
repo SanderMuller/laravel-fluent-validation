@@ -62,28 +62,23 @@ final class OutsideItemReferences
      */
     private static function existWithPrefix(array $groupRules, ?string $prefix, array $data, array $items): bool
     {
-        $candidates = [];
         self::$resolvedDates = [];
+
+        // Only the parameters of dependent rules name fields. `unique` is a
+        // dependent rule, but its parameters are a table and a column.
+        $fieldRules = array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
 
         foreach (self::ruleParts($groupRules) as [$name, $parameters]) {
             if ($name === 'InArray') {
                 return true;
             }
 
-            if (self::namesOutside($name, $parameters, $prefix, $data, $items)) {
-                $candidates[$name] = true;
+            if (isset($fieldRules[$name]) && self::namesOutside($name, $parameters, $prefix, $data, $items)) {
+                return true;
             }
         }
 
-        if ($candidates === []) {
-            return false;
-        }
-
-        // Only the parameters of dependent rules name fields. `unique` is a
-        // dependent rule, but its parameters are a table and a column.
-        $fieldRules = array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
-
-        return array_intersect_key($candidates, $fieldRules) !== [];
+        return false;
     }
 
     /**
