@@ -33,7 +33,8 @@ use Stringable;
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
  *   the top-level field in Laravel. RuleSet reads it the same way in a string
  *   rule, except in a date rule, where a `date_format` can make it a literal
- *   date. In a tuple or a rule object, RuleSet does not see the name.
+ *   date. A tuple or a rule object takes the full path: RuleSet does not see
+ *   the name in a rule object, and the gate does not tell the two apart.
  *
  * @internal Implementation detail of `HasFluentRules`.
  */

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Lang;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
 use SanderMuller\FluentValidation\Rules\FieldRule;
 use SanderMuller\FluentValidation\RuleSet;
 
@@ -368,8 +369,10 @@ it('phase 3: multi-param translator override still preserves original rule', fun
 // ---------- Codex phase-2-4 review: str_getcsv parity -----------------------
 
 /**
- * Drive a raw pipe-string rule through the wildcard item reducer and return
- * whether the reducer's verdict matches native Laravel for the same rule.
+ * Drive a raw pipe-string rule through RuleSet and return its verdict and
+ * native Laravel's verdict per item. A rule that names fields with the full
+ * `items.*.` path runs through the wildcard item reducer; a bare name that an
+ * item has sends the group to full expansion.
  * Uses the raw-rule form (not FluentRule) so exotic parameter shapes reach
  * the parser verbatim.
  *
@@ -419,8 +422,12 @@ it('parity: leading-comma param (required_with:,birthdate) matches Laravel', fun
         [],                                                  // fully empty item
     ];
 
-    $result = parityForRawPresenceRule('required_with:,birthdate', $items);
-    expect($result['fluent'])->toBe($result['native']);
+    foreach (['required_with:,birthdate', 'required_with:,items.*.birthdate'] as $rule) {
+        $result = parityForRawPresenceRule($rule, $items);
+        expect($result['fluent'])->toBe($result['native']);
+    }
+
+    expect(OutsideItemReferences::exist(['postcode' => 'required_with:,items.*.birthdate'], 'items', ['items' => $items]))->toBeFalse();
 });
 
 it('parity: trailing-comma param (required_without:birthdate,) matches Laravel', function (): void {
@@ -431,8 +438,12 @@ it('parity: trailing-comma param (required_without:birthdate,) matches Laravel',
         [],
     ];
 
-    $result = parityForRawPresenceRule('required_without:birthdate,', $items);
-    expect($result['fluent'])->toBe($result['native']);
+    foreach (['required_without:birthdate,', 'required_without:items.*.birthdate,'] as $rule) {
+        $result = parityForRawPresenceRule($rule, $items);
+        expect($result['fluent'])->toBe($result['native']);
+    }
+
+    expect(OutsideItemReferences::exist(['postcode' => 'required_without:items.*.birthdate,'], 'items', ['items' => $items]))->toBeFalse();
 });
 
 it('parity: CSV-quoted params (required_with:"a,b",c) matches Laravel', function (): void {
@@ -446,8 +457,12 @@ it('parity: CSV-quoted params (required_with:"a,b",c) matches Laravel', function
         [],
     ];
 
-    $result = parityForRawPresenceRule('required_with:"a,b",c', $items);
-    expect($result['fluent'])->toBe($result['native']);
+    foreach (['required_with:"a,b",c', 'required_with:"items.*.a,b",items.*.c'] as $rule) {
+        $result = parityForRawPresenceRule($rule, $items);
+        expect($result['fluent'])->toBe($result['native']);
+    }
+
+    expect(OutsideItemReferences::exist(['postcode' => 'required_with:"items.*.a,b",items.*.c'], 'items', ['items' => $items]))->toBeFalse();
 });
 
 // ---------- No wildcard: top-level path is unaffected (native Laravel) ------

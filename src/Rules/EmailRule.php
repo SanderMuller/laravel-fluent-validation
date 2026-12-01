@@ -158,14 +158,14 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
         // Use Email::default() when defaults are enabled and the app has configured them.
         if ($this->useDefaults && Email::$defaultCallback !== null) {
-            return $this->withoutMxRecord ? self::withoutMx(Email::default()) : Email::default();
+            return $this->withoutMxRecord ? $this->withoutMx(Email::default()) : Email::default();
         }
 
         return 'email';
     }
 
     /** A copy, as `Email::defaults()` can hold one shared instance. */
-    private static function withoutMx(Email $email): Email
+    private function withoutMx(Email $email): Email
     {
         $email = clone $email;
         $email->validateMxRecord = false;
