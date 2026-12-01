@@ -2,6 +2,24 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.49.1 - 2026-12-01
+
+<!-- verified-sha: 6f9d86d213255e6f27b9844c6b4b560d89d29f77 -->
+### Fixed
+
+Messages from a `RuleSet` for fields inside a wildcard item, such as `items.*.mode`, now match native Laravel in these cases:
+
+- A top-level field and an item field have the same name. A bare name such as `requiredWithout('mode')` now shows the top-level name, not the label or path of the item field. A label or message for the top-level field (`mode`, `mode.required`) no longer applies to the item field.
+- Translation lines. `validation.custom` and `validation.attributes` lines now match an item field by its full path, as in Laravel: lines for `addresses.*.postcode` and `addresses.1.postcode` now apply, and so do custom lines such as `validation.custom.*.postcode.required`. A line for the short name, such as `validation.custom.postcode.required_if`, no longer applies to `addresses.0.postcode`.
+- Messages and labels you pass to `check()` or `validate()` now match an item field by its full path. Keys for a top-level field, such as `mode`, `tags.*` or `*.required`, no longer apply to item fields with the same name.
+- A `validation.custom` line for one item with a string key, such as `items.b.name.required`, now applies.
+
+If you relied on a short-name line or message for an item field, key it by the wildcard path instead: `addresses.*.postcode`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.49.0...1.49.1
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
 ## 1.49.0 - 2026-12-01
 
 <!-- verified-sha: 18b7f107698c466da904cfc7c89d17e77ec436b2 -->
@@ -409,6 +427,7 @@ $safe->nullableInteger('rank', 0);  // 0 when the field is blank
 
 
 
+
 ```
 ### Fixed
 
@@ -462,6 +481,7 @@ $safe = $request->safe();
 
 $safe->nullableString('nickname');          // 'Johnny', or null
 $safe->nullableString('nickname', 'guest'); // 'guest' when the field is empty
+
 
 
 
@@ -1021,6 +1041,7 @@ Malformed wildcard rule key [items*]: a wildcard segment must be written as '.*'
 
 
 
+
 ```
 This matches the package's existing fail-fast on malformed array-rule keys.
 
@@ -1092,6 +1113,7 @@ The supported framework constraint narrows accordingly:
 
 ```
 illuminate/*: ^11.0||^12.0||^13.0  ->  ^12.0||^13.0
+
 
 
 
@@ -1215,6 +1237,7 @@ The file was plain markdown — zero Blade directives, zero render-time tokens �
 
 
 
+
 ```
 So the standing guidance never landed in `CLAUDE.md` / `AGENTS.md`; contributors only got it on-demand via the `fluent-validation*` skills, not as always-on context.
 
@@ -1246,6 +1269,7 @@ Conditional-required and presence modifiers never emit that literal `required` s
 FluentRule::email()->requiredIf($enabled)->nullable()
 // before: passed — requirement dropped          ❌
 // after:  fails, matching native Laravel         ✅
+
 
 
 
@@ -1334,6 +1358,7 @@ The remap built a synthetic `Validator::make([], [])`, pushed the error message 
 $caught->validator->errors()->keys();   // ['actions']                      ✅
 $caught->validator->errors()->first();  // human-readable message          ✅
 $caught->validator->failed();           // []                              ❌
+
 
 
 
@@ -1471,6 +1496,7 @@ $validated = RuleSet::from([
 
 
 
+
 ```
 Top-level keys outside the rule set are already excluded from `validated()`; this flag extends the same behavior to nested array shapes declared via `children()`, `each()`, or dotted rule keys. Maps to Laravel's `Validator::$excludeUnvalidatedArrayKeys`, but gives per-`RuleSet` control instead of relying on whatever the host factory's flag happens to be set to — useful when an application has called `Factory::includeUnvalidatedArrayKeys()` globally and a specific call site needs the strict default back.
 
@@ -1488,6 +1514,7 @@ $validated = RuleSet::from([...])->validate($request->all());
 
 // 1.27
 $validated = RuleSet::from([...])->validate($request);
+
 
 
 
