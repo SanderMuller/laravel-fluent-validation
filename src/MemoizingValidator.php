@@ -87,7 +87,7 @@ class MemoizingValidator extends Validator
 
     /**
      * Whether a `validation.custom` line can name one item, such as
-     * `addresses.1.postcode`, by translator, locale and group.
+     * `addresses.1.postcode`, by translator and locale.
      *
      * @var array<string, bool>
      */
@@ -187,7 +187,7 @@ class MemoizingValidator extends Validator
 
         $translatorKey = spl_object_id($this->translator) . '|' . $this->translator->getLocale() . '|' . ($this->translator instanceof Translator ? $this->translator->getFallback() : '');
         // A message or line for one item gives each item its own message.
-        $path = $this->placeholderAttribute instanceof Closure && ($this->itemSources?->hasItemMessages === true || ($this->hasItemCustomLines[$translatorKey . '|' . $this->itemSources?->parent] ??= $this->hasItemCustomLines())) ? $this->itemPath((string) $attribute) : '';
+        $path = $this->placeholderAttribute instanceof Closure && ($this->itemSources?->hasItemMessages === true || ($this->hasItemCustomLines[$translatorKey] ??= $this->hasItemCustomLines())) ? $this->itemPath((string) $attribute) : '';
         $key = $translatorKey . '|' . $this->getAttributeType($attribute) . '|' . $rule . '|' . $attribute . '|' . $path;
 
         if (! isset($this->messageTemplates[$key])) {
@@ -309,14 +309,18 @@ class MemoizingValidator extends Validator
             return parent::getAttributeFromLocalArray($attribute, $source);
         }
 
-        $path = $this->itemPath((string) $attribute);
         $callerAttributes = $this->itemSources->attributes;
+        $ruleAttributes = $this->itemSources->ruleAttributes;
+
+        if ($callerAttributes === [] && $ruleAttributes === []) {
+            return null;
+        }
+
+        $path = $this->itemPath((string) $attribute);
 
         if (isset($callerAttributes[$path])) {
             return $callerAttributes[$path];
         }
-
-        $ruleAttributes = $this->itemSources->ruleAttributes;
 
         if ($path !== $attribute && $ruleAttributes !== [] && ($label = parent::getAttributeFromLocalArray($attribute, $ruleAttributes)) !== null) {
             return $label;
@@ -338,6 +342,11 @@ class MemoizingValidator extends Validator
     /** @internal Set by the per-item path of `RuleSet`. */
     public function setItemSources(ItemMessageSources $itemSources): void
     {
+        if ($itemSources !== $this->itemSources) {
+            // Which lines name one item depends on the group.
+            $this->hasItemCustomLines = [];
+        }
+
         $this->itemSources = $itemSources;
     }
 
