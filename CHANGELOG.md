@@ -2,6 +2,22 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.48.6 - 2026-12-01
+
+<!-- verified-sha: 2ff8e8cc703bfe424b48cb75fcc2da8df60020a1 -->
+### Fixed
+
+- `requiredArrayKeys()` now compiles after the `array` rule, as in a native rule list. Before, a chain with another `required_*` rule put it first, so a value that is not an array reported the `required_array_keys` message instead of the `array` message.
+- `presentIf()`, `presentUnless()`, `presentWith()` and `presentWithAll()` now compile in front of the type rule, the same as `present()` and the `required*` rules. With `accepted()` or `declined()` and an absent field, the first error is now the `present_*` message.
+
+### Changed
+
+- `presentIf()` followed by `excludeIf()` now keeps that order. When both conditions match and the field is absent, validation fails with the `present_if` message, as native Laravel does with that rule order. Put `excludeIf()` first to exclude the field instead.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.48.5...1.48.6
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
 ## 1.48.5 - 2026-11-30
 
 <!-- verified-sha: 3fb66eea18cceb1da64704ebcc607a766da9acea -->
@@ -363,6 +379,7 @@ $safe->nullableInteger('rank', 0);  // 0 when the field is blank
 
 
 
+
 ```
 ### Fixed
 
@@ -416,6 +433,7 @@ $safe = $request->safe();
 
 $safe->nullableString('nickname');          // 'Johnny', or null
 $safe->nullableString('nickname', 'guest'); // 'guest' when the field is empty
+
 
 
 
@@ -971,6 +989,7 @@ Malformed wildcard rule key [items*]: a wildcard segment must be written as '.*'
 
 
 
+
 ```
 This matches the package's existing fail-fast on malformed array-rule keys.
 
@@ -1042,6 +1061,7 @@ The supported framework constraint narrows accordingly:
 
 ```
 illuminate/*: ^11.0||^12.0||^13.0  ->  ^12.0||^13.0
+
 
 
 
@@ -1161,6 +1181,7 @@ The file was plain markdown — zero Blade directives, zero render-time tokens �
 
 
 
+
 ```
 So the standing guidance never landed in `CLAUDE.md` / `AGENTS.md`; contributors only got it on-demand via the `fluent-validation*` skills, not as always-on context.
 
@@ -1192,6 +1213,7 @@ Conditional-required and presence modifiers never emit that literal `required` s
 FluentRule::email()->requiredIf($enabled)->nullable()
 // before: passed — requirement dropped          ❌
 // after:  fails, matching native Laravel         ✅
+
 
 
 
@@ -1278,6 +1300,7 @@ The remap built a synthetic `Validator::make([], [])`, pushed the error message 
 $caught->validator->errors()->keys();   // ['actions']                      ✅
 $caught->validator->errors()->first();  // human-readable message          ✅
 $caught->validator->failed();           // []                              ❌
+
 
 
 
@@ -1411,6 +1434,7 @@ $validated = RuleSet::from([
 
 
 
+
 ```
 Top-level keys outside the rule set are already excluded from `validated()`; this flag extends the same behavior to nested array shapes declared via `children()`, `each()`, or dotted rule keys. Maps to Laravel's `Validator::$excludeUnvalidatedArrayKeys`, but gives per-`RuleSet` control instead of relying on whatever the host factory's flag happens to be set to — useful when an application has called `Factory::includeUnvalidatedArrayKeys()` globally and a specific call site needs the strict default back.
 
@@ -1428,6 +1452,7 @@ $validated = RuleSet::from([...])->validate($request->all());
 
 // 1.27
 $validated = RuleSet::from([...])->validate($request);
+
 
 
 
