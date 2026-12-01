@@ -2,6 +2,9 @@
 
 namespace SanderMuller\FluentValidation\FastCheck;
 
+use Illuminate\Validation\Validator as BaseValidator;
+use ReflectionClass;
+
 /**
  * Input checks that copy Laravel's ValidatesAttributes, for the fast-check
  * closures.
@@ -10,6 +13,8 @@ namespace SanderMuller\FluentValidation\FastCheck;
  */
 final class LaravelInput
 {
+    private static ?bool $notInMatchesEachValue = null;
+
     /**
      * Laravel's digits and digits_between accept only a string or a number.
      *
@@ -40,16 +45,24 @@ final class LaravelInput
     }
 
     /**
-     * Laravel's not_in negates its `in`. A scalar fails when it is listed, and
-     * null reads as `''`, as Laravel casts it. Under
-     * `array`, an array fails when every value is listed, so an empty array
-     * fails too; one with a nested array passes. An element that cannot be cast
-     * to a string fails here, so Laravel decides.
+     * Since Laravel 12.75 and 13.45, not_in fails when any value is listed,
+     * as a string or as an equal number, with or without `array`. A nested
+     * array never matches. An element that cannot be cast to a string fails
+     * here, so Laravel decides.
+     *
+     * Before, not_in negated `in`: a scalar failed when it was listed as a
+     * string, and under `array` an array failed when every value was listed,
+     * so an empty array failed too and one with a nested array passed. Null
+     * reads as `''` in both, as Laravel casts it.
      *
      * @param  list<string>  $notIn
      */
     public static function failsNotIn(mixed $value, array $notIn, bool $isArray): bool
     {
+        if (self::$notInMatchesEachValue ??= (new ReflectionClass(BaseValidator::class))->hasMethod('valueMatchesAnyParameter')) {
+            return self::anyValueListed(is_array($value) ? $value : [$value], $notIn);
+        }
+
         if (is_scalar($value) || $value === null) {
             return in_array((string) $value, $notIn, true);
         }
@@ -69,6 +82,33 @@ final class LaravelInput
         }
 
         return array_diff($value, $notIn) === [];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $notIn
+     */
+    private static function anyValueListed(array $values, array $notIn): bool
+    {
+        foreach ($values as $element) {
+            if (is_array($element)) {
+                continue;
+            }
+
+            if ($element !== null && ! is_scalar($element)) {
+                return true;
+            }
+
+            $element = (string) $element;
+
+            foreach ($notIn as $listed) {
+                if ($element === $listed || (is_numeric($element) && is_numeric($listed) && ($element <=> $listed) === 0)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

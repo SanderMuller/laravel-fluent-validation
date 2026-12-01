@@ -865,6 +865,13 @@ it('fast-checks not_in on an array value like Laravel', function (string $rule, 
     'no array rule, listed value' => ['not_in:a', ['a']],
     'array rule, nested array' => ['array|not_in:a', ['a', ['b']]],
     'array rule, null element' => ['array|not_in:,a', [null]],
+    'numeric string of a listed number' => ['not_in:1', '1.0'],
+    'float of a listed number' => ['not_in:1', 1.0],
+    'zero-padded listed number' => ['not_in:1,2', '01'],
+    'true for a listed 1' => ['not_in:1', true],
+    'array rule, numeric element' => ['array|not_in:1', ['1.0', 'x']],
+    'no array rule, other values' => ['not_in:a', ['x', 'y']],
+    'large integers that differ in the last digit' => ['not_in:9007199254740992', '9007199254740993'],
 ]);
 
 it('compares a date with a referenced field like Laravel', function (string $rule, mixed $other): void {
