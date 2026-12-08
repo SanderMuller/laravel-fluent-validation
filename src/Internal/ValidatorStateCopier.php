@@ -31,6 +31,9 @@ final class ValidatorStateCopier
      * `implicitAttributes` is the wildcard-expansion metadata that pairs with
      * those rules — dropping it would break `:attribute` naming and column
      * derivation for a base built from an unexpanded (nested-wildcard) rule set.
+     * The factory adds the names of its implicit and dependent extensions to
+     * `implicitRules` and `dependentRules`: without them a rule of
+     * `Validator::extendImplicit()` does not run on an absent field.
      *
      * @var list<string>
      */
@@ -42,8 +45,8 @@ final class ValidatorStateCopier
         'presenceVerifier',
         'excludeUnvalidatedArrayKeys',
         'extensions',
-        'implicitExtensions',
-        'dependentExtensions',
+        'implicitRules',
+        'dependentRules',
         'replacers',
         'fallbackMessages',
     ];
