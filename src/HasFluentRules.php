@@ -262,8 +262,7 @@ trait HasFluentRules
             $validator->withFastChecks(...$fastCheckMaps)
                 ->withExcludedAttributes($excluded);
         } else {
-            /** @var Validator $validator */
-            $validator = $factory->make($data, $preparedRules, $messages, $attributes);
+            $validator = $this->makeMemoizingValidator($factory, $data, $preparedRules, $messages, $attributes);
         }
 
         if ($prepared->implicitAttributes !== []) {
@@ -362,5 +361,38 @@ trait HasFluentRules
         ValidatorStateCopier::copy($base, $optimized);
 
         return OptimizedRules::set($optimized, $rules);
+    }
+
+    /**
+     * A {@see MemoizingValidator} with the setup of the factory, for rules
+     * without a fast check. The validator of a custom `Validator::resolver()`
+     * is used as it is: a state copy cannot keep the behaviour of its class.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     */
+    private function makeMemoizingValidator(
+        ValidationFactory $factory,
+        array $data,
+        array $rules,
+        array $messages,
+        array $attributes,
+    ): Validator {
+        // The factory gets no data or rules here, so it does not parse them.
+        /** @var Validator $base */
+        $base = $factory->make([], [], $messages, $attributes);
+
+        if ($base::class !== Validator::class) {
+            /** @var Validator */
+            return $factory->make($data, $rules, $messages, $attributes);
+        }
+
+        $validator = new MemoizingValidator($base->getTranslator(), $data, $rules, $messages, $attributes);
+
+        ValidatorStateCopier::copy($base, $validator);
+
+        return $validator;
     }
 }
