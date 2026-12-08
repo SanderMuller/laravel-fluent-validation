@@ -68,7 +68,9 @@ To handle a limit differently, for example as HTTP 413, catch `BatchLimitExceede
 
 Laravel parses a rule string such as `max:255` again on every internal check, and again for every array item. The optimized entry points cache each parse in a worker-wide static. Only string rules are cached. On a large array whose rules fall through to Laravel, this roughly halves the remaining time.
 
-All optimizations are Octane-safe. The shared validation factory is never changed. The state kept across requests is a set of caches keyed by the rules: parse results, compiled checks, and a plan per wildcard rule set. A plan also keeps the rules reduced for up to 256 values of the field its conditional rules read, such as `type`, when the value is at most 128 bytes long. Those values, and the attribute paths that a date rule checks, such as `events.0.start_date`, are the only request data kept. Each cache resets when it reaches its size cap. Rules that compare with the current time, such as `after:today`, are compiled again on each request.
+All optimizations are Octane-safe. The shared validation factory is never changed.
+
+The state kept across requests is a set of caches keyed by the rules: parse results, compiled checks, and a plan per wildcard rule set. A plan also keeps the rules reduced for up to 256 values of the field its conditional rules read, such as `type`, when the value is at most 128 bytes long. Those values, and the attribute paths that a date rule checks, such as `events.0.start_date`, are the only request data kept. Each cache resets when it reaches its size cap. Rules that compare with the current time, such as `after:today`, are compiled again on each request.
 
 ## Form requests validate with RuleSet first
 
@@ -98,7 +100,7 @@ These cases get little or no speedup:
 - **`items.*.*`, and two rule keys that reach the same field.** These run in Laravel's own validator, so the rules merge as they do in Laravel.
 - **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes` and the `required_if` family may come before it.
 - **Database rules with closure callbacks** (`exists`/`unique` with `->where(fn ...)`). Can't be batched; each item fires its own query.
-- **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, a form request validates with that class, as Laravel does: the class can have rules and hooks of its own. The form request still expands the wildcard rules and batches `exists`/`unique` queries, but it does not use fast checks or the rule-parse cache.
+- **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, a form request validates with that class, as Laravel does. It still expands the wildcard rules and batches `exists`/`unique` queries, but it does not use fast checks or the rule-parse cache.
 
 > [!TIP]
 > **Using Boost?**  
