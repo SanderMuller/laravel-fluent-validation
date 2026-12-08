@@ -3,7 +3,6 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
-use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\OptimizedValidator;
@@ -27,9 +26,9 @@ final class PrevalidatedValidator extends OptimizedValidator
     private ?Closure $fullPath = null;
 
     /**
-     * A validator with the configuration of the factory, or null when the
-     * factory makes another kind of validator.
+     * A validator with the configuration of the factory.
      *
+     * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
      * @param  array<array-key, mixed>  $validated  RuleSet's validated data
      * @param  array<array-key, mixed>  $compiledRules  the rules before the wildcard expansion
@@ -37,14 +36,8 @@ final class PrevalidatedValidator extends OptimizedValidator
      * @param  array<array-key, mixed>  $attributes
      * @param  Closure(self): void  $fullPath
      */
-    public static function make(ValidationFactory $factory, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath): ?self
+    public static function make(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath): self
     {
-        $base = $factory->make([], [], $messages, $attributes);
-
-        if (! $base instanceof Validator) {
-            return null;
-        }
-
         $validator = new self($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
         $validator->prevalidated = RuleOrderedData::of($validated, $compiledRules, $validator->excludeUnvalidatedArrayKeys);

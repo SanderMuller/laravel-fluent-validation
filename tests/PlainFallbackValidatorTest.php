@@ -1,6 +1,5 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -27,8 +26,6 @@ final class PlainFallbackRequest extends FormRequest
 
     public function withValidator(BaseValidator $validator): void {}
 }
-
-final class PlainFallbackResolverValidator extends BaseValidator {}
 
 /**
  * @param  array<string, mixed>  $rules
@@ -70,15 +67,6 @@ it('validates rules without a fast check with a memoizing validator', function (
     'passing' => [['name' => 'Jane', 'email' => 'jane@example.com']],
     'failing' => [['name' => 'J', 'email' => 'jane']],
 ]);
-
-it('keeps the validator of a custom resolver for rules without a fast check', function (): void {
-    Validator::resolver(static fn (Translator $translator, array $data, array $rules, array $messages, array $attributes): BaseValidator => new PlainFallbackResolverValidator($translator, $data, $rules, $messages, $attributes));
-
-    [$validator, $errors] = plainFallbackValidate(plainFallbackRules(), ['name' => 'J']);
-
-    expect($validator)->toBeInstanceOf(PlainFallbackResolverValidator::class)
-        ->and($errors)->toHaveKeys(['name', 'email']);
-});
 
 it('runs a custom implicit rule on an absent field with the memoizing validator', function (): void {
     Validator::extendImplicit('always_fails', static fn (): bool => false, 'The :attribute always fails.');

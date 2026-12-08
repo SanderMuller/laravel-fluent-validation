@@ -222,8 +222,17 @@ trait HasFluentRules
         $ruleSet = $rules instanceof RuleSet ? $rules : RuleSet::from($rules);
         $flatRules = $ruleSet->flattenRules();
 
-        return $this->prevalidatedValidator($factory, $ruleSet, $flatRules, $data)
-            ?? $this->fullPathValidator($factory, $ruleSet, $flatRules, $data);
+        // The validators of the package copy the setup of this validator. The
+        // validator of a custom Validator::resolver() can have rules and hooks
+        // of its own, which they do not have: Laravel validates with it then.
+        $base = $factory->make([], []);
+
+        if (! $base instanceof Validator || $base::class !== Validator::class) {
+            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
+        }
+
+        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data)
+            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data);
     }
 
     /**
@@ -232,10 +241,11 @@ trait HasFluentRules
      * `$into` when that validator has RuleSet's result, see
      * {@see PrevalidatedValidator()}.
      *
+     * @param  Validator|null  $base  the validator of the factory to copy the setup of, null for the validator of a custom resolver
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
-    private function fullPathValidator(ValidationFactory $factory, RuleSet $ruleSet, array $flatRules, array $data, ?PrevalidatedValidator $into = null): Validator
+    private function fullPathValidator(ValidationFactory $factory, ?Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ?PrevalidatedValidator $into = null): Validator
     {
         $prepared = $ruleSet->prepareForImplicitAttributes($data, $flatRules);
 
@@ -257,12 +267,16 @@ trait HasFluentRules
             $validator = $into->withFullPathRules($preparedRules, $prepared->messages, $prepared->attributes)
                 ->withFastChecks(...$fastCheckMaps)
                 ->withExcludedAttributes($excluded);
+        } elseif (! $base instanceof Validator) {
+            // Laravel runs every rule, the exclude rules too.
+            /** @var Validator $validator */
+            $validator = $factory->make($data, $prepared->rules, $messages, $attributes);
         } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $excluded !== []) {
-            $validator = $this->makeOptimizedValidator($factory, $data, $preparedRules, $messages, $attributes);
+            $validator = $this->makeOptimizedValidator($base, $data, $preparedRules, $messages, $attributes);
             $validator->withFastChecks(...$fastCheckMaps)
                 ->withExcludedAttributes($excluded);
         } else {
-            $validator = $this->makeMemoizingValidator($factory, $data, $preparedRules, $messages, $attributes);
+            $validator = $this->makeMemoizingValidator($base, $data, $preparedRules, $messages, $attributes);
         }
 
         if ($prepared->implicitAttributes !== []) {
@@ -293,7 +307,7 @@ trait HasFluentRules
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
-    private function prevalidatedValidator(ValidationFactory $factory, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
+    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
     {
         // Laravel's check for unknown fields is an after hook that reads rules(), not the validator.
         if (method_exists($this, 'withValidator') || method_exists($this, 'after') || $this->isPrecognitive()) {
@@ -313,19 +327,18 @@ trait HasFluentRules
         }
 
         $validator = PrevalidatedValidator::make(
-            $factory,
+            $base,
             $data,
             $result->validated(),
             $compiled,
             $this->messages(),
             $this->attributes(),
-            function (PrevalidatedValidator $validator) use ($factory, $ruleSet, $flatRules, $data): void {
-                $this->fullPathValidator($factory, $ruleSet, $flatRules, $data, $validator);
+            function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data): void {
+                $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $validator);
             },
         );
-        $validator?->stopOnFirstFailure($this->stopOnFirstFailure);
 
-        return $validator;
+        return $validator->stopOnFirstFailure($this->stopOnFirstFailure);
     }
 
     /**
@@ -333,23 +346,19 @@ trait HasFluentRules
      * (extensions, container, presence verifier, excludeUnvalidatedArrayKeys)
      * without mutating the shared factory's resolver. Octane-safe.
      *
+     * @param  Validator  $base  a validator of the factory without data or rules, so the factory did not parse them
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
     private function makeOptimizedValidator(
-        ValidationFactory $factory,
+        Validator $base,
         array $data,
         array $rules,
         array $messages,
         array $attributes,
     ): OptimizedValidator {
-        // The factory only supplies configuration: it gets no data or rules,
-        // so it does not parse them. The validator below parses them once.
-        /** @var Validator $base */
-        $base = $factory->make([], [], $messages, $attributes);
-
         $optimized = new OptimizedValidator(
             $base->getTranslator(),
             $data,
@@ -365,30 +374,21 @@ trait HasFluentRules
 
     /**
      * A {@see MemoizingValidator} with the setup of the factory, for rules
-     * without a fast check. The validator of a custom `Validator::resolver()`
-     * is used as it is: a state copy cannot keep the behaviour of its class.
+     * without a fast check.
      *
+     * @param  Validator  $base  a validator of the factory without data or rules, so the factory did not parse them
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
     private function makeMemoizingValidator(
-        ValidationFactory $factory,
+        Validator $base,
         array $data,
         array $rules,
         array $messages,
         array $attributes,
-    ): Validator {
-        // The factory gets no data or rules here, so it does not parse them.
-        /** @var Validator $base */
-        $base = $factory->make([], [], $messages, $attributes);
-
-        if ($base::class !== Validator::class) {
-            /** @var Validator */
-            return $factory->make($data, $rules, $messages, $attributes);
-        }
-
+    ): MemoizingValidator {
         $validator = new MemoizingValidator($base->getTranslator(), $data, $rules, $messages, $attributes);
 
         ValidatorStateCopier::copy($base, $validator);
