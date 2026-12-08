@@ -81,7 +81,8 @@ it('validates a form request with the validator of a custom resolver like Larave
 
     [$validator, $errors, $validated] = customResolverRequest($rules, $data);
 
-    expect($validator)->toBeInstanceOf(UpperRuleValidator::class)
+    expect($native->fails())->toBe($code === 'abc')
+        ->and($validator)->toBeInstanceOf(UpperRuleValidator::class)
         ->and($errors)->toBe($native->errors()->toArray())
         ->and($validated)->toBe($native->fails() ? [] : $native->validated());
 })->with(customResolverRuleSets())->with([
@@ -105,3 +106,23 @@ it('excludes a field of a form request with the validator of a custom resolver l
         ->toBeEmpty()
         ->and($validated)->toBe(Validator::make($data, $rules)->validated());
 });
+
+it('resolves the item references of a form request with the validator of a custom resolver like Laravel', function (array $data, array $nativeErrors): void {
+    $rules = [
+        'items' => ['required', 'array'],
+        'items.*.type' => ['required', 'string'],
+        'items.*.code' => ['exclude_unless:items.*.type,a', 'required_if:items.*.type,a', 'upper'],
+        'items.*.ref' => ['distinct'],
+    ];
+    $native = Validator::make($data, $rules);
+
+    [$validator, $errors, $validated] = customResolverRequest(static fn (): array => $rules, $data);
+
+    expect($native->errors()->keys())->toBe($nativeErrors)
+        ->and($validator)->toBeInstanceOf(UpperRuleValidator::class)
+        ->and($errors)->toBe($native->errors()->toArray())
+        ->and($validated)->toBe($native->fails() ? [] : $native->validated());
+})->with([
+    'failing' => [['items' => [['type' => 'a', 'ref' => 1], ['type' => 'b', 'code' => 'abc', 'ref' => 1]]], ['items.0.code', 'items.0.ref', 'items.1.ref']],
+    'passing' => [['items' => [['type' => 'a', 'code' => 'ABC', 'ref' => 1], ['type' => 'b', 'code' => 'abc', 'ref' => 2]]], []],
+]);

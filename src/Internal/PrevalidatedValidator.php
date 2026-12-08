@@ -26,8 +26,6 @@ final class PrevalidatedValidator extends OptimizedValidator
     private ?Closure $fullPath = null;
 
     /**
-     * A validator with the configuration of the factory.
-     *
      * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
      * @param  array<array-key, mixed>  $validated  RuleSet's validated data

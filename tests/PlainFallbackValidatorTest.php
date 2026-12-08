@@ -9,7 +9,7 @@ use SanderMuller\FluentValidation\MemoizingValidator;
 
 /**
  * A form request whose rules have no fast check, and that a hook keeps off the
- * path in RuleSet first, validates with the plain fallback validator.
+ * path in RuleSet first, validates with a MemoizingValidator.
  */
 final class PlainFallbackRequest extends FormRequest
 {
@@ -47,22 +47,17 @@ function plainFallbackValidate(array $rules, array $data): array
     return [(fn () => $this->validator)->call($request), $errors];
 }
 
-/** @return array<string, mixed> */
-function plainFallbackRules(): array
-{
+it('validates rules without a fast check with a memoizing validator', function (array $data): void {
     $check = static function (string $attribute, mixed $value, Closure $fail): void {};
-
-    return [
+    $rules = [
         'name' => ['required', 'string', 'min:2', $check],
         'email' => ['required', 'email', $check],
     ];
-}
 
-it('validates rules without a fast check with a memoizing validator', function (array $data): void {
-    [$validator, $errors] = plainFallbackValidate(plainFallbackRules(), $data);
+    [$validator, $errors] = plainFallbackValidate($rules, $data);
 
     expect($validator)->toBeInstanceOf(MemoizingValidator::class)
-        ->and($errors)->toBe(Validator::make($data, plainFallbackRules())->errors()->toArray());
+        ->and($errors)->toBe(Validator::make($data, $rules)->errors()->toArray());
 })->with([
     'passing' => [['name' => 'Jane', 'email' => 'jane@example.com']],
     'failing' => [['name' => 'J', 'email' => 'jane']],

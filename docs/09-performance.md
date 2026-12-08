@@ -77,6 +77,7 @@ All optimizations are Octane-safe. The shared validation factory is never change
 The form request uses only the full path when:
 
 - it has a `withValidator()` or `after()` method, or is precognitive
+- the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`
 - a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`
 - a rule key is a top-level `*` or holds an escaped dot
@@ -97,6 +98,7 @@ These cases get little or no speedup:
 - **`items.*.*`, and two rule keys that reach the same field.** These run in Laravel's own validator, so the rules merge as they do in Laravel.
 - **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes` and the `required_if` family may come before it.
 - **Database rules with closure callbacks** (`exists`/`unique` with `->where(fn ...)`). Can't be batched; each item fires its own query.
+- **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, a form request validates with that class, as Laravel does: the class can have rules and hooks of its own. The form request still expands the wildcard rules and batches `exists`/`unique` queries, but it does not use fast checks or the rule-parse cache.
 
 > [!TIP]
 > **Using Boost?**  

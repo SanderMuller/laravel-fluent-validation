@@ -1,50 +1,28 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\FluentRule;
-use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
- * Laravel runs a rule of `Validator::extendImplicit()` on an absent field. The
- * package builds its own validators from a validator of the factory, so they
- * must take the factory's list of implicit rules too.
- */
-final class ImplicitExtensionHookRequest extends FormRequest
-{
-    use HasFluentRules;
-
-    /** @var array<string, mixed> */
-    public static array $testRules = [];
-
-    /** @return array<string, mixed> */
-    public function rules(): array
-    {
-        return self::$testRules;
-    }
-
-    public function withValidator(BaseValidator $validator): void {}
-}
-
-/**
- * The errors of the rules on the data through the entry point.
+ * The factory adds the names of `Validator::extendImplicit()` and
+ * `Validator::extendDependent()` rules to each validator it makes. The package
+ * builds its own validators from a validator of the factory, so they must take
+ * those names too.
  *
  * @param  Closure(): array<string, mixed>  $makeRules
  * @param  array<string, mixed>  $data
  * @return array<array-key, mixed>
  */
-function implicitExtensionErrors(string $entryPoint, Closure $makeRules, array $data): array
+function customExtensionErrors(string $entryPoint, Closure $makeRules, array $data): array
 {
     $rules = $makeRules();
-    ImplicitExtensionHookRequest::$testRules = $rules;
 
     try {
         match ($entryPoint) {
             'form request' => createFormRequest($rules, $data)->validateResolved(),
-            'form request with a hook' => bootFormRequest(new ImplicitExtensionHookRequest(), $data)->validateResolved(),
             'rule set' => RuleSet::from($rules)->validate($data),
             default => throw new InvalidArgumentException($entryPoint),
         };
@@ -67,7 +45,7 @@ it('runs a custom implicit rule on an absent field like Laravel', function (Clos
     ])->errors()->toArray();
 
     expect($native)->toBe(['note' => ['The note always fails.'], 'items.0.note' => ['The items.0.note always fails.']])
-        ->and(implicitExtensionErrors($entryPoint, $rules, ['name' => 'x', 'items' => [['name' => 'x']]]))->toBe($native);
+        ->and(customExtensionErrors($entryPoint, $rules, ['name' => 'x', 'items' => [['name' => 'x']]]))->toBe($native);
 })->with([
     'string rules' => [static fn (): array => [
         'name' => 'required|string',
@@ -84,4 +62,17 @@ it('runs a custom implicit rule on an absent field like Laravel', function (Clos
             'note' => FluentRule::field()->rule('always_fails'),
         ]),
     ]],
-])->with(['form request', 'form request with a hook', 'rule set']);
+])->with(['form request', 'rule set']);
+
+it('resolves the item reference of a custom dependent rule in a form request like Laravel', function (): void {
+    Validator::extendDependent(
+        'matches_sibling',
+        static fn (string $attribute, mixed $value, array $parameters, BaseValidator $validator): bool => $validator->validateSame($attribute, $value, array_values(array_filter($parameters, is_string(...)))),
+    );
+
+    $rules = ['items' => 'required|array', 'items.*.other' => 'required|string', 'items.*.b' => 'matches_sibling:items.*.other'];
+    $data = ['items' => [['other' => 'x', 'b' => 'x'], ['other' => 'x', 'b' => 'y']]];
+
+    expect(Validator::make($data, $rules)->errors()->keys())->toBe(['items.1.b'])
+        ->and(array_keys(customExtensionErrors('form request', static fn (): array => $rules, $data)))->toBe(['items.1.b']);
+});

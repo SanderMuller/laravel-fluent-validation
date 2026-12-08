@@ -225,9 +225,10 @@ trait HasFluentRules
         // The validators of the package copy the setup of this validator. The
         // validator of a custom Validator::resolver() can have rules and hooks
         // of its own, which they do not have: Laravel validates with it then.
+        /** @var Validator $base */
         $base = $factory->make([], []);
 
-        if (! $base instanceof Validator || $base::class !== Validator::class) {
+        if ($base::class !== Validator::class) {
             return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
         }
 
@@ -239,9 +240,10 @@ trait HasFluentRules
      * The validator of the full path: it expands the wildcard rules, and
      * removes the rules that it can decide before Laravel runs. Builds on
      * `$into` when that validator has RuleSet's result, see
-     * {@see PrevalidatedValidator()}.
+     * {@see PrevalidatedValidator()}. Without `$base`, the factory makes the
+     * validator of a custom resolver, and Laravel runs every rule.
      *
-     * @param  Validator|null  $base  the validator of the factory to copy the setup of, null for the validator of a custom resolver
+     * @param  Validator|null  $base  the validator of the factory to copy the setup of
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
@@ -261,14 +263,13 @@ trait HasFluentRules
         $messages = $this->messages() + $prepared->messages;
         $attributes = $this->attributes() + $prepared->attributes;
 
-        // Only use OptimizedValidator when there are fast-checkable wildcard
-        // rules or conditional rules were pre-excluded.
         if ($into instanceof PrevalidatedValidator) {
             $validator = $into->withFullPathRules($preparedRules, $prepared->messages, $prepared->attributes)
                 ->withFastChecks(...$fastCheckMaps)
                 ->withExcludedAttributes($excluded);
         } elseif (! $base instanceof Validator) {
-            // Laravel runs every rule, the exclude rules too.
+            // Only an OptimizedValidator takes the pre-excluded attributes,
+            // so this validator gets every rule, the excluded ones too.
             /** @var Validator $validator */
             $validator = $factory->make($data, $prepared->rules, $messages, $attributes);
         } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $excluded !== []) {
@@ -276,7 +277,8 @@ trait HasFluentRules
             $validator->withFastChecks(...$fastCheckMaps)
                 ->withExcludedAttributes($excluded);
         } else {
-            $validator = $this->makeMemoizingValidator($base, $data, $preparedRules, $messages, $attributes);
+            $validator = new MemoizingValidator($base->getTranslator(), $data, $preparedRules, $messages, $attributes);
+            ValidatorStateCopier::copy($base, $validator);
         }
 
         if ($prepared->implicitAttributes !== []) {
@@ -370,29 +372,5 @@ trait HasFluentRules
         ValidatorStateCopier::copy($base, $optimized);
 
         return OptimizedRules::set($optimized, $rules);
-    }
-
-    /**
-     * A {@see MemoizingValidator} with the setup of the factory, for rules
-     * without a fast check.
-     *
-     * @param  Validator  $base  a validator of the factory without data or rules, so the factory did not parse them
-     * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $rules
-     * @param  array<string, string>  $messages
-     * @param  array<string, string>  $attributes
-     */
-    private function makeMemoizingValidator(
-        Validator $base,
-        array $data,
-        array $rules,
-        array $messages,
-        array $attributes,
-    ): MemoizingValidator {
-        $validator = new MemoizingValidator($base->getTranslator(), $data, $rules, $messages, $attributes);
-
-        ValidatorStateCopier::copy($base, $validator);
-
-        return $validator;
     }
 }
