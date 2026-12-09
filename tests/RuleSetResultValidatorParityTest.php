@@ -84,6 +84,10 @@ function resultValidatorCases(): array
             ['codes' => 'array', 'codes.*' => 'integer|min:1'],
             ['codes' => [1, 0, 'x']],
         ],
+        'items fail next to a key with a dot' => [
+            ['items' => 'array', 'items.*.x' => 'integer'],
+            ['a.b' => 1, 'items' => [['x' => 'a'], ['x' => 2]]],
+        ],
         'only top-level rules fail' => [
             ['title' => 'required|string', 'count' => 'integer'],
             ['title' => 5, 'count' => 'x', 'extra' => 1],

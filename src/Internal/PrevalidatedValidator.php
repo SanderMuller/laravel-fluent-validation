@@ -18,7 +18,9 @@ use SanderMuller\FluentValidation\OptimizedValidator;
  * The validator of a `RuleSet` result also has the errors of the engine.
  * The engine validates each item in a validator of its own, so it does
  * not keep the failed rules. The first time code reads them, the validator
- * runs the rules of the full path, and keeps the errors of the engine.
+ * runs the rules of the full path, and keeps the errors of the engine. It
+ * parses the data the first time code reads it, so a failure that code
+ * does not inspect costs no more than the errors.
  *
  * @internal Implementation detail of `HasFluentRules` and `RuleSet`.
  */
@@ -32,6 +34,9 @@ final class PrevalidatedValidator extends OptimizedValidator
 
     /** Whether the validator has errors of the engine and has not run the rules of the full path. */
     private bool $failedRulesPending = false;
+
+    /** @var array<array-key, mixed>|null the data of a `RuleSet` result, parsed when code first reads it */
+    private ?array $unparsedData = null;
 
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
@@ -53,16 +58,25 @@ final class PrevalidatedValidator extends OptimizedValidator
     }
 
     /**
-     * Sets the result of `RuleSet`: the validator then acts as one that ran.
+     * The validator of a result of `RuleSet`: it acts as one that ran.
      *
+     * @param  Validator  $base  a validator of the factory without data or rules
+     * @param  array<array-key, mixed>  $data
+     * @param  array<array-key, mixed>  $validated  RuleSet's validated data, when it has no errors
+     * @param  array<array-key, mixed>  $compiledRules  the rules before the wildcard expansion
+     * @param  array<array-key, mixed>  $messages
+     * @param  array<array-key, mixed>  $attributes
+     * @param  Closure(self): void  $fullPath
      * @param  array<string, list<string>>  $errors
      */
-    public function withResult(array $errors): static
+    public static function ofResult(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath, array $errors): self
     {
-        $this->messages = new MessageBag($errors);
-        $this->failedRulesPending = $errors !== [];
+        $validator = self::make($base, [], $errors === [] ? $validated : [], $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
+        $validator->unparsedData = $data;
+        $validator->messages = new MessageBag($errors);
+        $validator->failedRulesPending = $errors !== [];
 
-        return $this;
+        return $validator;
     }
 
     /**
@@ -84,6 +98,8 @@ final class PrevalidatedValidator extends OptimizedValidator
 
     public function passes(): bool
     {
+        $this->parseUnparsedData();
+
         if ($this->failedRulesPending) {
             $this->failedRulesPending = false;
             $this->buildFullPath();
@@ -120,6 +136,46 @@ final class PrevalidatedValidator extends OptimizedValidator
         }
 
         return $this->messages->isNotEmpty() ? parent::validated() : $this->prevalidated;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function getData(): array
+    {
+        $this->parseUnparsedData();
+
+        return parent::getData();
+    }
+
+    /**
+     * @param  string  $attribute
+     */
+    public function getValue($attribute): mixed
+    {
+        $this->parseUnparsedData();
+
+        return parent::getValue($attribute);
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function valid(): array
+    {
+        $this->parseUnparsedData();
+
+        return parent::valid();
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function invalid(): array
+    {
+        $this->parseUnparsedData();
+
+        return parent::invalid();
     }
 
     public function setData(array $data): static
@@ -184,8 +240,21 @@ final class PrevalidatedValidator extends OptimizedValidator
         return parent::sometimes($attribute, $rules, $callback);
     }
 
+    private function parseUnparsedData(): void
+    {
+        if ($this->unparsedData === null) {
+            return;
+        }
+
+        $data = $this->unparsedData;
+        $this->unparsedData = null;
+        $this->data = $this->parseData($data);
+    }
+
     private function buildFullPath(): void
     {
+        $this->parseUnparsedData();
+
         if (! $this->fullPath instanceof Closure) {
             return;
         }

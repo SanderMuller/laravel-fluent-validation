@@ -711,8 +711,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         $fullPath = fn (PrevalidatedValidator $validator) => FullPathRules::apply($validator, $this->prepareForImplicitAttributes($data, $flatRules), array_keys($flatRules), $data);
 
-        return $this->withOptions(PrevalidatedValidator::make($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath))
-            ->withResult($errors);
+        return $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath, $errors));
     }
 
     /**
