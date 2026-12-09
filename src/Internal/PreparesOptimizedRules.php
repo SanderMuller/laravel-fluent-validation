@@ -209,8 +209,7 @@ trait PreparesOptimizedRules
      */
     private function applyBatchPresenceVerifier(Validator $validator, PreparedRules $prepared, array $preparedRules, array $data): void
     {
-        // Exists and Unique objects only sit in an array of rules.
-        if ($prepared->implicitAttributes === [] || ! BatchDatabaseChecker::isAvailable() || array_filter($preparedRules, is_array(...)) === []) {
+        if ($prepared->implicitAttributes === [] || ! BatchDatabaseChecker::isAvailable() || ! AttributeDatabaseRules::mayBeIn($preparedRules)) {
             return;
         }
 
@@ -273,8 +272,10 @@ trait PreparesOptimizedRules
      * DB query if any concrete wildcard attribute's parent overflows.
      *
      * Only runs for wildcard attributes that actually carry a batchable
-     * Exists / Unique rule — no point refusing to query when we weren't
-     * going to query anyway.
+     * Exists / Unique rule object — no point refusing to query when we
+     * weren't going to query anyway. A string rule does not stop the
+     * validation, because Laravel validates every item. Above the hard cap,
+     * its values run one query per item.
      *
      * @param  array<string, mixed>  $wildcardRules  Rules keyed by concrete wildcard path.
      * @param  array<string, mixed>  $preparedRules  Full rules, needed to find parent rule strings.
@@ -288,7 +289,7 @@ trait PreparesOptimizedRules
         $cache = [];
 
         foreach (BatchDatabaseChecker::findBatchableRules($wildcardRules) as $attribute => $rule) {
-            $parent = $this->deriveParentPath((string) $attribute);
+            $parent = StringDatabaseRule::isMade($rule) ? null : $this->deriveParentPath((string) $attribute);
 
             if ($parent === null) {
                 continue;

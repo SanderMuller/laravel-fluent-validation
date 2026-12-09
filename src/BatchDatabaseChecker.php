@@ -7,9 +7,11 @@ use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Unique;
 use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
+use SanderMuller\FluentValidation\Internal\AttributeDatabaseRules;
 use SanderMuller\FluentValidation\Internal\BatchPresenceQuery;
 use SanderMuller\FluentValidation\Internal\DatabaseRuleMeta;
 use SanderMuller\FluentValidation\Internal\PresenceValue;
+use SanderMuller\FluentValidation\Internal\StringDatabaseRule;
 use SanderMuller\FluentValidation\Internal\ValueTypePredicates;
 use Throwable;
 
@@ -145,7 +147,8 @@ final class BatchDatabaseChecker
     }
 
     /**
-     * Find batchable Exists/Unique rules in a set of compiled rules.
+     * Find batchable Exists/Unique rules in a set of compiled rules: the first
+     * rule object of each field, else the first string rule.
      *
      * @param  array<string, mixed>  $rules
      * @return array<string, Exists|Unique>  Field name → rule object
@@ -155,13 +158,14 @@ final class BatchDatabaseChecker
         $batchable = [];
 
         foreach ($rules as $field => $fieldRules) {
-            if (! is_array($fieldRules)) {
-                continue;
-            }
+            foreach (AttributeDatabaseRules::of($fieldRules) as $rule) {
+                if (! self::isBatchable($rule)) {
+                    continue;
+                }
 
-            foreach ($fieldRules as $rule) {
-                if (($rule instanceof Exists || $rule instanceof Unique) && self::isBatchable($rule)) {
-                    $batchable[$field] = $rule;
+                $batchable[$field] = AttributeDatabaseRules::preferred($batchable[$field] ?? null, $rule);
+
+                if (! StringDatabaseRule::isMade($rule)) {
                     break;
                 }
             }
@@ -213,7 +217,7 @@ final class BatchDatabaseChecker
 
             // Fields with the same group key run one query on all their values.
             $groups[$key] = [
-                'rule' => $groups[$key]['rule'] ?? $rule,
+                'rule' => AttributeDatabaseRules::preferred($groups[$key]['rule'] ?? null, $rule),
                 'values' => [...$groups[$key]['values'] ?? [], ...$filtered],
             ];
         }
@@ -235,16 +239,22 @@ final class BatchDatabaseChecker
         /** @var array<string, array{rule: Exists|Unique, values: list<mixed>}> $groups */
         $groups = [];
 
+        // The expanded paths of one wildcard have the same rules: read each string once.
+        /** @var array<string, list<Exists|Unique>> $stringRules */
+        $stringRules = [];
+        /** @var array<string, Exists|Unique|null> $parsed */
+        $parsed = [];
+
         foreach ($preparedRules as $attribute => $attributeRules) {
-            if (! is_array($attributeRules)) {
+            if (! is_array($attributeRules) && ! is_string($attributeRules)) {
                 continue;
             }
 
-            foreach ($attributeRules as $rule) {
-                if (! ($rule instanceof Exists) && ! ($rule instanceof Unique)) {
-                    continue;
-                }
+            $databaseRules = is_string($attributeRules)
+                ? $stringRules[$attributeRules] ??= AttributeDatabaseRules::of($attributeRules, $parsed)
+                : AttributeDatabaseRules::of($attributeRules, $parsed);
 
+            foreach ($databaseRules as $rule) {
                 if (! self::isBatchable($rule)) {
                     continue;
                 }
@@ -256,6 +266,7 @@ final class BatchDatabaseChecker
                 }
 
                 $groups[$key] ??= ['rule' => $rule, 'values' => []];
+                $groups[$key]['rule'] = AttributeDatabaseRules::preferred($groups[$key]['rule'], $rule);
 
                 $value = data_get($data, $attribute);
 
@@ -338,11 +349,11 @@ final class BatchDatabaseChecker
      *
      * @param  array<string, array{rule: Exists|Unique, values: list<mixed>}>  $groups
      *
-     * @throws BatchLimitExceededException When any group's value count exceeds `$maxValuesPerGroup`.
+     * @throws BatchLimitExceededException When a group of rule objects has more values than `$maxValuesPerGroup`.
      */
     public static function buildVerifier(array $groups): ?PrecomputedPresenceVerifier
     {
-        self::assertWithinCap($groups);
+        $groups = self::withinCap($groups);
 
         $fallback = null;
 
@@ -359,18 +370,29 @@ final class BatchDatabaseChecker
     }
 
     /**
-     * Throw `BatchLimitExceededException` if any group exceeds the hard cap.
-     * Called after filter/dedup so the cap sees the same normalised set the
-     * query will.
+     * Throw `BatchLimitExceededException` if a group of rule objects exceeds
+     * the hard cap. Called after filter/dedup so the cap sees the same
+     * normalised set the query will.
+     *
+     * A group of string rules above the cap is left out: the validator then
+     * runs one query per item, as Laravel does. String rules were not batched
+     * before, so the cap does not change their errors.
      *
      * @param  array<string, array{rule: Exists|Unique, values: list<mixed>}>  $groups
+     * @return array<string, array{rule: Exists|Unique, values: list<mixed>}>
      */
-    private static function assertWithinCap(array $groups): void
+    private static function withinCap(array $groups): array
     {
-        foreach ($groups as $group) {
+        foreach ($groups as $key => $group) {
             $count = count($group['values']);
 
             if ($count <= self::$maxValuesPerGroup) {
+                continue;
+            }
+
+            if (StringDatabaseRule::isMade($group['rule'])) {
+                unset($groups[$key]);
+
                 continue;
             }
 
@@ -383,6 +405,8 @@ final class BatchDatabaseChecker
                 limit: self::$maxValuesPerGroup,
             );
         }
+
+        return $groups;
     }
 
     /**

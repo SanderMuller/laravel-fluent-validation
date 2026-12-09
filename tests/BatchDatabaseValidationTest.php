@@ -22,6 +22,7 @@ use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\Internal\DatabaseRuleWheres;
+use SanderMuller\FluentValidation\Internal\StringDatabaseRule;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\RuleSet;
 
@@ -1475,3 +1476,213 @@ function formRequestLookupScenario(string $scenario): array
         default => throw new InvalidArgumentException($scenario),
     };
 }
+
+// =========================================================================
+// String exists and unique rules
+// =========================================================================
+
+/**
+ * The rules of a path, the same rules for Laravel, and the data.
+ *
+ * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: array<string, mixed>}
+ */
+function stringRuleBatchPath(string $path, string $rule): array
+{
+    $emails = ['alice@example.com', 'bob@example.com', 'carol@example.com', 'zed@example.com'];
+    $items = ['items' => array_map(static fn (string $email): array => ['email' => $email], $emails)];
+    $rules = ['items' => 'required|array', 'items.*.email' => 'required|string|' . $rule];
+    // A distinct rule makes the rule set validate all items in one validator.
+    $distinctRules = ['items' => 'required|array', 'items.*.email' => 'required|string|distinct|' . $rule];
+
+    return match ($path) {
+        'rule set', 'form request' => [$rules, $rules, $items],
+        'rule set each()' => [['items' => FluentRule::array()->required()->each(['email' => FluentRule::string()->required()->rule($rule)])], $rules, $items],
+        'rule set each() of values' => [
+            ['items' => FluentRule::array()->required()->each(FluentRule::string()->required()->rule($rule))],
+            ['items' => 'required|array', 'items.*' => 'required|string|' . $rule],
+            ['items' => $emails],
+        ],
+        'rule set with one validator' => [$distinctRules, $distinctRules, $items],
+        default => throw new InvalidArgumentException($path),
+    };
+}
+
+/**
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ * @return array<array-key, mixed>
+ */
+function stringRuleBatchErrors(string $path, array $rules, array $data): array
+{
+    if ($path !== 'form request') {
+        return RuleSet::from($rules)->check($data)->errors()->toArray();
+    }
+
+    try {
+        createBatchFormRequest($rules, $data)->validateResolved();
+    } catch (ValidationException $validationException) {
+        return $validationException->errors();
+    }
+
+    return [];
+}
+
+/**
+ * The query count and the errors of a path, and the query count and the errors of Laravel.
+ *
+ * @return array{0: int, 1: array<array-key, mixed>, 2: int, 3: array<array-key, mixed>}
+ */
+function stringRuleBatchOutcome(string $path, string $rule): array
+{
+    [$rules, $laravelRules, $data] = stringRuleBatchPath($path, $rule);
+    $errors = [];
+    $laravelErrors = [];
+
+    $queries = countTestingUsersQueries(static function () use ($path, $rules, $data, &$errors): void {
+        $errors = stringRuleBatchErrors($path, $rules, $data);
+    });
+    $laravelQueries = countTestingUsersQueries(static function () use ($laravelRules, $data, &$laravelErrors): void {
+        $laravelErrors = Validator::make($data, $laravelRules)->errors()->toArray();
+    });
+
+    return [$queries, $errors, $laravelQueries, $laravelErrors];
+}
+
+it('batches a string exists or unique rule into one query with the errors of Laravel', function (string $path, string $rule): void {
+    setupTestDatabase();
+    seedUserTypes();
+
+    [$queries, $errors, $laravelQueries, $laravelErrors] = stringRuleBatchOutcome($path, $rule);
+
+    expect($queries)->toBe(1)
+        ->and($laravelQueries)->toBe(4)
+        ->and($errors)->toBe($laravelErrors);
+})->with([
+    'rule set',
+    'rule set each()',
+    'rule set each() of values',
+    'rule set with one validator',
+    'form request',
+])->with([
+    'exists' => ['exists:testing.users,email'],
+    'an upper-case rule name' => ['EXISTS:testing.users,email'],
+    'the default connection' => ['exists:users,email'],
+    'a where value' => ['exists:testing.users,email,type,admin'],
+    'a quoted where value' => ['exists:testing.users,email,type,"admin"'],
+    'a negated where value' => ['exists:testing.users,email,type,!admin'],
+    'a NULL where value' => ['exists:testing.users,email,type,NULL'],
+    'a NOT_NULL where value' => ['exists:testing.users,email,type,NOT_NULL'],
+    'two where columns' => ['exists:testing.users,email,type,NOT_NULL,id,!2'],
+    'unique' => ['unique:testing.users,email'],
+    'unique with an ignored id' => ['unique:testing.users,email,1'],
+    'unique with a quoted ignored id and an id column' => ['unique:testing.users,email,"1",id'],
+    'unique with where values' => ['unique:testing.users,email,NULL,id,type,admin'],
+    'unique with an ignored id and where values' => ['unique:testing.users,email,2,id,type,NOT_NULL'],
+]);
+
+it('runs a string rule that the batch cannot replay with one query for each item, as Laravel does', function (string $path, string $rule): void {
+    setupTestDatabase();
+    seedUserTypes();
+
+    [$queries, $errors, $laravelQueries, $laravelErrors] = stringRuleBatchOutcome($path, $rule);
+
+    expect($queries)->toBe(4)
+        ->and($laravelQueries)->toBe(4)
+        ->and($errors)->toBe($laravelErrors);
+})->with([
+    'rule set',
+    'rule set each()',
+    'rule set with one validator',
+    'form request',
+])->with([
+    'a column from the attribute name' => ['exists:testing.users'],
+    'a repeated where column' => ['exists:testing.users,email,type,admin,type,user'],
+    'unique with the ignored id 0' => ['unique:testing.users,email,0'],
+]);
+
+it('does not read a string rule that the batch cannot replay', function (string $rule): void {
+    expect(StringDatabaseRule::toRule($rule))->toBeNull();
+})->with([
+    'another rule' => ['required_unless:unique,yes'],
+    'no column' => ['exists:users'],
+    'the column NULL' => ['exists:users,NULL'],
+    'an empty column' => ['exists:users,'],
+    'a JSON column' => ['exists:users,meta->code'],
+    'a model class' => ['exists:App\Models\User,email'],
+    'an odd number of where values' => ['exists:users,email,type'],
+    'an ignored id from the data' => ['unique:users,email,[id]'],
+    'the ignored id 0' => ['unique:users,email,0'],
+    'an empty ignored id' => ['unique:users,email,""'],
+]);
+
+it('runs one query for a string rule and a rule object with the same query', function (): void {
+    setupTestDatabase();
+
+    $rules = ['items' => 'required|array', 'items.*.a' => 'exists:testing.users,email', 'items.*.b' => [Rule::exists('testing.users', 'email')]];
+    $data = ['items' => [['a' => 'alice@example.com', 'b' => 'bob@example.com'], ['a' => 'zed@example.com', 'b' => 'carol@example.com']]];
+
+    $errors = [];
+    $queries = countTestingUsersQueries(static function () use ($rules, $data, &$errors): void {
+        $errors = ruleSetErrorKeys($data, $rules);
+    });
+
+    expect($queries)->toBe(1)
+        ->and($errors)->toBe(['items.1.a'])
+        ->and($errors)->toBe(laravelErrorKeys($data, $rules));
+});
+
+it('validates each item of a string rule like Laravel when the parent array has more items than its max', function (): void {
+    setupTestDatabase();
+
+    $rules = ['items' => 'required|array|max:2', 'items.*.email' => 'required|string|exists:testing.users,email'];
+    $data = ['items' => [['email' => 'alice@example.com'], ['email' => 'bob@example.com'], ['email' => 'zed@example.com'], ['email' => 'yan@example.com']]];
+
+    $errors = [];
+    $queries = countTestingUsersQueries(static function () use ($rules, $data, &$errors): void {
+        $errors = stringRuleBatchErrors('form request', $rules, $data);
+    });
+
+    // A rule object stops at the max of the parent array, before any query.
+    expect($queries)->toBe(1)
+        ->and(array_keys($errors))->toBe(['items', 'items.2.email', 'items.3.email'])
+        ->and($errors)->toBe(Validator::make($data, $rules)->errors()->toArray());
+});
+
+it('runs a string rule with more values than the batch allows with one query for each item, as Laravel does', function (string $path): void {
+    setupTestDatabase();
+    $limit = BatchDatabaseChecker::$maxValuesPerGroup;
+    BatchDatabaseChecker::$maxValuesPerGroup = 3;
+
+    try {
+        [$queries, $errors, $laravelQueries, $laravelErrors] = stringRuleBatchOutcome($path, 'exists:testing.users,email');
+    } finally {
+        BatchDatabaseChecker::$maxValuesPerGroup = $limit;
+    }
+
+    expect($queries)->toBe(4)
+        ->and($laravelQueries)->toBe(4)
+        ->and($errors)->toBe($laravelErrors);
+})->with([
+    'rule set',
+    'rule set each()',
+    'rule set with one validator',
+    'form request',
+]);
+
+it('keeps the batch limit of a rule object that shares its query with a string rule', function (): void {
+    setupTestDatabase();
+    $limit = BatchDatabaseChecker::$maxValuesPerGroup;
+    BatchDatabaseChecker::$maxValuesPerGroup = 3;
+
+    // The string rule comes first. The rule object still sets the limit of the shared query.
+    $rules = ['items' => 'required|array', 'items.*.a' => 'exists:testing.users,email', 'items.*.b' => [Rule::exists('testing.users', 'email')]];
+    $data = ['items' => [['a' => 'alice@example.com', 'b' => 'bob@example.com'], ['a' => 'zed@example.com', 'b' => 'carol@example.com']]];
+
+    try {
+        $errors = ruleSetErrorKeys($data, $rules);
+    } finally {
+        BatchDatabaseChecker::$maxValuesPerGroup = $limit;
+    }
+
+    expect($errors)->toBe(['items']);
+});

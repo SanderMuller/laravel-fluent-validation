@@ -4,9 +4,11 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
@@ -119,6 +121,12 @@ function ruleSetFirstFullPathRules(): array
 }
 
 it('takes the full path for a rule that a pass in RuleSet does not cover', function (string $case): void {
+    // The batch of the exists rule queries the table when the validator is made.
+    Schema::create('users', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+
     $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(ruleSetFirstFullPathRules()[$case], ['items' => [['type' => 'a', 'name' => 'xyz']]]));
 
     expect($validator::class)->not->toBe(PrevalidatedValidator::class);
