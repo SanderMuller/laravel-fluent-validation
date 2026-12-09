@@ -1320,6 +1320,25 @@ it('does not stop on first failure by default', function (): void {
     expect($validator->errors()->keys())->toHaveCount(2);
 });
 
+it('validates only the requested fields of a precognitive FormRequest', function (): void {
+    $formRequest = createFluentFormRequest(
+        rules: [
+            'name' => FluentRule::string()->required()->min(2),
+            'email' => FluentRule::email()->required(),
+        ],
+        data: ['name' => 'J', 'email' => 'jane'],
+    );
+    $formRequest->attributes->set('precognitive', true);
+    $formRequest->headers->set('Precognition-Validate-Only', 'name');
+
+    $factory = resolve(Factory::class);
+    $validator = (fn () => $this->createDefaultValidator($factory))->call($formRequest);
+
+    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
+        ->and($validator->fails())->toBeTrue()
+        ->and($validator->errors()->keys())->toBe(['name']);
+});
+
 // =========================================================================
 // Helper
 // =========================================================================

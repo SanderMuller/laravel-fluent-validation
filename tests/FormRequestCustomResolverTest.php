@@ -1,10 +1,12 @@
 <?php declare(strict_types=1);
 
 use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\HasFluentRules;
 
 /**
  * A validator of a custom `Validator::resolver()` can declare its own rules
@@ -19,6 +21,34 @@ final class UpperRuleValidator extends BaseValidator
     }
 }
 
+final class CustomResolverMessagesRequest extends FormRequest
+{
+    use HasFluentRules;
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'code' => FluentRule::string()->label('Product code')->required()->min(5)->rule('upper'),
+            'items' => FluentRule::array()->required()->each([
+                'code' => FluentRule::string()->required()->min(5)->rule('upper'),
+            ]),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['code.upper' => 'Use capitals.'];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['items.*.code' => 'item code'];
+    }
+}
+
 /**
  * @param  Closure(): array<string, mixed>  $makeRules
  * @param  array<array-key, mixed>  $data
@@ -26,8 +56,12 @@ final class UpperRuleValidator extends BaseValidator
  */
 function customResolverRequest(Closure $makeRules, array $data): array
 {
-    $request = createFormRequest($makeRules(), $data);
+    return validateCustomResolverRequest(createFormRequest($makeRules(), $data));
+}
 
+/** @return array{0: mixed, 1: array<array-key, mixed>, 2: array<array-key, mixed>} */
+function validateCustomResolverRequest(FormRequest $request): array
+{
     try {
         $request->validateResolved();
     } catch (ValidationException $validationException) {
@@ -126,3 +160,42 @@ it('resolves the item references of a form request with the validator of a custo
     'failing' => [['items' => [['type' => 'a', 'ref' => 1], ['type' => 'b', 'code' => 'abc', 'ref' => 1]]], ['items.0.code', 'items.0.ref', 'items.1.ref']],
     'passing' => [['items' => [['type' => 'a', 'code' => 'ABC', 'ref' => 1], ['type' => 'b', 'code' => 'abc', 'ref' => 2]]], []],
 ]);
+
+it('uses the messages, attributes and labels of a form request with the validator of a custom resolver like Laravel', function (): void {
+    $data = ['code' => 'abc', 'items' => [['code' => 'abc']]];
+    $native = Validator::make($data, [
+        'code' => ['required', 'string', 'min:5', 'upper'],
+        'items' => ['required', 'array'],
+        'items.*.code' => ['required', 'string', 'min:5', 'upper'],
+    ], ['code.upper' => 'Use capitals.'], ['code' => 'Product code', 'items.*.code' => 'item code']);
+
+    [$validator, $errors] = validateCustomResolverRequest(bootFormRequest(new CustomResolverMessagesRequest(), $data));
+
+    expect($native->errors()->get('code'))->toContain('Use capitals.', 'The Product code field must be at least 5 characters.')
+        ->and($native->errors()->first('items.0.code'))->toBe('The item code field must be at least 5 characters.')
+        ->and($validator)->toBeInstanceOf(UpperRuleValidator::class)
+        ->and($errors)->toBe($native->errors()->toArray());
+});
+
+it('stops on the first failure of a form request with the validator of a custom resolver like Laravel', function (): void {
+    $rules = ['name' => ['required', 'string'], 'code' => ['required', 'upper']];
+    $request = createFormRequest($rules, []);
+    (fn () => $this->stopOnFirstFailure = true)->call($request);
+
+    [$validator, $errors] = validateCustomResolverRequest($request);
+
+    expect($validator)->toBeInstanceOf(UpperRuleValidator::class)
+        ->and($errors)->toBe(Validator::make([], $rules)->stopOnFirstFailure()->errors()->toArray())
+        ->and($errors)->toHaveCount(1);
+});
+
+it('validates only the requested fields of a precognitive form request with the validator of a custom resolver', function (): void {
+    $request = createFormRequest(['name' => ['required', 'min:2'], 'code' => ['required', 'upper']], ['name' => 'J', 'code' => 'abc']);
+    $request->attributes->set('precognitive', true);
+    $request->headers->set('Precognition-Validate-Only', 'name');
+
+    [$validator, $errors] = validateCustomResolverRequest($request);
+
+    expect($validator)->toBeInstanceOf(UpperRuleValidator::class)
+        ->and(array_keys($errors))->toBe(['name']);
+});
