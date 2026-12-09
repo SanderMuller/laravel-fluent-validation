@@ -2,6 +2,22 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.53.1 - 2026-12-09
+
+<!-- verified-sha: e192985f7eb77b2e66202b427d87fe7f73e93ca2 -->
+
+## Fixed
+
+- The validator of a failed `RuleSet` now gives Laravel's `failed()`, `invalid()` and `getRules()`. Before, it held only the fields outside the items.
+- `check()->validator()` on a passing `RuleSet` now has Laravel's rules and validated data. Before, it was a validator without rules.
+
+  **Note:** after a failure, the first call to `failed()` or `invalid()` runs the rules again. Rule objects, closures and database rules then run a second time.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.53.0...1.53.1
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.53.0 - 2026-12-09
 
 <!-- verified-sha: 67e58b8537553cf1bde484a98854d9938cda0d74 -->
