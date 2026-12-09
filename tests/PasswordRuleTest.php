@@ -242,9 +242,9 @@ it('compiles different() and notIn() like the string chain with Password::defaul
 });
 
 it('reports notIn() before the Password rule', function (): void {
-    $errors = validator(['password' => 'abc'], ['password' => FluentRule::password()->notIn('abc')])->errors()->get('password');
+    $error = validator(['password' => 'abc'], ['password' => FluentRule::password()->notIn('abc')])->errors()->first('password');
 
-    expect($errors[0])->toBe('The selected password is invalid.');
+    expect($error)->toBe('The selected password is invalid.');
 });
 
 it('uses the message of different() and notIn()', function (): void {

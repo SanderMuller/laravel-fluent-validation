@@ -1059,7 +1059,7 @@ trait SelfValidates
         return [];
     }
 
-    public function setValidator(\Illuminate\Contracts\Validation\Validator $validator): static
+    public function setValidator(\Illuminate\Validation\Validator $validator): static
     {
         $this->validator = $validator;
 
