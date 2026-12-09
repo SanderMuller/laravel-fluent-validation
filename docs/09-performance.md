@@ -100,7 +100,7 @@ These cases get little or no speedup:
 - **`items.*.*`, and two rule keys that reach the same field.** These run in Laravel's own validator, so the rules merge as they do in Laravel.
 - **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes` and the `required_if` family may come before it.
 - **Database rules with closure callbacks** (`exists`/`unique` with `->where(fn ...)`). Can't be batched; each item fires its own query.
-- **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, form requests and `RuleSet` validate with that class, as Laravel does. They still expand the wildcard rules and batch `exists`/`unique` queries, but they do not use fast checks or the rule-parse cache. A `FluentRule` object in a validator of that class does not use fast checks either.
+- **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, form requests and `RuleSet` validate with that class, as Laravel does. The same applies when a resolver gives Laravel's class an `after()` hook, messages, attribute names, custom values, an attribute formatter or an exception class. They still expand the wildcard rules and batch `exists`/`unique` queries, but they do not use fast checks or the rule-parse cache. A `FluentRule` object in a validator of that class does not use fast checks either.
 
 > [!TIP]
 > **Using Boost?**  

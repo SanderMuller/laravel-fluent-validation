@@ -38,6 +38,8 @@ final class ConstructorAfterHookValidator extends BaseValidator
     }
 }
 
+final class ResolverValidationException extends ValidationException {}
+
 /**
  * @param  class-string<BaseValidator>  $class
  */
@@ -247,3 +249,70 @@ it('keeps the fast checks of a fluent rule object when the resolver makes the La
     // The validator and the check of the factory, not one validator for each value.
     expect($made)->toHaveCount(2);
 });
+
+/** @return array<string, array{0: Closure(BaseValidator): mixed}> */
+function resolverChangesOfLaravelClass(): array
+{
+    return [
+        'an after hook' => [static fn (BaseValidator $validator): BaseValidator => $validator->after(static function (BaseValidator $validator): void {
+            $validator->errors()->add('hook', 'The hook ran.');
+        })],
+        'custom messages' => [static fn (BaseValidator $validator): BaseValidator => $validator->setCustomMessages(['required' => 'Fill :attribute.'])],
+        'custom attribute names' => [static fn (BaseValidator $validator): BaseValidator => $validator->addCustomAttributes(['name' => 'full name', 'items.*.name' => 'item name'])],
+        'custom values' => [static fn (BaseValidator $validator): BaseValidator => $validator->addCustomValues(['kind' => ['a' => 'Alpha']])],
+        'an attribute formatter' => [static fn (BaseValidator $validator): BaseValidator => $validator->setImplicitAttributesFormatter(static fn (string $attribute): string => strtoupper($attribute))],
+        'an exception class' => [static fn (BaseValidator $validator): BaseValidator => $validator->setException(ResolverValidationException::class)],
+    ];
+}
+
+/**
+ * The exception class, the errors and the validated data.
+ *
+ * @param  Closure(): mixed  $validate
+ * @return array{0: string, 1: array<array-key, mixed>, 2: mixed}
+ */
+function resolverChangeOutcome(Closure $validate): array
+{
+    try {
+        return ['', [], $validate()];
+    } catch (ValidationException $validationException) {
+        return [$validationException::class, $validationException->errors(), []];
+    }
+}
+
+it('validates like Laravel when the resolver changes the Laravel class', function (Closure $change, string $entryPoint, string $outcome): void {
+    Validator::resolver(static function (Translator $translator, array $data, array $rules, array $messages, array $attributes) use ($change): BaseValidator {
+        $validator = new BaseValidator($translator, $data, $rules, $messages, $attributes);
+        $change($validator);
+
+        return $validator;
+    });
+    $rules = ['name' => 'required|string', 'kind' => 'required|string', 'note' => 'required_if:kind,a', 'items' => 'required|array', 'items.*.name' => 'required|string'];
+    $data = match ($outcome) {
+        'passing' => ['name' => 'n', 'kind' => 'b', 'items' => [['name' => 'x']]],
+        'failing' => ['name' => '', 'kind' => 'a', 'items' => [['name' => 'x'], ['name' => '']]],
+        'failing items' => ['name' => 'n', 'kind' => 'b', 'items' => [['name' => 'x'], ['name' => '']]],
+        default => throw new InvalidArgumentException($outcome),
+    };
+
+    $laravel = resolverChangeOutcome(static fn (): array => Validator::make($data, $rules)->validate());
+    $package = resolverChangeOutcome(match ($entryPoint) {
+        'rule set' => static fn (): array => RuleSet::from($rules)->validate($data),
+        'form request' => static function () use ($rules, $data): mixed {
+            $request = createFormRequest($rules, $data);
+            $request->validateResolved();
+
+            return $request->validated();
+        },
+        default => throw new InvalidArgumentException($entryPoint),
+    });
+
+    expect($package)->toBe($laravel);
+})->with(resolverChangesOfLaravelClass())->with([
+    'rule set',
+    'form request',
+])->with([
+    'passing',
+    'failing',
+    'failing items',
+]);

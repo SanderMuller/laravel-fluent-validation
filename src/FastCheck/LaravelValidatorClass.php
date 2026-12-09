@@ -4,20 +4,41 @@ namespace SanderMuller\FluentValidation\FastCheck;
 
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Factory;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 /**
  * Fast checks and the validators of the package act as Laravel's validator
  * class. A subclass, such as the class of a custom `Validator::resolver()`,
- * can have rules and hooks that they do not have.
+ * can have rules and hooks that they do not have. A resolver can also give
+ * Laravel's class hooks, messages or other state that they do not have.
  *
  * @internal
  */
 final class LaravelValidatorClass
 {
+    /**
+     * Whether a validator that the factory made without messages or
+     * attribute names acts as one the package makes.
+     */
     public static function is(Validator $validator): bool
     {
-        return $validator::class === Validator::class;
+        return $validator::class === Validator::class && ! self::hasResolverState($validator);
+    }
+
+    /**
+     * The factory sets the container, the presence verifier and the
+     * exclusion of unvalidated array keys after the resolver, and the
+     * package copies the extensions and the fallback messages.
+     */
+    private static function hasResolverState(Validator $validator): bool
+    {
+        return (fn (): bool => $this->after !== []
+            || $this->customMessages !== []
+            || $this->customAttributes !== []
+            || $this->customValues !== []
+            || $this->implicitAttributesFormatter !== null
+            || $this->exception !== ValidationException::class)->call($validator);
     }
 
     /**
