@@ -1612,7 +1612,6 @@ it('does not read a string rule that the batch cannot replay', function (string 
     'no column' => ['exists:users'],
     'the column NULL' => ['exists:users,NULL'],
     'an empty column' => ['exists:users,'],
-    'a JSON column' => ['exists:users,meta->code'],
     'a model class' => ['exists:App\Models\User,email'],
     'an odd number of where values' => ['exists:users,email,type'],
     'an ignored id from the data' => ['unique:users,email,[id]'],
@@ -1695,3 +1694,51 @@ it('runs a string rule and a rule object that share a query above the batch limi
         ->and($errors)->toBe(['items.1.a'])
         ->and($errors)->toBe(laravelErrorKeys($data, $rules));
 });
+
+it('batches an exists rule on a JSON column into one query with the errors of Laravel', function (string $path, string $rule): void {
+    setupTestDatabase();
+    Schema::connection('testing')->create('things', static function (Blueprint $table): void {
+        $table->id();
+        $table->json('meta');
+    });
+    DB::connection('testing')->table('things')->insert([['meta' => json_encode(['code' => 5])], ['meta' => json_encode(['code' => 'abc'])]]);
+
+    $databaseRule = $rule === 'string rule' ? 'exists:testing.things,meta->code' : Rule::exists('testing.things', 'meta->code');
+    $data = ['items' => [['code' => '5'], ['code' => 5], ['code' => 'abc'], ['code' => '7']]];
+    $laravelRules = ['items' => 'required|array', 'items.*.code' => ['required', $databaseRule]];
+    $rules = $path === 'rule set each()'
+        ? ['items' => FluentRule::array()->required()->each(['code' => FluentRule::field()->required()->rule($databaseRule)])]
+        : $laravelRules;
+
+    $count = static function (Closure $callback): int {
+        DB::connection('testing')->flushQueryLog();
+        DB::connection('testing')->enableQueryLog();
+        $callback();
+        $queries = count(array_filter(DB::connection('testing')->getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'things')));
+        DB::connection('testing')->disableQueryLog();
+
+        return $queries;
+    };
+
+    $errors = [];
+    $laravelErrors = [];
+    $queries = $count(static function () use ($path, $rules, $data, &$errors): void {
+        $errors = stringRuleBatchErrors($path, $rules, $data);
+    });
+    $laravelQueries = $count(static function () use ($laravelRules, $data, &$laravelErrors): void {
+        $laravelErrors = Validator::make($data, $laravelRules)->errors()->toArray();
+    });
+
+    // Before Laravel sends an integer as a string, the batch cannot compare a JSON value as Laravel does.
+    expect($queries)->toBe((new ReflectionClass(DatabasePresenceVerifier::class))->hasMethod('prepareValue') ? 1 : 4)
+        ->and($laravelQueries)->toBe(4)
+        ->and($errors)->toBe($laravelErrors)
+        ->and($errors)->toHaveKey('items.3.code');
+})->with([
+    'rule set',
+    'rule set each()',
+    'form request',
+])->with([
+    'string rule',
+    'rule object',
+]);

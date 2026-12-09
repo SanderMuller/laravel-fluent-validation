@@ -17,9 +17,9 @@ final class StringDatabaseRule
 {
     /**
      * The rule object, or null when the batch cannot replay the query: the
-     * column is empty, comes from the attribute or is a JSON path, the table
-     * is a model class, the ignored id comes from the data or is falsy, or
-     * the where values are not in pairs.
+     * column is empty or comes from the attribute, the table is a model
+     * class, the ignored id comes from the data or is falsy, or the where
+     * values are not in pairs.
      */
     public static function toRule(string $rule): Exists|Unique|null
     {
@@ -31,8 +31,7 @@ final class StringDatabaseRule
 
         [$name, $table, $column] = $parameters;
 
-        // Laravel casts a JSON path to text on SQLite, and the batch query does not.
-        if ($column === '' || $column === 'NULL' || str_contains($column, '->') || str_contains($table, '\\')) {
+        if ($column === '' || $column === 'NULL' || str_contains($table, '\\')) {
             return null;
         }
 

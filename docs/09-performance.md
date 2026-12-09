@@ -44,7 +44,7 @@ With `RuleSet`, a field that mixes rule strings with plain `ValidationRule` obje
 
 Laravel runs one query per item for `exists` and `unique` on a wildcard array. `HasFluentRules` and `RuleSet::validate()` run one `whereIn` query per distinct query instead, also with scalar `where()` clauses. This applies to rule objects such as `Rule::exists('users', 'email')` and to string rules such as `exists:users,email`. Error messages and `validated()` output do not change.
 
-These rules are not batched and run per item: closure callbacks, more than one `where()` on the same column, and (on newer Laravel releases) a literal `where()` value of `NULL`, `NOT_NULL` or one that starts with `!`. A string rule also runs per item when it has no column, a JSON path column (`meta->code`), a model class as the table, or an ignored id that is `0` or comes from the data (`[id]`).
+These rules are not batched and run per item: closure callbacks, more than one `where()` on the same column, (on newer Laravel releases) a literal `where()` value of `NULL`, `NOT_NULL` or one that starts with `!`, and (on older Laravel releases) a JSON path column such as `meta->code`. A string rule also runs per item when it has no column, a model class as the table, or an ignored id that is `0` or comes from the data (`[id]`).
 
 A batched query runs before the rules of the items. So a table or column that does not exist throws before Laravel reaches the rule.
 

@@ -2,8 +2,11 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\DatabasePresenceVerifier;
+use ReflectionClass;
 
 /**
  * Runs the batched whereIn query for exists/unique presence verification,
@@ -24,6 +27,9 @@ final class BatchPresenceQuery
 {
     /** Each value is bound twice; SQL Server allows 2100 parameters per query. */
     private const CHUNK_SIZE = 500;
+
+    /** @var array<string, bool> */
+    private static array $verifierMethods = [];
 
     /**
      * @param  array<int, mixed>  $values
@@ -47,7 +53,8 @@ final class BatchPresenceQuery
                 : DB::table($table)
             )->useWritePdo();
 
-            $wrappedColumn = $query->getGrammar()->wrap($column);
+            $comparedColumn = self::comparedColumn($query, $column);
+            $wrappedColumn = $query->getGrammar()->wrap($comparedColumn);
             $selects = [];
 
             foreach (array_keys($chunk) as $index) {
@@ -56,7 +63,7 @@ final class BatchPresenceQuery
 
             // The column is quoted by the grammar and every value is bound.
             $query->selectRaw(implode(', ', $selects), $chunk); // @phpstan-ignore argument.type
-            $query->whereIn($column, $chunk);
+            $query->whereIn($comparedColumn, $chunk);
 
             // Replay where conditions (matches DatabasePresenceVerifier::addWhere()).
             foreach ($wheres as $where) {
@@ -82,6 +89,31 @@ final class BatchPresenceQuery
         return $matched;
     }
 
+    /**
+     * Whether the batch compares the values of the column as Laravel's
+     * verifier does. The batch sends each value as a string. On SQLite, a
+     * JSON path gives JSON-typed values, and Laravel sends an integer as a
+     * string only since it has `prepareValue()`.
+     */
+    public static function comparesLikeLaravel(string $column): bool
+    {
+        return ! str_contains($column, '->') || self::verifierHas('prepareValue');
+    }
+
+    /**
+     * The column as Laravel's verifier compares it. Since Laravel 13.44, it
+     * casts a JSON path to text on SQLite.
+     */
+    private static function comparedColumn(Builder $query, string $column): Expression|string
+    {
+        if (! str_contains($column, '->') || ! self::verifierHas('prepareColumn')) {
+            return $column;
+        }
+
+        /** @var Expression|string */
+        return (fn (): mixed => $this->prepareColumn($query, $column))->call(resolve(DatabasePresenceVerifier::class));
+    }
+
     /** @param  NormalizedWhere  $where */
     private static function applyWhere(Builder $query, array $where): void
     {
@@ -91,5 +123,10 @@ final class BatchPresenceQuery
             '!=' => $query->where($where['column'], '!=', $where['value']),
             '=' => $query->where($where['column'], $where['value']),
         };
+    }
+
+    private static function verifierHas(string $method): bool
+    {
+        return self::$verifierMethods[$method] ??= (new ReflectionClass(DatabasePresenceVerifier::class))->hasMethod($method);
     }
 }

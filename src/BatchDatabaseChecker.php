@@ -63,11 +63,12 @@ final class BatchDatabaseChecker
         }
 
         // A rule stays per-item when its where clauses or ignored id cannot be
-        // replayed exactly, or when Laravel infers its column from the
-        // attribute name (column 'NULL').
+        // replayed exactly, when Laravel infers its column from the attribute
+        // name (column 'NULL'), or when the batch cannot compare its column as
+        // Laravel does.
         $meta = DatabaseRuleMeta::extract($rule);
 
-        return $meta !== null && $meta['column'] !== '';
+        return $meta !== null && $meta['column'] !== '' && BatchPresenceQuery::comparesLikeLaravel($meta['column']);
     }
 
     /**
