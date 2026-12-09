@@ -15,6 +15,7 @@ use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
 use ReflectionProperty;
 use SanderMuller\FluentValidation\FastCheckCompiler;
+use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use Stringable;
 
 trait SelfValidates
@@ -34,7 +35,7 @@ trait SelfValidates
 
     private ?\Illuminate\Validation\Validator $fastChecksFor = null;
 
-    /** @var array{value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<string, mixed>): bool)|false} */
+    /** @var array{factoryReplaceable?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<string, mixed>): bool)|false} */
     private array $fastChecks = [];
 
     /** @var list<string> */
@@ -92,7 +93,9 @@ trait SelfValidates
     /**
      * Whether a fast check proves the value passes, so the inner validator
      * cannot fail. A rule the fast check cannot compile goes to the inner
-     * validator, and so does a value that fails, for the error message.
+     * validator, and so does a value that fails, for the error message. When
+     * the factory makes a subclass of Laravel's validator, every value goes
+     * there: a fast check does not have the rules and hooks of that class.
      */
     private function passesFastCheck(mixed $value, string $attribute): bool
     {
@@ -103,6 +106,10 @@ trait SelfValidates
         }
 
         $this->startFastChecksForThisRun();
+
+        if (! ($this->fastChecks['factoryReplaceable'] ??= ValidatorStateCopier::canReplaceFactoryValidator())) {
+            return false;
+        }
 
         $check = $this->fastChecks['value'] ??= FastCheckCompiler::compile($compiled) ?? false;
 
@@ -129,7 +136,7 @@ trait SelfValidates
 
     /**
      * Keeps the compiled checks for one validation run only: a date rule such
-     * as `after:today` compiles the date in.
+     * as `after:today` compiles the date in, and the resolver can change.
      */
     private function startFastChecksForThisRun(): void
     {
@@ -452,7 +459,7 @@ trait SelfValidates
         $attributes = $this->buildAttributes($attribute);
 
         if (! isset($this->validator) || $this->data !== $this->validator->getData()) {
-            return Validator::make($this->data, $rules, $messages, $attributes);
+            return self::withoutAfterHooks(Validator::make($this->data, $rules, $messages, $attributes));
         }
 
         /** @var \Illuminate\Validation\Validator $validator */
@@ -460,7 +467,18 @@ trait SelfValidates
 
         (new ReflectionProperty($validator, 'data'))->setValue($validator, $this->data);
 
-        return $validator->setRules($rules);
+        return self::withoutAfterHooks($validator->setRules($rules));
+    }
+
+    /**
+     * A resolver's class can add after hooks when it is made. The outer
+     * validator runs them once, so the inner validator must not.
+     */
+    private static function withoutAfterHooks(\Illuminate\Validation\Validator $validator): \Illuminate\Validation\Validator
+    {
+        (new ReflectionProperty($validator, 'after'))->setValue($validator, []);
+
+        return $validator;
     }
 
     /**

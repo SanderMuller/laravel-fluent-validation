@@ -207,27 +207,17 @@ final readonly class ItemValidator
      * Build a per-item validator for a distinct rule shape, reused across items
      * via setData().
      *
-     * With the default validator resolver the factory returns a plain
-     * {@see BaseValidator}, so we swap in a {@see MemoizingValidator} — copying
-     * the base's factory state (extensions, container, presence verifier) — so
-     * every reused item's passes() hits the shared, worker-wide parse cache
-     * instead of re-parsing identical rule strings per item.
-     *
-     * A validator of a custom `Validator::resolver()` is returned unchanged,
-     * see {@see ValidatorStateCopier::canReplace()}.
+     * Call only when {@see ValidatorStateCopier::canReplaceFactoryValidator()}
+     * is true: the copy does not have the rules and hooks of a resolver's class.
      *
      * @param  array<string, mixed>  $itemData
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    public static function makeItemValidator(array $itemData, array $rules, array $messages, array $attributes): BaseValidator
+    public static function makeItemValidator(array $itemData, array $rules, array $messages, array $attributes): MemoizingValidator
     {
         $base = Validator::make($itemData, $rules, $messages, $attributes);
-
-        if (! ValidatorStateCopier::canReplace($base)) {
-            return $base;
-        }
 
         // Empty rules on the target: the pre-exploded rules are copied from the
         // factory-built base, avoiding a second parse of the same shape.

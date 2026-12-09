@@ -2,6 +2,8 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
+use Illuminate\Validation\Factory;
 use Illuminate\Validation\Validator;
 use ReflectionObject;
 
@@ -60,6 +62,23 @@ final class ValidatorStateCopier
     public static function canReplace(Validator $base): bool
     {
         return $base::class === Validator::class;
+    }
+
+    /**
+     * Laravel's factory without a resolver makes Laravel's class, so this
+     * makes no validator then. A subclass of the factory can make another class.
+     */
+    public static function canReplaceFactoryValidator(): bool
+    {
+        $factory = ValidatorFacade::getFacadeRoot();
+
+        if ($factory instanceof Factory && $factory::class === Factory::class && (fn (): mixed => $this->resolver)->call($factory) === null) {
+            return true;
+        }
+
+        $validator = ValidatorFacade::make([], []);
+
+        return $validator instanceof Validator && self::canReplace($validator);
     }
 
     public static function copy(Validator $from, Validator $to): void
