@@ -7,7 +7,6 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\Traits\Conditionable;
@@ -33,6 +32,7 @@ use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
+use SanderMuller\FluentValidation\Internal\UnknownFields;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
@@ -301,8 +301,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
     }
 
     /**
-     * Reject input keys that are not present in the rule set.
-     * Unknown fields will receive a "prohibited" validation error.
+     * Reject input keys that are not present in the rule set, as Laravel's
+     * form request does with `failOnUnknownFields()`. Each unknown field gets
+     * the `validation.prohibited` message after the errors of the rules.
      *
      * @return self<TValidated>
      */
@@ -497,10 +498,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function check(array|Request $data, array $messages = [], array $attributes = []): Validated
     {
+        $input = $data;
         $data = $this->normalizeInput($data);
 
         try {
-            $validated = $this->validate($data, $messages, $attributes);
+            $validated = $this->validate($input, $messages, $attributes);
 
             return new Validated(
                 passes: true,
@@ -546,6 +548,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function validate(array|Request $data, array $messages = [], array $attributes = []): array
     {
+        $unknownFields = $this->failOnUnknownFields ? UnknownFields::of($data, array_map(strval(...), array_keys($this->flatten()))) : null;
         $data = $this->normalizeInput($data);
 
         if ($this->errorBag !== null) {
@@ -554,7 +557,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             // `Validator::validateWithBag`.
             try {
                 /** @var TValidated */
-                return $this->runValidateInternal($data, $messages, $attributes);
+                return $this->runValidateInternal($data, $messages, $attributes, $unknownFields);
             } catch (ValidationException $validationException) {
                 $validationException->errorBag = $this->errorBag;
 
@@ -566,7 +569,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // shape a PHPStan extension infers from the rules; that extension
         // must match what the validator returns (no casts, unknown keys dropped).
         /** @var TValidated */
-        return $this->runValidateInternal($data, $messages, $attributes);
+        return $this->runValidateInternal($data, $messages, $attributes, $unknownFields);
     }
 
     /**
@@ -600,11 +603,39 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function runValidateInternal(array $data, array $messages, array $attributes): array
+    private function runValidateInternal(array $data, array $messages, array $attributes, ?UnknownFields $unknownFields): array
     {
-        $validated = $this->validateInternal($data, $messages, $attributes);
+        $validated = $unknownFields instanceof UnknownFields
+            ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields)
+            : $this->validateInternal($data, $messages, $attributes);
 
         return ValidatedKeyOrder::of($validated, self::compile($this->flatten()), $this->dropUnknownFields);
+    }
+
+    /**
+     * Laravel's form request adds the errors of unknown fields with an after
+     * hook, so they come after the errors of the rules, see {@see UnknownFields}.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    private function validateKnownFields(array $data, array $messages, array $attributes, UnknownFields $unknownFields): array
+    {
+        try {
+            $validated = $this->validateInternal($data, $messages, $attributes);
+        } catch (ValidationException $validationException) {
+            $unknownFields->rethrow($validationException);
+        }
+
+        if ($unknownFields->errors() !== []) {
+            $unknownFields->throwFor($this->resultValidator($data, $messages, $attributes, $unknownFields->errors(), unknownFields: $unknownFields));
+        }
+
+        return $validated;
     }
 
     /**
@@ -622,10 +653,6 @@ final class RuleSet implements Arrayable, IteratorAggregate
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($topRules);
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
-
-        if ($this->failOnUnknownFields) {
-            $this->rejectUnknownFields($data, $topRules, $wildcardGroups, $messages, $attributes);
-        }
 
         // Item validators cannot run the hooks of a resolver once, and a copy
         // of a validator does not have the rules of a resolver's class.
@@ -696,7 +723,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  array<string, list<string>>  $errors
      * @param  array<array-key, mixed>  $validated
      */
-    private function resultValidator(array $data, array $messages, array $attributes, array $errors, array $validated = []): BaseValidator
+    private function resultValidator(array $data, array $messages, array $attributes, array $errors, array $validated = [], ?UnknownFields $unknownFields = null): BaseValidator
     {
         $flatRules = $this->flatten();
         $base = Validator::make([], []);
@@ -704,14 +731,17 @@ final class RuleSet implements Arrayable, IteratorAggregate
         if (! ValidatorStateCopier::canReplace($base, $data)) {
             // The class of a custom resolver can have rules that a copy does not have.
             $validator = $this->standardValidator($data, $messages, $attributes, $flatRules, withResolverClass: true);
+            $unknownFields?->hookInto($validator);
             $validator->passes();
 
             return $validator;
         }
 
         $fullPath = fn (PrevalidatedValidator $validator) => FullPathRules::apply($validator, $this->prepareForImplicitAttributes($data, $flatRules), array_keys($flatRules), $data);
+        $validator = $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath, $errors));
+        $unknownFields?->hookInto($validator);
 
-        return $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath, $errors));
+        return $validator;
     }
 
     /**
@@ -870,68 +900,6 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         return (new ItemGroupValidator($this->ruleCompiler, $this->errorCollector, $stopAt, $references, $sources))
             ->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excludedFields);
-    }
-
-    /**
-     * Reject input keys not covered by any rule in the set.
-     *
-     * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $topRules
-     * @param  array<string, array<string, mixed>>  $wildcardGroups
-     * @param  array<string, string>  $messages
-     * @param  array<string, string>  $attributes
-     *
-     * @throws ValidationException
-     */
-    private function rejectUnknownFields(array $data, array $topRules, array $wildcardGroups, array $messages, array $attributes): void
-    {
-        $allowedKeys = array_map(strval(...), array_keys($topRules));
-
-        foreach ($wildcardGroups as $parent => $children) {
-            $allowedKeys[] = strval($parent);
-
-            foreach (array_keys($children) as $child) {
-                $allowedKeys[] = $child === '*'
-                    ? $parent . '.*'
-                    : $parent . '.*.' . $child;
-            }
-        }
-
-        $unknownKeys = [];
-
-        foreach (array_map(strval(...), array_keys(Arr::dot($data))) as $inputKey) {
-            if (! $this->isKnownField($inputKey, $allowedKeys)) {
-                $unknownKeys[$inputKey] = 'prohibited';
-            }
-        }
-
-        if ($unknownKeys !== []) {
-            Validator::make($data, $unknownKeys, $messages, $attributes)->validate();
-        }
-    }
-
-    /**
-     * Check if an input key matches any allowed rule key, including wildcard patterns.
-     *
-     * @param  list<string>  $allowedKeys
-     */
-    private function isKnownField(string $inputKey, array $allowedKeys): bool
-    {
-        foreach ($allowedKeys as $ruleKey) {
-            if ($ruleKey === $inputKey) {
-                return true;
-            }
-
-            if (str_contains($ruleKey, '*')) {
-                $pattern = '/^' . str_replace('\*', '[^.]+', preg_quote($ruleKey, '/')) . '$/';
-
-                if (preg_match($pattern, $inputKey) === 1) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**

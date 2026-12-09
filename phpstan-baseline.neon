@@ -45,26 +45,6 @@ parameters:
 			count: 1
 			path: src/FastCheck/PresenceConditionalCompiler.php
 
-		# Grew by one with Phase 2's runValidateInternal remap layer, and by one
-		# more with the separateRules() malformed-wildcard guard — a single
-		# conditional throw that converts a silent validation bypass (a '*' key
-		# with no '.*' segment applied no rule) into a loud error. The +1 is
-		# irreducible for a guard, and dropping RuleSet below the 80 threshold is a
-		# whole-class refactor out of scope here. Grew by five more with the
-		# object-form wildcard-dep fix and its codex-review hardening:
-		# rewriteRulesForPerItem normalizes FluentRule objects to native form so
-		# conditional deps like requiredUnless('items.*.type', …) get the wildcard
-		# prefix stripped per item — stripping the whole compiled string (not an
-		# explode that would corrupt a regex token like regex:/^(a|b)$/) — plus the
-		# metadata-before-rewrite reorder in validateWildcardGroups. The
-		# per-function complexity stays under 20 (logic in stripPrefixFromConstraints);
-		# only the class total moves.
-		-
-			rawMessage: 'Class cognitive complexity is 94, keep it under 80'
-			identifier: complexity.classLike
-			count: 1
-			path: src/RuleSet.php
-
 		# ItemValidator::validate (moved from RuleSet::validateItems in Phase 2b).
 		# The nested fast-check → dispatch-cache → validator-cache loop carries
 		# the score; splitting those caches costs measurable performance.

@@ -4,6 +4,29 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.54 from 1.53
+
+### `RuleSet::failOnUnknownFields()` works as in Laravel's form requests
+
+`failOnUnknownFields()` now gives the same errors as `failOnUnknownFields()` of
+Laravel's form requests:
+
+- The rules run too. The errors of unknown fields come after the errors of the
+  rules, also with `stopOnFirstFailure()`. Before, the rule set reported only the
+  unknown fields.
+- The message is the `prohibited` line of the validation translations, with the
+  key of the field. Custom messages, such as `role.prohibited`, and custom
+  attribute names no longer apply to it. Change the `prohibited` line to change
+  the message.
+- `password_confirmation` is known when `password` has a rule. `_token` and
+  `_method` are never unknown.
+- An unknown field that holds an empty array, or that has a dot in its key, such
+  as `a.b`, now fails too.
+- For a `Request`, only the body is checked, not the query string.
+
+Code that reads only the errors of unknown fields, or that sets a custom message
+for them, needs a change. Other code needs no change.
+
 ## Upgrading to 1.33 from 1.32
 
 ### `HasFluentRules` now declares a `rules()` method

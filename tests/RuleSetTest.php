@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\Request;
@@ -2156,40 +2157,26 @@ it('stopOnFirstFailure stops on first failing item in wildcard arrays', function
     expect($errors)->toHaveCount(1);
 });
 
-it('failOnUnknownFields uses custom attributes for error messages', function (): void {
-    $errors = [];
+it('failOnUnknownFields gives the message of Laravel without the custom messages and attribute names', function (): void {
+    $errors = RuleSet::from([
+        'name' => FluentRule::string()->required(),
+    ])->failOnUnknownFields()->check(
+        data: ['name' => 'John', 'unknown_field' => 'value'],
+        messages: ['unknown_field.prohibited' => 'No hacking allowed!'],
+        attributes: ['unknown_field' => 'Mystery Field'],
+    )->errors()->toArray();
 
-    try {
-        RuleSet::from([
-            'name' => FluentRule::string()->required(),
-        ])->failOnUnknownFields()->validate(
-            data: ['name' => 'John', 'unknown_field' => 'value'],
-            attributes: ['unknown_field' => 'Mystery Field'],
-        );
-    } catch (ValidationException $validationException) {
-        $errors = $validationException->errors();
-    }
-
-    expect($errors)->toHaveKey('unknown_field')
-        ->and($errors['unknown_field'][0])->toContain('Mystery Field');
+    expect($errors)->toBe(['unknown_field' => ['The unknown field field is prohibited.']]);
 });
 
-it('failOnUnknownFields uses custom messages', function (): void {
-    $errors = [];
+it('failOnUnknownFields uses the prohibited line of the translations', function (): void {
+    resolve(Translator::class)->addLines(['validation.prohibited' => 'The :attribute key is not allowed.'], 'en');
 
-    try {
-        RuleSet::from([
-            'name' => FluentRule::string()->required(),
-        ])->failOnUnknownFields()->validate(
-            data: ['name' => 'John', 'hack' => 'bad'],
-            messages: ['hack.prohibited' => 'No hacking allowed!'],
-        );
-    } catch (ValidationException $validationException) {
-        $errors = $validationException->errors();
-    }
+    $errors = RuleSet::from([
+        'name' => FluentRule::string()->required(),
+    ])->failOnUnknownFields()->check(['name' => 'John', 'hack' => 'bad'])->errors()->toArray();
 
-    expect($errors)->toHaveKey('hack')
-        ->and($errors['hack'][0])->toBe('No hacking allowed!');
+    expect($errors)->toBe(['hack' => ['The hack key is not allowed.']]);
 });
 
 it('failOnUnknownFields works with children() inside each()', function (): void {

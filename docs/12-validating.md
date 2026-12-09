@@ -44,7 +44,7 @@ foreach ($rows as $row) {
 
 ## Rejecting unknown fields
 
-`failOnUnknownFields()` rejects input keys that don't match any rule in the set. If someone sends `role` when you only defined `name` and `email`, validation fails:
+`failOnUnknownFields()` rejects input keys that don't match any rule in the set, as `failOnUnknownFields()` of Laravel's form requests does. If someone sends `role` when you only defined `name` and `email`, validation fails:
 
 ```php
 $validated = RuleSet::from([
@@ -55,14 +55,17 @@ $validated = RuleSet::from([
 // → ValidationException: "The role field is prohibited."
 ```
 
-Wildcard arrays are checked too. `items.0.hack` fails if only `items.*.name` is defined. You can customize the error message per field:
+Wildcard arrays are checked too: `items.0.hack` fails if only `items.*.name` is defined. As in Laravel:
 
-```php
-->validate($data, messages: ['role.prohibited' => 'This field is not allowed.']);
-```
+- the errors of unknown fields come after the errors of the rules
+- `password_confirmation` is known when `password` has a rule
+- `_token` and `_method` are never unknown
+- for a `Request`, only the body is checked, not the query string
+
+The message is the `prohibited` line of your validation translations. Custom messages and attribute names do not apply to it.
 
 > [!TIP]
-> For form requests, Laravel 13.4+ has a native `#[FailOnUnknownFields]` attribute that works automatically with `HasFluentRules`.
+> For form requests, Laravel 13.4+ has a native `#[FailOnUnknownFields]` attribute that works automatically with `HasFluentRules`, also for `each()` and `children()`.
 
 ## Silently dropping unknown fields
 
