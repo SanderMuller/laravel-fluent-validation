@@ -34,27 +34,6 @@ function resultValidatorState(ValidatorContract $validator): array
 }
 
 /**
- * The parts of the state that the validators of the package do not give as
- * Laravel does yet, also for form requests and FluentValidator. Laravel
- * removes the data of an excluded attribute after a pass, and with
- * stopOnFirstFailure it does not reach the exclude rules after the first
- * failure.
- *
- * @param  array<string, mixed>  $rules
- * @return array<string, true>
- */
-function resultValidatorKnownGaps(array $rules, BaseValidator $laravel, bool $stopOnFirstFailure): array
-{
-    $excludes = str_contains((string) json_encode($rules), 'exclude_');
-
-    return match (true) {
-        $excludes && $laravel->messages()->isEmpty() => ['data' => true, 'valid' => true],
-        $excludes && $stopOnFirstFailure => ['data' => true, 'rules' => true],
-        default => [],
-    };
-}
-
-/**
  * @return array<string, array{array<string, mixed>, array<string, mixed>}>
  */
 function resultValidatorCases(): array
@@ -118,10 +97,8 @@ it('gives the validator of Laravel from a check of a rule set', function (string
         $ruleSet->stopOnFirstFailure();
     }
 
-    $gaps = resultValidatorKnownGaps($rules, $laravel, $stopOnFirstFailure);
-
-    expect(array_diff_key(resultValidatorState($ruleSet->check($data)->validator()), $gaps))
-        ->toBe(array_diff_key(resultValidatorState($laravel), $gaps));
+    expect(resultValidatorState($ruleSet->check($data)->validator()))
+        ->toBe(resultValidatorState($laravel));
 })->with(array_keys(resultValidatorCases()))->with([
     'all errors' => false,
     'stop on first failure' => true,

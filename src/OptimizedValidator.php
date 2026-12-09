@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
+use Illuminate\Validation\ValidationRuleParser;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
 use SanderMuller\FluentValidation\Internal\ExcludeConditionExtractor;
@@ -40,6 +41,9 @@ class OptimizedValidator extends MemoizingValidator
     /** @var list<string> attributes an exclude rule removed before Laravel's loop */
     private array $excludedAttributes = [];
 
+    /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none */
+    private array $rulesBeforeExclusion = [];
+
     /**
      * @param array<string, Closure(mixed): bool> $fastChecks
      * @param  array<string, string>  $attributePatternMap
@@ -58,16 +62,21 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * The attributes an exclude rule removed before the validator was made.
-     * Their data goes after validation, as in Laravel.
+     * The rules an exclude rule removed before the validator was made. Their
+     * data goes after validation, as in Laravel. With stopOnFirstFailure,
+     * the validator gives the rules back to Laravel's loop.
      *
      * @internal
      *
-     * @param  list<string>  $attributes
+     * @param  array<string, mixed>  $rules  the prepared rules, in validation order
+     * @param  array<string, mixed>  $kept  the prepared rules that no exclude rule removed
      */
-    public function withExcludedAttributes(array $attributes): static
+    public function withExcludedRules(array $rules, array $kept): static
     {
-        $this->excludedAttributes = $attributes;
+        // The exclusion only removes rules.
+        $excluded = count($kept) < count($rules);
+        $this->excludedAttributes = $excluded ? array_map(strval(...), array_keys(array_diff_key($rules, $kept))) : [];
+        $this->rulesBeforeExclusion = $excluded ? $rules : [];
 
         return $this;
     }
@@ -150,6 +159,10 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function passes(): bool
     {
+        if ($this->stopOnFirstFailure) {
+            $this->restoreExcludedRules();
+        }
+
         $originalRules = $this->rules;
         // Closure (not [$this, 'getValue']) because parent::getValue() is protected.
         $getValue = fn (int|string $attribute): mixed => $this->getValue((string) $attribute);
@@ -170,6 +183,38 @@ class OptimizedValidator extends MemoizingValidator
         } finally {
             $this->restoreRemovedRules($removedRules, $originalRules);
         }
+    }
+
+    /**
+     * With stopOnFirstFailure, Laravel does not reach the exclude rules after
+     * the first failure, and keeps the data and rules of those attributes.
+     * The validator then gives the removed rules back to Laravel's loop.
+     */
+    private function restoreExcludedRules(): void
+    {
+        if ($this->rulesBeforeExclusion === []) {
+            return;
+        }
+
+        $excluded = (new ValidationRuleParser($this->data))
+            ->explode(array_intersect_key($this->rulesBeforeExclusion, array_flip($this->excludedAttributes)))
+            ->rules;
+        $excluded = is_array($excluded) ? $excluded : [];
+
+        $rules = [];
+
+        foreach (array_keys($this->rulesBeforeExclusion) as $attribute) {
+            if (array_key_exists($attribute, $this->rules)) {
+                $rules[$attribute] = $this->rules[$attribute];
+            } elseif (array_key_exists($attribute, $excluded)) {
+                $rules[$attribute] = $excluded[$attribute];
+            }
+        }
+
+        // A rule added after the validator was made comes last, as in Laravel.
+        $this->rules = $rules + $this->rules;
+        $this->rulesBeforeExclusion = [];
+        $this->excludedAttributes = [];
     }
 
     /**
@@ -278,8 +323,9 @@ class OptimizedValidator extends MemoizingValidator
             if ($verdict === ConditionalVerdict::Exclude) {
                 // Laravel runs the rules before an exclude rule, so it keeps those.
                 // A dependent rule reads the rules of a referenced attribute until
-                // Laravel removes them after its loop.
-                if (! isset($this->referencedAttributes[$attribute]) && ! ExcludeConditionExtractor::followsOtherRule($rules)) {
+                // Laravel removes them after its loop. With stopOnFirstFailure,
+                // Laravel can stop before it reaches the exclude rule.
+                if (! $this->stopOnFirstFailure && ! isset($this->referencedAttributes[$attribute]) && ! ExcludeConditionExtractor::followsOtherRule($rules)) {
                     $excluded[$attribute] = true;
                 }
 

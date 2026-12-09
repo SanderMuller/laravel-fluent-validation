@@ -20,7 +20,7 @@ Laravel's `explodeWildcardRules()` flattens data with `Arr::dot()` and matches r
 
 ## Pre-evaluation of conditional rules
 
-Rules like `exclude_unless` and `exclude_if` are evaluated before the validator starts. Excluded attributes are removed from the rule set entirely, so the validator only sees the rules that actually apply. For a payload with 100 items and 47 conditional fields, this reduces the rule set from ~4,700 to ~200.
+Rules like `exclude_unless` and `exclude_if` are evaluated before the validator starts. Excluded attributes are removed from the rule set entirely, so the validator only sees the rules that actually apply. For a payload with 100 items and 47 conditional fields, this reduces the rule set from ~4,700 to ~200. With `stopOnFirstFailure`, Laravel does not reach the exclude rules after the first failure, so they run in Laravel's own loop.
 
 For fields inside `each()`, `RuleSet::validate()` gives the fluent `->excludeIf()` and `->excludeUnless()` with a field reference the same pre-evaluation, for example `FluentRule::boolean()->excludeUnless('interactions.*.type', 'chapter')`.
 
@@ -87,7 +87,7 @@ The form request uses only the full path when:
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
 - a wildcard rule holds a custom rule object that Laravel reads as a string or a tuple
 
-Code that reads or changes the rules of the validator after a pass gets the rules of the full path.
+Code that reads or changes the rules of the validator after a pass gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
 
 ## When this won't help
 

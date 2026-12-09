@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
 use Illuminate\Support\MessageBag;
+use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\OptimizedValidator;
 
@@ -13,14 +14,17 @@ use SanderMuller\FluentValidation\OptimizedValidator;
  * `validated()` gives RuleSet's result while no hook added an error.
  *
  * Code that reads or changes the rules or the data gets the validator of
- * the full path: the validator first builds those rules on itself.
+ * the full path: the validator first builds those rules on itself. After a
+ * pass, Laravel removed the data and rules of the excluded attributes, so
+ * the first read runs only the exclude rules of the full path.
  *
  * The validator of a `RuleSet` result also has the errors of the engine.
  * The engine validates each item in a validator of its own, so it does
- * not keep the failed rules. The first time code reads them, the validator
- * runs the rules of the full path, and keeps the errors of the engine. It
- * parses the data the first time code reads it, so a failure that code
- * does not inspect costs no more than the errors.
+ * not keep the failed rules, nor the data that Laravel removes. The first
+ * time code reads them, the validator runs the rules of the full path, and
+ * keeps the errors of the engine. It parses the data the first time code
+ * reads it, so a failure that code does not inspect costs no more than the
+ * errors.
  *
  * @internal Implementation detail of `HasFluentRules` and `RuleSet`.
  */
@@ -38,6 +42,12 @@ final class PrevalidatedValidator extends OptimizedValidator
     /** @var array<array-key, mixed>|null the data of a `RuleSet` result, parsed when code first reads it */
     private ?array $unparsedData = null;
 
+    /** @var array<array-key, mixed>|null the rules of a pass, while their exclude rules did not run on the data and rules */
+    private ?array $passedRules = null;
+
+    /** Whether the validator runs only the exclude rules, see {@see runExcludeRules()}. */
+    private bool $onlyExcludeRules = false;
+
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
@@ -53,6 +63,7 @@ final class PrevalidatedValidator extends OptimizedValidator
         ValidatorStateCopier::copy($base, $validator);
         $validator->prevalidated = RuleOrderedData::of($validated, $compiledRules, $validator->excludeUnvalidatedArrayKeys);
         $validator->fullPath = $fullPath;
+        $validator->passedRules = $compiledRules;
 
         return $validator;
     }
@@ -105,7 +116,14 @@ final class PrevalidatedValidator extends OptimizedValidator
             $this->buildFullPath();
         }
 
-        return parent::passes();
+        $passes = parent::passes();
+
+        if (! $this->fullPath instanceof Closure) {
+            // Laravel's loop ran the rules of the full path.
+            $this->passedRules = null;
+        }
+
+        return $passes;
     }
 
     /**
@@ -113,11 +131,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function failed(): array
     {
-        if ($this->failedRulesPending) {
-            $errors = $this->messages;
-            $this->passes();
-            $this->messages = $errors;
-        }
+        $this->settle();
 
         return parent::failed();
     }
@@ -143,7 +157,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function getData(): array
     {
-        $this->parseUnparsedData();
+        $this->settle();
 
         return parent::getData();
     }
@@ -153,7 +167,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function getValue($attribute): mixed
     {
-        $this->parseUnparsedData();
+        $this->settle();
 
         return parent::getValue($attribute);
     }
@@ -163,7 +177,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function valid(): array
     {
-        $this->parseUnparsedData();
+        $this->settle();
 
         return parent::valid();
     }
@@ -173,21 +187,21 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function invalid(): array
     {
-        $this->parseUnparsedData();
+        $this->settle();
 
         return parent::invalid();
     }
 
     public function setData(array $data): static
     {
-        $this->buildFullPath();
+        $this->settleBeforeChange();
 
         return parent::setData($data);
     }
 
     public function setValue($attribute, $value): void
     {
-        $this->buildFullPath();
+        $this->settleBeforeChange();
 
         parent::setValue($attribute, $value);
     }
@@ -197,6 +211,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function getRules(): array
     {
+        $this->settle();
         $this->buildFullPath();
 
         return parent::getRules();
@@ -207,6 +222,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function getRulesWithoutPlaceholders(): array
     {
+        $this->settle();
         $this->buildFullPath();
 
         return parent::getRulesWithoutPlaceholders();
@@ -214,7 +230,7 @@ final class PrevalidatedValidator extends OptimizedValidator
 
     public function setRules(array $rules): static
     {
-        $this->buildFullPath();
+        $this->settleBeforeChange();
 
         return parent::setRules($rules);
     }
@@ -224,7 +240,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function addRules($rules): void
     {
-        $this->buildFullPath();
+        $this->settleBeforeChange();
 
         parent::addRules($rules);
     }
@@ -235,9 +251,81 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function sometimes($attribute, $rules, callable $callback): static
     {
-        $this->buildFullPath();
+        $this->settleBeforeChange();
 
         return parent::sometimes($attribute, $rules, $callback);
+    }
+
+    /**
+     * Code changes a validator that ran: the change starts from the data and
+     * rules of the run, on the validator of the full path.
+     */
+    private function settleBeforeChange(): void
+    {
+        $this->settle();
+        $this->buildFullPath();
+    }
+
+    /**
+     * Gives the data and rules of a validator that ran, as Laravel's: the
+     * rules of the full path run after a failure of the engine, and the
+     * exclude rules after a pass. A validator that did not run yet keeps
+     * its data and rules, as in Laravel.
+     */
+    private function settle(): void
+    {
+        $this->parseUnparsedData();
+
+        if (! $this->messages instanceof MessageBag) {
+            return;
+        }
+
+        if ($this->failedRulesPending) {
+            $errors = $this->messages;
+            $this->passes();
+            $this->messages = $errors;
+
+            return;
+        }
+
+        $passedRules = $this->passedRules;
+        $this->passedRules = null;
+
+        if ($passedRules !== null && WildcardValidatedData::excludes($passedRules)) {
+            $this->runExcludeRules();
+        }
+    }
+
+    /**
+     * Runs Laravel's loop with the exclude rules of the full path only.
+     * After a pass, no other rule stops the loop, so it excludes the same
+     * attributes. It keeps the errors and runs no after hook.
+     */
+    private function runExcludeRules(): void
+    {
+        $this->buildFullPath();
+        [$messages, $after] = [$this->messages, $this->after];
+        $this->after = [];
+        $this->onlyExcludeRules = true;
+
+        try {
+            parent::passes();
+        } finally {
+            [$this->messages, $this->after, $this->onlyExcludeRules] = [$messages, $after, false];
+        }
+    }
+
+    /**
+     * @param  string  $attribute
+     * @param  string  $rule
+     */
+    protected function validateAttribute($attribute, $rule): void
+    {
+        if ($this->onlyExcludeRules && ! in_array(ValidationRuleParser::parse($rule)[0], $this->excludeRules, true)) {
+            return;
+        }
+
+        parent::validateAttribute($attribute, $rule);
     }
 
     private function parseUnparsedData(): void

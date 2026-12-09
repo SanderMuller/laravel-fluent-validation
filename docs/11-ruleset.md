@@ -121,7 +121,7 @@ $validator = RuleSet::from($rules)
     ->validator();
 ```
 
-Its errors, failed rules, rules and validated data are those of Laravel's validator. The engine validates each item in a validator of its own, so after a failure, the first call that reads the failed rules, such as `failed()` or `invalid()`, runs the rules again. Rule objects, closures and database rules then run a second time.
+Its errors, failed rules, rules, data and validated data are those of Laravel's validator. The engine validates each item in a validator of its own, so after a failure, the first call that reads the failed rules, the rules or the data, such as `failed()`, `invalid()` or `getData()`, runs the rules again. Rule objects, closures and database rules then run a second time. After a pass with an exclude rule, the first call that reads the rules or the data runs only the exclude rules, because Laravel removed the excluded fields.
 
 That validator has already run, so a hook you add to it does not change the result of `check()`. For hooks such as `after()` or `sometimes()`, build your own validator: `prepare()` returns the compiled rules, messages and attributes for `Validator::make(...)`. A `distinct` rule on a wildcard field does not work in a validator built that way, because Laravel finds the other items through the wildcard pattern, which `Validator::make()` does not receive. Extend [`FluentValidator`](#using-with-custom-validators) for those rules.
 

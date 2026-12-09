@@ -277,7 +277,7 @@ trait HasFluentRules
         $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
 
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
-        $excluded = array_keys(array_diff_key($prepared->rules, $preparedRules));
+        $preExcluded = count($preparedRules) < count($prepared->rules);
 
         $messages = $this->messages() + $prepared->messages;
         $attributes = $this->attributes() + $prepared->attributes;
@@ -290,16 +290,16 @@ trait HasFluentRules
         if ($into instanceof PrevalidatedValidator) {
             $validator = $into->withFullPathRules($preparedRules, $prepared->messages, $prepared->attributes)
                 ->withFastChecks(...$fastCheckMaps)
-                ->withExcludedAttributes($excluded);
+                ->withExcludedRules($prepared->rules, $preparedRules);
         } elseif (! $base instanceof Validator) {
             // Only an OptimizedValidator takes the pre-excluded attributes,
             // so this validator gets every rule, the excluded ones too.
             /** @var Validator $validator */
             $validator = $factory->make($data, $prepared->rules, $messages, $attributes);
-        } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $excluded !== []) {
+        } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $preExcluded) {
             $validator = $this->makeOptimizedValidator($base, $data, $preparedRules, $messages, $attributes);
             $validator->withFastChecks(...$fastCheckMaps)
-                ->withExcludedAttributes($excluded);
+                ->withExcludedRules($prepared->rules, $preparedRules);
         } else {
             $validator = new MemoizingValidator($base->getTranslator(), $data, $preparedRules, $messages, $attributes);
             ValidatorStateCopier::copy($base, $validator);

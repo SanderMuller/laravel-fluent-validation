@@ -68,7 +68,7 @@ abstract class FluentValidator extends OptimizedValidator
         OptimizedRules::set($this, $preparedRules);
 
         $this->withFastChecks(...$fastCheckMaps)
-            ->withExcludedAttributes(array_keys(array_diff_key($prepared->rules, $preparedRules)));
+            ->withExcludedRules($prepared->rules, $preparedRules);
 
         if ($prepared->implicitAttributes !== []) {
             ImplicitAttributes::set($this, $prepared->implicitAttributes);

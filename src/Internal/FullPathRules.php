@@ -41,7 +41,7 @@ final class FullPathRules
 
         OptimizedRules::set($validator, $preparedRules)
             ->withFastChecks(...$fastCheckMaps)
-            ->withExcludedAttributes(array_keys(array_diff_key($prepared->rules, $preparedRules)));
+            ->withExcludedRules($prepared->rules, $preparedRules);
 
         if ($prepared->implicitAttributes !== []) {
             ImplicitAttributes::set($validator, $prepared->implicitAttributes);
