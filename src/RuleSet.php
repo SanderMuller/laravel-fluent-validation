@@ -31,6 +31,7 @@ use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
+use SanderMuller\FluentValidation\Internal\RulesForData;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\UnknownFields;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
@@ -737,7 +738,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $validator;
         }
 
-        $fullPath = fn (PrevalidatedValidator $validator) => FullPathRules::apply($validator, $this->prepareForImplicitAttributes($data, $flatRules), array_keys($flatRules), $data);
+        $rulesForData = fn (array $data): PreparedRules => $this->prepareForImplicitAttributes($data, $flatRules);
+        $fullPath = static function (PrevalidatedValidator $validator) use ($rulesForData, $flatRules, $data): void {
+            FullPathRules::apply($validator, $rulesForData($data), array_keys($flatRules), $data);
+            RulesForData::set($validator, $rulesForData);
+        };
         $validator = $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath, $errors));
         $unknownFields?->hookInto($validator);
 
@@ -934,7 +939,15 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
 
-        return $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass));
+        $validator = $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass));
+
+        RulesForData::setFor(
+            $validator,
+            fn (array $data): PreparedRules => $this->prepareForImplicitAttributes($data, $flatRules),
+            static fn (): PreparedRules => new PreparedRules(self::compile($flatRules), ...self::extractMetadata($flatRules)),
+        );
+
+        return $validator;
     }
 
     /**

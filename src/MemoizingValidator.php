@@ -66,6 +66,15 @@ class MemoizingValidator extends Validator
     private array|false|null $rulesWithoutData = null;
 
     /**
+     * Sets the rules for new data, as the validator got its rules for its
+     * data. Null when the initial rules are the rules for any data, or after
+     * code set other rules.
+     *
+     * @var (Closure(self, array<string, mixed>): void)|null
+     */
+    private ?Closure $rulesForData = null;
+
+    /**
      * Message templates by translator, locale, attribute type, rule and
      * attribute, for the custom and fallback messages in $messageSources.
      *
@@ -123,6 +132,17 @@ class MemoizingValidator extends Validator
      */
     public function setData(array $data): static
     {
+        if ($this->rulesForData instanceof Closure) {
+            $rulesForData = $this->rulesForData;
+            $this->data = $this->parseData($data);
+            /** @var array<string, mixed> $data */
+            $rulesForData($this, $data);
+            // The closure sets the rules with setRules(), which drops it.
+            $this->rulesForData = $rulesForData;
+
+            return $this;
+        }
+
         if (! is_array($this->rulesWithoutData)) {
             // parent::setData() calls setRules() with the same initial rules,
             // which clears the known result.
@@ -146,8 +166,26 @@ class MemoizingValidator extends Validator
     public function setRules(array $rules): static
     {
         $this->rulesWithoutData = null;
+        $this->rulesForData = null;
 
         return parent::setRules($rules);
+    }
+
+    /**
+     * Gives setData() the rules for new data. Laravel explodes the initial
+     * rules again for new data, which gives the wrong rules when they are
+     * expanded for the data the validator was built with.
+     *
+     * @internal
+     *
+     * @param  Closure(self, array<string, mixed>): void  $rulesForData  sets the rules for the data, which the validator already has
+     * @return $this
+     */
+    public function withRulesForData(Closure $rulesForData): static
+    {
+        $this->rulesForData = $rulesForData;
+
+        return $this;
     }
 
     /**

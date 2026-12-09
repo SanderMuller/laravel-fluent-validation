@@ -14,6 +14,7 @@ use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\ReferencedAttributes;
 use SanderMuller\FluentValidation\Internal\RuleSetFirstGate;
+use SanderMuller\FluentValidation\Internal\RulesForData;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 
 /**
@@ -296,6 +297,7 @@ trait HasFluentRules
             // so this validator gets every rule, the excluded ones too.
             /** @var Validator $validator */
             $validator = $factory->make($data, $prepared->rules, $messages, $attributes);
+            RulesForData::setNative($validator, new PreparedRules(RuleSet::compile($flatRules), ...RuleSet::extractMetadata($flatRules)));
         } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $preExcluded) {
             $validator = $this->makeOptimizedValidator($base, $data, $preparedRules, $messages, $attributes);
             $validator->withFastChecks(...$fastCheckMaps)
@@ -307,6 +309,10 @@ trait HasFluentRules
 
         if ($prepared->implicitAttributes !== []) {
             ImplicitAttributes::set($validator, $prepared->implicitAttributes);
+        }
+
+        if ($validator instanceof MemoizingValidator) {
+            RulesForData::set($validator, static fn (array $data): PreparedRules => $ruleSet->prepareForImplicitAttributes($data, $flatRules));
         }
 
         $validator->stopOnFirstFailure($this->stopOnFirstFailure);

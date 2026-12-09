@@ -40,6 +40,7 @@ final class ResolverStateValidator
 
         $validator = (new self())->validator($prepare($data, $flatRules), array_keys($flatRules), $data, $messages, $attributes)
             ->stopOnFirstFailure($stopOnFirstFailure);
+        RulesForData::set($validator, static fn (array $data): PreparedRules => $prepare($data, $flatRules));
         $validator->excludeUnvalidatedArrayKeys = $excludeUnvalidatedArrayKeys || $validator->excludeUnvalidatedArrayKeys;
 
         /** @var array<string, mixed> */

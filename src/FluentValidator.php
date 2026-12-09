@@ -8,6 +8,7 @@ use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
 use SanderMuller\FluentValidation\Internal\ReferencedAttributes;
+use SanderMuller\FluentValidation\Internal\RulesForData;
 
 /**
  * Base class for custom Validators that use FluentRules.
@@ -69,6 +70,7 @@ abstract class FluentValidator extends OptimizedValidator
 
         $this->withFastChecks(...$fastCheckMaps)
             ->withExcludedRules($prepared->rules, $preparedRules);
+        RulesForData::set($this, static fn (array $data): PreparedRules => $ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
         if ($prepared->implicitAttributes !== []) {
             ImplicitAttributes::set($this, $prepared->implicitAttributes);
