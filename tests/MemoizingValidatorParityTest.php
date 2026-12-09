@@ -399,3 +399,41 @@ it('explodes unconditional rules as native does', function (array $data, array $
         }
     }], true],
 ]);
+
+it('excludes an attribute and the attributes below it, and not an attribute that only shares its prefix, as native does', function (bool $tenthHasName): void {
+    $items = array_fill(0, 11, ['skip' => false, 'name' => 'x']);
+    $items[1] = ['skip' => true];
+    $items[10] = $tenthHasName ? ['skip' => false, 'name' => 'x'] : ['skip' => false];
+    $rules = ['items' => 'array', 'items.*' => 'exclude_if:items.*.skip,true|array', 'items.*.name' => 'required|string'];
+
+    [$native, $memoizing] = memoParityPair(['items' => $items], $rules);
+
+    expect($native->fails())->toBe(! $tenthHasName)
+        ->and($memoizing->fails())->toBe($native->fails())
+        ->and($memoizing->errors()->toArray())->toBe($native->errors()->toArray());
+
+    if ($tenthHasName) {
+        expect($native->validated()['items'])->not->toHaveKey(1)
+            ->and($memoizing->validated())->toBe($native->validated());
+    }
+})->with([
+    'tenth item fails' => [false],
+    'all items pass' => [true],
+]);
+
+it('finds the custom message of an attribute as native does', function (array $data, array $rules, array $messages): void {
+    $translator = new Translator(new ArrayLoader(), 'en');
+    $native = new BaseValidator($translator, $data, $rules, $messages);
+    $memoizing = new MemoizingValidator($translator, $data, $rules, $messages);
+
+    expect($native->fails())->toBeTrue()
+        ->and($memoizing->errors()->toArray())->toBe($native->errors()->toArray());
+})->with([
+    'a message for each item' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.0.n.numeric' => 'First.', 'items.1.n.numeric' => 'Second.']],
+    'a wildcard message before a message for one item' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.*.n.numeric' => 'Any.', 'items.1.n.numeric' => 'Second.']],
+    'a message for one item before a wildcard message' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.1.n.numeric' => 'Second.', 'items.*.n.numeric' => 'Any.']],
+    'messages by rule for one attribute' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric|min:5'], ['items.0.n' => ['numeric' => 'By rule.']]],
+    'a message for a rule' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['numeric' => 'Generic.', 'items.0.n.numeric' => 'First.']],
+    'a message for an item of a top-level list' => [[['n' => 'x'], ['n' => 'y']], ['*.n' => 'numeric'], ['0.n.numeric' => 'First.']],
+    'a message with an integer key' => [['x', 'y'], ['*' => 'numeric'], ['1' => 'Second.']],
+]);

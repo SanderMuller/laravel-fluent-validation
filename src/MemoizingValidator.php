@@ -4,10 +4,12 @@ namespace SanderMuller\FluentValidation;
 
 use Closure;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
+use SanderMuller\FluentValidation\Internal\LocalMessageCandidates;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
@@ -95,6 +97,8 @@ class MemoizingValidator extends Validator
 
     /** The messages and attribute names keyed as Laravel reads them for an item field. */
     private ?ItemMessageSources $itemSources = null;
+
+    private ?LocalMessageCandidates $customMessageCandidates = null;
 
     /**
      * Clear the static parse cache. Used by tests that need a known cache
@@ -285,8 +289,14 @@ class MemoizingValidator extends Validator
      */
     protected function getFromLocalArray($attribute, $lowerRule, $source = null): mixed
     {
-        if ((bool) $source || ! $this->itemSources instanceof ItemMessageSources) {
+        if ((bool) $source) {
             return parent::getFromLocalArray($attribute, $lowerRule, $source);
+        }
+
+        if (! $this->itemSources instanceof ItemMessageSources) {
+            $candidates = $this->customMessageCandidates((string) $attribute, (string) $lowerRule);
+
+            return $candidates === [] ? null : parent::getFromLocalArray($attribute, $lowerRule, $candidates);
         }
 
         if ($this->itemSources->messages === []) {
@@ -294,6 +304,55 @@ class MemoizingValidator extends Validator
         }
 
         return parent::getFromLocalArray($this->itemPath((string) $attribute), $lowerRule, $this->itemSources->messages);
+    }
+
+    /**
+     * The custom messages that can match a key Laravel looks up. Laravel
+     * compares each key with every message, so with a message for each item,
+     * each failure costs O(n).
+     *
+     * @return array<array-key, mixed>
+     */
+    private function customMessageCandidates(string $attribute, string $lowerRule): array
+    {
+        if ($this->customMessageCandidates?->messages !== $this->customMessages) {
+            $this->customMessageCandidates = new LocalMessageCandidates($this->customMessages);
+        }
+
+        // All keys that Laravel can look up for this attribute and rule.
+        return $this->customMessageCandidates->forKeys([$attribute . '.' . $lowerRule, $lowerRule, $attribute, $attribute . '.' . Str::snake(class_basename($lowerRule))]);
+    }
+
+    /**
+     * Laravel 13's check. Laravel 12 compares the attribute with each excluded
+     * attribute, which costs O(n) for each attribute.
+     *
+     * @param  string  $attribute
+     */
+    protected function shouldBeExcluded($attribute): bool
+    {
+        $prefix = '';
+
+        foreach (explode('.', (string) $attribute) as $segment) {
+            $prefix .= $segment;
+
+            if (isset($this->excludeAttributes[$prefix])) {
+                return true;
+            }
+
+            $prefix .= '.';
+        }
+
+        return false;
+    }
+
+    /**
+     * Laravel 13's exclusion. Laravel 12 makes the list unique again after each
+     * exclusion, which costs O(n) for each exclusion.
+     */
+    protected function excludeAttribute(string $attribute): void
+    {
+        $this->excludeAttributes[$attribute] = $attribute;
     }
 
     /**
