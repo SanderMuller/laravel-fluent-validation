@@ -14,8 +14,8 @@ use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
 use ReflectionProperty;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\FastCheckCompiler;
-use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use Stringable;
 
 trait SelfValidates
@@ -107,7 +107,7 @@ trait SelfValidates
 
         $this->startFastChecksForThisRun();
 
-        if (! ($this->fastChecks['factoryReplaceable'] ??= ValidatorStateCopier::canReplaceFactoryValidator())) {
+        if (! ($this->fastChecks['factoryReplaceable'] ??= LaravelValidatorClass::isMadeByFactory())) {
             return false;
         }
 

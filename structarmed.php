@@ -37,7 +37,7 @@ return Architecture::define()
         'src/ValueConditionalReducer.php',
     ])
     // Generic validators: drop-in subclasses of Laravel's Validator.
-    ->layer('GenericValidator', ['src/MemoizingValidator.php', 'src/OptimizedValidator.php', 'src/Internal/ValidatedRuleKeys.php', 'src/Internal/WildcardFastChecks.php', 'src/Internal/ExcludedData.php', 'src/Internal/DateLikePaths.php', 'src/Internal/ItemMessageSources.php'])
+    ->layer('GenericValidator', ['src/MemoizingValidator.php', 'src/OptimizedValidator.php', 'src/Internal/ValidatedRuleKeys.php', 'src/Internal/WildcardFastChecks.php', 'src/Internal/ExcludedData.php', 'src/Internal/DateLikePaths.php', 'src/Internal/ItemMessageSources.php', 'src/Internal/LocalMessageCandidates.php'])
     ->layer(
         'Internal',
         [
@@ -55,6 +55,7 @@ return Architecture::define()
             'src/Internal/ExcludeConditionExtractor.php',
             'src/Internal/ExcludedData.php',
             'src/Internal/ItemMessageSources.php',
+            'src/Internal/LocalMessageCandidates.php',
             'src/Internal/ValidatedRuleKeys.php',
             'src/Internal/WildcardFastChecks.php',
         ]

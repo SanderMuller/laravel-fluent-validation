@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\MemoizingValidator;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\PresenceConditionalReducer;
@@ -207,7 +208,7 @@ final readonly class ItemValidator
      * Build a per-item validator for a distinct rule shape, reused across items
      * via setData().
      *
-     * Call only when {@see ValidatorStateCopier::canReplaceFactoryValidator()}
+     * Call only when {@see LaravelValidatorClass::isMadeByFactory()}
      * is true: the copy does not have the rules and hooks of a resolver's class.
      *
      * @param  array<string, mixed>  $itemData

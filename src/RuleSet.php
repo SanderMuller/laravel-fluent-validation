@@ -17,6 +17,7 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use LogicException;
 use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\Internal\BatchLimitRemap;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
 use SanderMuller\FluentValidation\Internal\DottedItemKeys;
@@ -31,7 +32,6 @@ use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
-use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
 use SanderMuller\FluentValidation\Internal\WildcardGroupPasses;
@@ -641,7 +641,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         // Fast checks and per-item validators do not have the rules and hooks of a resolver's class.
-        if (! ValidatorStateCopier::canReplaceFactoryValidator()) {
+        if (! LaravelValidatorClass::isMadeByFactory()) {
             return $this->validateStandard($data, $messages, $attributes, $wildcardGroups, batchDatabaseRules: true);
         }
 
