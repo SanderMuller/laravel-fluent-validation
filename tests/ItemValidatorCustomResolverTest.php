@@ -3,6 +3,8 @@
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Validator as BaseValidator;
+use SanderMuller\FluentValidation\Internal\ItemValidator;
+use SanderMuller\FluentValidation\MemoizingValidator;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
@@ -55,4 +57,11 @@ it('uses the custom resolver validator for per-item slow-rule validation', funct
     // another via the per-item validator. If the resolver were bypassed for
     // per-item validation, only the top-level call would be counted.
     expect(CustomResolverCountingValidator::$passesCount)->toBeGreaterThan(1);
+});
+
+it('uses a memoizing validator for per-item validation with the default resolver', function (): void {
+    $validator = ItemValidator::makeItemValidator(['a' => 'x'], ['a' => 'required|string'], [], []);
+
+    expect($validator)->toBeInstanceOf(MemoizingValidator::class)
+        ->and($validator->passes())->toBeTrue();
 });
