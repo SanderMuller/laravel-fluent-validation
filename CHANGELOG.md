@@ -2,6 +2,27 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.54.0 - 2026-12-09
+
+<!-- verified-sha: 7fa3049075754a9240553ac539f8422319c36b7c -->
+
+## Changed
+
+- `RuleSet::failOnUnknownFields()` now gives the same errors as `failOnUnknownFields()` of Laravel's form requests. The rules run too, and the errors of unknown fields come after theirs. The message is the `prohibited` line of your validation translations, so custom messages and attribute names no longer apply to it. `password_confirmation` is known when `password` has a rule, `_token` and `_method` are ignored, and for a `Request` only the body is checked. See the [upgrade guide](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-154-from-153).
+
+## Fixed
+
+- On Laravel 13, a form request with `HasFluentRules` and Laravel's `failOnUnknownFields()` or `#[FailOnUnknownFields]` rejected the fields of `each()` and `children()` as unknown. When `rules()` returned a `RuleSet`, it threw a `TypeError`.
+- With `stopOnFirstFailure()`, fields after the first failure now keep their data and rules, as in Laravel, also when an exclude rule would remove them.
+- After a pass, the validator of a form request and of `RuleSet::check()` no longer holds excluded fields in `getData()` and `valid()`.
+
+  **Note:** after a pass with an exclude rule, the first call that reads the data or the rules runs the exclude rules. After a failed `RuleSet`, reading the data runs the rules again, as reading the failed rules already did.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.53.1...1.54.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.53.1 - 2026-12-09
 
 <!-- verified-sha: e192985f7eb77b2e66202b427d87fe7f73e93ca2 -->
