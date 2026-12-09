@@ -59,3 +59,32 @@ it('lists only properties that the Laravel validator declares', function (): voi
         ->and($undeclared)
         ->toBeEmpty();
 });
+
+it('knows how the package treats each property of the Laravel validator', function (): void {
+    // The nightly run against the next Laravel release fails here when Laravel adds a property.
+    // A resolver or the factory can set it, and the validators of the package do not have it.
+    // Copy it in ValidatorStateCopier, require its default in LaravelValidatorClass::is(), or name it below.
+    $copied = (new ReflectionClassConstant(ValidatorStateCopier::class, 'COPIED_PROPERTIES'))->getValue();
+    $known = [
+        ...(is_array($copied) ? array_filter($copied, is_string(...)) : []),
+        // LaravelValidatorClass::is() requires the default value.
+        'after', 'customMessages', 'customAttributes', 'customValues', 'implicitAttributesFormatter', 'exception', 'ensureExponentWithinAllowedRangeUsing',
+        // The package gives the translator of the base validator to its own validators.
+        'translator',
+        // The validator sets these from its arguments or as it validates.
+        'data', 'messages', 'failedRules', 'excludeAttributes', 'currentRule', 'implicitAttributeKeys', 'distinctValues', 'distinctValueGroups',
+        // RuleSet and form requests set their own value, as Laravel's FormRequest does.
+        'stopOnFirstFailure',
+        // The class declares these rule lists, and the factory does not change them.
+        'fileRules', 'excludeRules', 'sizeRules', 'numericRules', 'defaultNumericRules',
+        // Static: all validators share them.
+        'placeholderHash', 'fakeDnsLookups',
+    ];
+
+    $properties = array_map(
+        static fn (ReflectionProperty $property): string => $property->getName(),
+        (new ReflectionClass(BaseValidator::class))->getProperties(),
+    );
+
+    expect(array_values(array_diff($properties, $known)))->toBe([], 'Laravel added these validator properties. Decide how the package treats each one.');
+});

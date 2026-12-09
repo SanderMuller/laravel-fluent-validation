@@ -99,6 +99,8 @@ jobs:
 
           Failure mode — check the install step first: if \`composer require\` / \`composer update\` failed, the break is in dependency resolution (removed package, changed constraint, abandoned dep). Otherwise inspect the test step for runtime regressions: rule-string parser format, \`Validator::\$customMessages\` shape, \`Rule::in()\` / \`Rule::exists()\` / \`Rule::unique()\` return types.
 
+          If the test "knows how the package treats each property of the Laravel validator" fails, Laravel added a property to \`Illuminate\\Validation\\Validator\`. A resolver can set it, and the validators of the package do not have it. Copy it in \`ValidatorStateCopier\`, require its default in \`LaravelValidatorClass::is()\`, or name it in the test.
+
           Before blaming the framework, diff \`composer show -D\` against the last green run — \`composer.lock\` is gitignored, so a fresh resolve can jump the test toolchain itself (a Pest/PHPUnit major, unlocked by a plugin release), which has produced an exit-1 run with zero reported failures. The \`pest-logs-*\` artifact on this run carries the JUnit XML and the PHPUnit event log; runner-level warnings and risky verdicts that Pest's output hides appear only there.
           EOF
 
