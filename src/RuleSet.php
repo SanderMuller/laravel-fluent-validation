@@ -27,6 +27,7 @@ use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
+use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
@@ -622,9 +623,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
             $this->rejectUnknownFields($data, $topRules, $wildcardGroups, $messages, $attributes);
         }
 
-        // Fast checks and per-item validators do not have the rules and hooks of a resolver's class.
+        // Item validators cannot run the hooks of a resolver once, and a copy
+        // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return $this->validateStandard($data, $messages, $attributes, $wildcardGroups, withResolverClass: true);
+            return ResolverStateValidator::validate($this->flatten(), $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields)
+                ?? $this->validateStandard($data, $messages, $attributes, $wildcardGroups, withResolverClass: true);
         }
 
         if ($wildcardGroups === []) {

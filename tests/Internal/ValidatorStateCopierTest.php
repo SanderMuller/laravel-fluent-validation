@@ -67,8 +67,6 @@ it('knows how the package treats each property of the Laravel validator', functi
     $copied = (new ReflectionClassConstant(ValidatorStateCopier::class, 'COPIED_PROPERTIES'))->getValue();
     $known = [
         ...(is_array($copied) ? array_filter($copied, is_string(...)) : []),
-        // LaravelValidatorClass::is() requires the default value.
-        'after', 'customMessages', 'customAttributes', 'customValues', 'implicitAttributesFormatter', 'exception', 'ensureExponentWithinAllowedRangeUsing',
         // The package gives the translator of the base validator to its own validators.
         'translator',
         // The validator sets these from its arguments or as it validates.

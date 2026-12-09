@@ -2,6 +2,8 @@
 
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Exceptions\MathException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -10,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\RuleSet;
 
 final class NotApplicableRequiredValidator extends BaseValidator
@@ -315,4 +318,152 @@ it('validates like Laravel when the resolver changes the Laravel class', functio
     'passing',
     'failing',
     'failing items',
+]);
+
+it('validates in the package validators when the resolver changes the Laravel class', function (Closure $change, string $entryPoint): void {
+    /** @var ArrayObject<int, array<array-key, mixed>> $made */
+    $made = new ArrayObject();
+    Validator::resolver(static function (Translator $translator, array $data, array $rules, array $messages, array $attributes) use ($change, $made): BaseValidator {
+        $made[] = $rules;
+        $validator = new BaseValidator($translator, $data, $rules, $messages, $attributes);
+        $change($validator);
+
+        return $validator;
+    });
+    $rules = ['name' => 'required|string', 'kind' => 'required|string', 'items' => 'required|array', 'items.*.name' => 'required|string', 'items.*.size' => 'nullable|numeric|gt:0'];
+    $data = ['name' => '', 'kind' => 'a', 'items' => [['name' => 'x', 'size' => '5'], ['name' => '']]];
+
+    resolverChangeOutcome(resolverEntryPoint($entryPoint, $rules, $data));
+
+    // The package makes validators without rules to copy the state of the resolver.
+    expect($made)->not->toBeEmpty()
+        ->and(array_filter($made->getArrayCopy()))
+        ->toBeEmpty();
+})->with(resolverChangesOfLaravelClass())->with([
+    'rule set',
+    'form request',
+]);
+
+/**
+ * Validates the data at an entry point, and gives the validated data.
+ *
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ * @return Closure(): mixed
+ */
+function resolverEntryPoint(string $entryPoint, array $rules, array $data): Closure
+{
+    return match ($entryPoint) {
+        'rule set' => static fn (): array => RuleSet::from($rules)->validate($data),
+        'form request' => static function () use ($rules, $data): mixed {
+            $request = createFormRequest($rules, $data);
+            $request->validateResolved();
+
+            return $request->validated();
+        },
+        default => throw new InvalidArgumentException($entryPoint),
+    };
+}
+
+it("validates in Laravel's class when the exponent check of the resolver applies, as Laravel does", function (string $case, string $entryPoint): void {
+    [$rules, $data] = match ($case) {
+        'a value in scientific notation' => [['size' => 'numeric|gt:0'], ['size' => '5e1']],
+        'a compared value in scientific notation' => [['size' => 'numeric|gt:min', 'min' => 'numeric'], ['size' => '50', 'min' => '1e1']],
+        default => throw new InvalidArgumentException($case),
+    };
+    /** @var ArrayObject<int, array<array-key, mixed>> $made */
+    $made = new ArrayObject();
+    Validator::resolver(static function (Translator $translator, array $data, array $rules, array $messages, array $attributes) use ($made): BaseValidator {
+        $made[] = $rules;
+
+        return (new BaseValidator($translator, $data, $rules, $messages, $attributes))
+            ->ensureExponentWithinAllowedRangeUsing(static fn (int $scale): bool => $scale <= 0);
+    });
+
+    $outcome = static function (Closure $validate): array {
+        try {
+            return resolverChangeOutcome($validate);
+        } catch (MathException $mathException) {
+            return [$mathException::class, [], []];
+        }
+    };
+
+    $laravel = $outcome(static fn (): array => Validator::make($data, $rules)->validate());
+
+    expect($outcome(resolverEntryPoint($entryPoint, $rules, $data)))->toBe($laravel)
+        ->and(array_filter($made->getArrayCopy()))->not->toBeEmpty();
+})->with([
+    'a value in scientific notation',
+    'a compared value in scientific notation',
+])->with([
+    'rule set',
+    'form request',
+]);
+
+it('gives the resolver the messages and attribute names of the caller, as Laravel does', function (string $entryPoint): void {
+    Validator::resolver(static fn (Translator $translator, array $data, array $rules, array $messages, array $attributes): BaseValidator => new BaseValidator(
+        $translator,
+        $data,
+        $rules,
+        array_merge($messages, ['required' => 'Resolver :attribute.']),
+        ['name' => 'resolver name'] + $attributes,
+    ));
+    $rules = ['name' => 'required', 'kind' => 'required', 'items' => 'array', 'items.*.name' => 'required'];
+    $data = ['name' => '', 'kind' => '', 'items' => [['name' => 'x'], ['name' => '']]];
+    $messages = ['required' => 'Caller :attribute.', 'items.*.name.required' => 'Caller item :attribute.'];
+    $attributes = ['name' => 'caller name', 'kind' => 'caller kind', 'items.*.name' => 'item name'];
+
+    $laravel = resolverChangeOutcome(static fn (): array => Validator::make($data, $rules, $messages, $attributes)->validate());
+    $package = resolverChangeOutcome(match ($entryPoint) {
+        'rule set' => static fn (): array => RuleSet::from($rules)->validate($data, $messages, $attributes),
+        'form request' => static function () use ($rules, $data, $messages, $attributes): mixed {
+            $formRequest = new class extends FormRequest {
+                use HasFluentRules;
+
+                /** @var array<string, mixed> */
+                public static array $testRules = [];
+
+                /** @var array<string, string> */
+                public static array $testMessages = [];
+
+                /** @var array<string, string> */
+                public static array $testAttributes = [];
+
+                /** @return array<string, mixed> */
+                public function rules(): array
+                {
+                    return self::$testRules;
+                }
+
+                /** @return array<string, string> */
+                public function messages(): array
+                {
+                    return self::$testMessages;
+                }
+
+                /** @return array<string, string> */
+                public function attributes(): array
+                {
+                    return self::$testAttributes;
+                }
+            };
+            $formRequest::$testRules = $rules;
+            $formRequest::$testMessages = $messages;
+            $formRequest::$testAttributes = $attributes;
+            $request = bootFormRequest($formRequest, $data);
+            $request->validateResolved();
+
+            return $request->validated();
+        },
+        default => throw new InvalidArgumentException($entryPoint),
+    });
+
+    expect($laravel[1])->toBe([
+        'name' => ['Resolver resolver name.'],
+        'kind' => ['Resolver caller kind.'],
+        'items.1.name' => ['Caller item item name.'],
+    ])->and($package)->toBe($laravel);
+})->with([
+    'rule set',
+    'form request',
 ]);

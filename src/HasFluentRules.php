@@ -7,6 +7,7 @@ use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Validation\Validator;
 use ReflectionMethod;
 use ReflectionNamedType;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
@@ -225,7 +226,7 @@ trait HasFluentRules
         /** @var Validator $base */
         $base = $factory->make([], []);
 
-        if (! ValidatorStateCopier::canReplace($base)) {
+        if (! ValidatorStateCopier::canReplace($base, $data)) {
             return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
         }
 
@@ -239,7 +240,8 @@ trait HasFluentRules
      * `$into` when that validator has RuleSet's result, see
      * {@see self::prevalidatedValidator()}. Without `$base`, the factory makes
      * the validator of a custom resolver, and the form request adds no fast
-     * checks.
+     * checks. A `$base` with the state of a custom resolver is made again
+     * with the messages and attribute names, so the resolver gets them.
      *
      * @param  Validator|null  $base  the validator of the factory to copy the setup of
      * @param  array<string, mixed>  $flatRules
@@ -260,6 +262,11 @@ trait HasFluentRules
 
         $messages = $this->messages() + $prepared->messages;
         $attributes = $this->attributes() + $prepared->attributes;
+
+        if ($base instanceof Validator && LaravelValidatorClass::hasResolverState($base)) {
+            // The resolver gets the messages and attribute names, as on Laravel's path.
+            $base = $factory->make([], [], $messages, $attributes);
+        }
 
         if ($into instanceof PrevalidatedValidator) {
             $validator = $into->withFullPathRules($preparedRules, $prepared->messages, $prepared->attributes)
@@ -310,7 +317,7 @@ trait HasFluentRules
     private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
     {
         // Laravel's check for unknown fields is an after hook that reads rules(), not the validator.
-        if (method_exists($this, 'withValidator') || method_exists($this, 'after') || $this->isPrecognitive()) {
+        if (method_exists($this, 'withValidator') || method_exists($this, 'after') || $this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
         }
 

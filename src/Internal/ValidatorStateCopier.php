@@ -2,7 +2,9 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
 use Illuminate\Validation\Validator;
+use ReflectionFunction;
 use ReflectionObject;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 
@@ -35,6 +37,9 @@ final class ValidatorStateCopier
      * The factory adds the names of its implicit and dependent extensions to
      * `implicitRules` and `dependentRules`: without them a rule of
      * `Validator::extendImplicit()` does not run on an absent field.
+     * A custom `Validator::resolver()` can give Laravel's class after hooks,
+     * messages, attribute names, custom values, an attribute formatter, an
+     * exception class and an exponent check.
      *
      * @var list<string>
      */
@@ -50,17 +55,24 @@ final class ValidatorStateCopier
         'dependentRules',
         'replacers',
         'fallbackMessages',
+        'after',
+        'customMessages',
+        'customAttributes',
+        'customValues',
+        'implicitAttributesFormatter',
+        'exception',
+        'ensureExponentWithinAllowedRangeUsing',
     ];
 
     /**
      * Whether a package validator with a copy of the setup of `$base` acts
-     * as `$base` does. A subclass, such as the validator of a custom
-     * `Validator::resolver()`, can have rules and hooks that a copy does not
-     * have.
+     * as `$base` does on the data, see {@see LaravelValidatorClass::canCopy()}.
+     *
+     * @param  array<array-key, mixed>  $data
      */
-    public static function canReplace(Validator $base): bool
+    public static function canReplace(Validator $base, array $data): bool
     {
-        return LaravelValidatorClass::is($base);
+        return LaravelValidatorClass::canCopy($base, $data);
     }
 
     public static function copy(Validator $from, Validator $to): void
@@ -75,11 +87,33 @@ final class ValidatorStateCopier
             $reflected = $reflection->getProperty($property);
             $value = $reflected->getValue($from);
 
+            if ($property === 'after' && is_array($value)) {
+                $value = self::hooksOf($from, $to, $value);
+            }
+
             // Skip empty defaults so the target keeps its own (identical)
             // initial value rather than being handed an equivalent blank.
             if (! in_array($value, [null, [], false], true)) {
                 $reflected->setValue($to, $value);
             }
         }
+    }
+
+    /**
+     * Laravel stores each after hook as a closure that passes the validator
+     * to the callback. The copy passes the target.
+     *
+     * @param  array<array-key, mixed>  $hooks
+     * @return array<array-key, mixed>
+     */
+    private static function hooksOf(Validator $from, Validator $to, array $hooks): array
+    {
+        foreach ($hooks as $key => $hook) {
+            if ($hook instanceof Closure && (new ReflectionFunction($hook))->getClosureThis() === $from) {
+                $hooks[$key] = $hook->bindTo($to) ?? $hook;
+            }
+        }
+
+        return $hooks;
     }
 }
