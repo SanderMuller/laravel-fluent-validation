@@ -178,10 +178,10 @@ it('validates a fallback group and the items of a failed parent after a top-leve
     );
 })->with(['all errors' => [false], 'stop on first failure' => [true]]);
 
-it('keeps the failed top-level rules when wildcard errors also exist', function (): void {
+it('gives the failed top-level and wildcard rules like native', function (): void {
     $result = RuleSet::from(['title' => 'required', 'items.*.x' => 'integer'])->check(['items' => [['x' => 'a']]]);
 
-    expect($result->validator()->failed())->toBe(['title' => ['Required' => []]])
+    expect($result->validator()->failed())->toBe(['title' => ['Required' => []], 'items.0.x' => ['Integer' => []]])
         ->and($result->errors()->keys())->toBe(['title', 'items.0.x']);
 });
 

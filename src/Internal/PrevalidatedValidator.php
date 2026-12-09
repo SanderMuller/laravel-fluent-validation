@@ -15,7 +15,12 @@ use SanderMuller\FluentValidation\OptimizedValidator;
  * Code that reads or changes the rules or the data gets the validator of
  * the full path: the validator first builds those rules on itself.
  *
- * @internal Implementation detail of `HasFluentRules`.
+ * The validator of a `RuleSet` result also has the errors of the engine.
+ * The engine validates each item in a validator of its own, so it does
+ * not keep the failed rules. The first time code reads them, the validator
+ * runs the rules of the full path, and keeps the errors of the engine.
+ *
+ * @internal Implementation detail of `HasFluentRules` and `RuleSet`.
  */
 final class PrevalidatedValidator extends OptimizedValidator
 {
@@ -24,6 +29,9 @@ final class PrevalidatedValidator extends OptimizedValidator
 
     /** @var (Closure(self): void)|null builds the rules of the full path on the validator, null once it did */
     private ?Closure $fullPath = null;
+
+    /** Whether the validator has errors of the engine and has not run the rules of the full path. */
+    private bool $failedRulesPending = false;
 
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
@@ -45,6 +53,19 @@ final class PrevalidatedValidator extends OptimizedValidator
     }
 
     /**
+     * Sets the result of `RuleSet`: the validator then acts as one that ran.
+     *
+     * @param  array<string, list<string>>  $errors
+     */
+    public function withResult(array $errors): static
+    {
+        $this->messages = new MessageBag($errors);
+        $this->failedRulesPending = $errors !== [];
+
+        return $this;
+    }
+
+    /**
      * Sets the rules of the full path, with their messages and attribute
      * names after those of the request, as on the full path.
      *
@@ -59,6 +80,30 @@ final class PrevalidatedValidator extends OptimizedValidator
         OptimizedRules::set($this, $rules);
 
         return $this;
+    }
+
+    public function passes(): bool
+    {
+        if ($this->failedRulesPending) {
+            $this->failedRulesPending = false;
+            $this->buildFullPath();
+        }
+
+        return parent::passes();
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function failed(): array
+    {
+        if ($this->failedRulesPending) {
+            $errors = $this->messages;
+            $this->passes();
+            $this->messages = $errors;
+        }
+
+        return parent::failed();
     }
 
     /**

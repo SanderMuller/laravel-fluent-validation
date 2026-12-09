@@ -19,8 +19,6 @@ use SanderMuller\FluentValidation\PreparedRules;
  */
 final class ResolverStateValidator
 {
-    use PreparesOptimizedRules;
-
     /**
      * The validated data, or null when a validator with a copy of the state
      * does not act as the validator of the factory.
@@ -49,31 +47,19 @@ final class ResolverStateValidator
     }
 
     /**
-     * @param  list<string>  $ruleKeys
+     * @param  list<array-key>  $ruleKeys
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
     private function validator(PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes): OptimizedValidator
     {
-        $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes);
-        $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
-        $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, $ruleKeys, $dependents);
-
         // The resolver gets the messages and attribute names, as on Laravel's path.
         $base = ValidatorFacade::make([], [], $messages + $prepared->messages, $attributes + $prepared->attributes);
 
         $validator = new OptimizedValidator($base->getTranslator(), $data, []);
         ValidatorStateCopier::copy($base, $validator);
-        OptimizedRules::set($validator, $preparedRules)
-            ->withFastChecks(...$fastCheckMaps)
-            ->withExcludedAttributes(array_keys(array_diff_key($prepared->rules, $preparedRules)));
-
-        if ($prepared->implicitAttributes !== []) {
-            ImplicitAttributes::set($validator, $prepared->implicitAttributes);
-        }
-
-        $this->applyBatchPresenceVerifier($validator, $prepared, $preparedRules, $data);
+        FullPathRules::apply($validator, $prepared, $ruleKeys, $data);
 
         return $validator;
     }

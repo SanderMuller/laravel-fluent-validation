@@ -13,6 +13,7 @@ use Illuminate\Support\MessageBag;
 use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Macroable;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator as BaseValidator;
 use InvalidArgumentException;
 use IteratorAggregate;
 use LogicException;
@@ -21,16 +22,19 @@ use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
 use SanderMuller\FluentValidation\Internal\DottedItemKeys;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
+use SanderMuller\FluentValidation\Internal\FullPathRules;
 use SanderMuller\FluentValidation\Internal\ItemErrorCollector;
 use SanderMuller\FluentValidation\Internal\ItemGroupValidator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
+use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
+use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
 use SanderMuller\FluentValidation\Internal\WildcardGroupPasses;
@@ -502,7 +506,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 passes: true,
                 validated: $validated,
                 errors: new MessageBag(),
-                validator: static fn (): ValidatorContract => Validator::make($data, []),
+                validator: fn (): ValidatorContract => $this->resultValidator($data, $messages, $attributes, [], $validated),
             );
         } catch (ValidationException $validationException) {
             // `validated()` and `safe()` throw when `passes` is false, so
@@ -638,12 +642,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 return $fastValidated;
             }
 
-            $validator = Validator::make($data, $compiled, $messages, $attributes)
-                ->stopOnFirstFailure($this->stopOnFirstFailure);
-            $validator->excludeUnvalidatedArrayKeys = $this->dropUnknownFields || $validator->excludeUnvalidatedArrayKeys;
-
             /** @var array<string, mixed> */
-            return $validator->validate();
+            return $this->withOptions(Validator::make($data, $compiled, $messages, $attributes))->validate();
         }
 
         $topCompiled = self::compile($topRules);
@@ -652,13 +652,13 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $this->validateStandard($data, $messages, $attributes, $wildcardGroups);
         }
 
+        $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
         $topValidated = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $topCompiled);
         $topErrors = [];
-        $topValidator = null;
         $topExcluded = [];
 
         if ($topValidated === null) {
-            [$topValidated, $topErrors, $topValidator, $topExcluded] = TopLevelValidation::run($data, $topCompiled, $messages, $attributes, $this->stopOnFirstFailure);
+            [$topValidated, $topErrors, $topExcluded] = TopLevelValidation::run($data, $topCompiled, $messages, $attributes, $this->stopOnFirstFailure, $fail);
         }
 
         $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $wildcardGroups);
@@ -676,13 +676,59 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $errors = WildcardErrorOrder::merge($topErrors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
         if ($errors !== []) {
-            TopLevelValidation::fail($errors, $topValidator);
+            $fail($errors);
         }
 
         // The top-level validator returns a group's parent whole, so it
         // cannot leave out the keys no wildcard rule validates.
         return NativeValidatedData::of($topCompiled + self::compile(TopLevelValidation::standardRules($this->flatten(), $wildcardGroups)), $data, $topExcluded, $excludedFields)
             ?? WildcardValidatedData::add(WildcardValidatedData::withoutExcluded($topValidated, $excludedFields), $uncoveredGroups, $data);
+    }
+
+    /**
+     * The validator of a result of the engine. It has the errors or the
+     * validated data, and builds the rules of the full path when code reads
+     * them, see {@see PrevalidatedValidator}.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @param  array<string, list<string>>  $errors
+     * @param  array<array-key, mixed>  $validated
+     */
+    private function resultValidator(array $data, array $messages, array $attributes, array $errors, array $validated = []): BaseValidator
+    {
+        $flatRules = $this->flatten();
+        $base = Validator::make([], []);
+
+        if (! ValidatorStateCopier::canReplace($base, $data)) {
+            // The class of a custom resolver can have rules that a copy does not have.
+            $validator = $this->standardValidator($data, $messages, $attributes, $flatRules, withResolverClass: true);
+            $validator->passes();
+
+            return $validator;
+        }
+
+        $fullPath = fn (PrevalidatedValidator $validator) => FullPathRules::apply($validator, $this->prepareForImplicitAttributes($data, $flatRules), array_keys($flatRules), $data);
+
+        return $this->withOptions(PrevalidatedValidator::make($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath))
+            ->withResult($errors);
+    }
+
+    /**
+     * Gives a validator the stop and unknown field options of the rule set.
+     *
+     * @template TValidator of BaseValidator
+     *
+     * @param  TValidator  $validator
+     * @return TValidator
+     */
+    private function withOptions(BaseValidator $validator): BaseValidator
+    {
+        $validator->stopOnFirstFailure($this->stopOnFirstFailure);
+        $validator->excludeUnvalidatedArrayKeys = $this->dropUnknownFields || $validator->excludeUnvalidatedArrayKeys;
+
+        return $validator;
     }
 
     /**
@@ -900,18 +946,28 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     private function validateStandard(array $data, array $messages, array $attributes, array $wildcardGroups, bool $withResolverClass = false): array
     {
-        [$rules, $implicitAttributes] = $this->expand($data, TopLevelValidation::standardRules($this->flatten(), $wildcardGroups));
+        /** @var array<string, mixed> */
+        return $this->standardValidator($data, $messages, $attributes, TopLevelValidation::standardRules($this->flatten(), $wildcardGroups), $withResolverClass)
+            ->validate();
+    }
+
+    /**
+     * A validator with the expanded rules, as Laravel makes it.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @param  array<string, mixed>  $flatRules
+     */
+    private function standardValidator(array $data, array $messages, array $attributes, array $flatRules, bool $withResolverClass): BaseValidator
+    {
+        [$rules, $implicitAttributes] = $this->expand($data, $flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($rules);
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
 
-        $validator = ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass)
-            ->stopOnFirstFailure($this->stopOnFirstFailure);
-        $validator->excludeUnvalidatedArrayKeys = $this->dropUnknownFields || $validator->excludeUnvalidatedArrayKeys;
-
-        /** @var array<string, mixed> */
-        return $validator->validate();
+        return $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass));
     }
 
     /**

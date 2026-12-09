@@ -504,9 +504,9 @@ function guardsLimitOutcome(string $path, array $rules, array $data): array
     };
 
     $errors = $validator->errors()->toArray();
-    $failed = $validator->failed();
     $queries = count(array_filter(DB::connection('testing')->getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'widgets')));
     DB::connection('testing')->disableQueryLog();
+    $failed = $validator->failed();
 
     return [$errors, $failed, $queries];
 }
@@ -528,12 +528,8 @@ it('validates like Laravel when the items go over the batch limit or the max of 
     expect(array_keys($errors))->toBe(['name', ...$parentMax ? ['items'] : [], 'items.2.id', 'items.3.id'])
         ->and($errors)->toBe($laravel[0])
         ->and($laravel[2])->toBe(4)
-        ->and($packageQueries)->toBe($queries);
-
-    // The validator of a rule set holds the failed rules of the fields outside the items only.
-    if ($path !== 'rule set') {
-        expect($failed)->toBe($laravel[1]);
-    }
+        ->and($packageQueries)->toBe($queries)
+        ->and($failed)->toBe($laravel[1]);
 })->with([
     'form request',
     'rule set',

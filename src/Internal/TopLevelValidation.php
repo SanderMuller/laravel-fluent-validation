@@ -2,9 +2,9 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
 
 /**
@@ -50,19 +50,18 @@ final class TopLevelValidation
     }
 
     /**
-     * The validated data, the errors, the failed validator and the
-     * attributes an exclude rule removed. With stopOnFirstFailure a failure
-     * throws, because Laravel then reports no wildcard error.
+     * The validated data, the errors and the attributes an exclude rule
+     * removed. With stopOnFirstFailure a failure calls `$fail`, because
+     * Laravel then reports no wildcard error.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @return array{0: array<string, mixed>, 1: array<string, list<string>>, 2: ValidatorContract|null, 3: list<string>}
-     *
-     * @throws ValidationException
+     * @param  Closure(array<string, list<string>>): never  $fail  throws the errors
+     * @return array{0: array<string, mixed>, 1: array<string, list<string>>, 2: list<string>}
      */
-    public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure): array
+    public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure, Closure $fail): array
     {
         $validator = Validator::make($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
 
@@ -70,17 +69,17 @@ final class TopLevelValidation
             /** @var array<string, mixed> $validated */
             $validated = $validator->validated();
 
-            return [$validated, [], null, self::excludedAttributes($validator)];
-        }
-
-        if ($stopOnFirstFailure) {
-            throw new ValidationException($validator);
+            return [$validated, [], self::excludedAttributes($validator)];
         }
 
         /** @var array<string, list<string>> $errors */
         $errors = $validator->errors()->toArray();
 
-        return [[], $errors, $validator, self::excludedAttributes($validator)];
+        if ($stopOnFirstFailure) {
+            $fail($errors);
+        }
+
+        return [[], $errors, self::excludedAttributes($validator)];
     }
 
     /**
@@ -110,30 +109,6 @@ final class TopLevelValidation
             static fn (string $field): bool => ! str_contains($field, '*') || isset($wildcardGroups[substr($field, 0, (int) strpos($field, '.*'))]),
             ARRAY_FILTER_USE_KEY,
         );
-    }
-
-    /**
-     * Throws the errors. After a top-level failure it throws the top-level
-     * validator with the wildcard errors added, so `check()` still gives
-     * access to its failed rules.
-     *
-     * @param  array<string, list<string>>  $errors  the top-level errors first
-     *
-     * @throws ValidationException
-     */
-    public static function fail(array $errors, ?ValidatorContract $topValidator): never
-    {
-        $validator = $topValidator ?? Validator::make([], []);
-        $bag = $validator->errors();
-        $known = $bag->toArray();
-
-        foreach ($errors as $field => $fieldErrors) {
-            foreach (array_slice($fieldErrors, count($known[$field] ?? [])) as $fieldError) {
-                $bag->add($field, $fieldError);
-            }
-        }
-
-        throw new ValidationException($validator);
     }
 
     /**

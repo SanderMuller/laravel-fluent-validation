@@ -31,7 +31,7 @@ foreach ($rows as $row) {
 | `->firstError($field)` | `?string`           | First error message for a field, or `null`                                           |
 | `->validated()`        | `array`             | Validated data; throws `ValidationException` if it failed                            |
 | `->safe()`             | `ValidatedInput`    | Same data as `validated()`, wrapped for `->only()`/`->except()`/`->collect()` access |
-| `->validator()`        | `ValidatorContract` | Escape hatch for deep Laravel integration (`->after()`, `->sometimes()`, extensions) |
+| `->validator()`        | `ValidatorContract` | The validator that ran, for `->failed()`, `->invalid()` and other reads              |
 
 `safe()` returns the package's `ValidatedInput`, a subclass of Laravel's. A form request that uses `HasFluentRules` returns the same class from `$request->safe()`. It adds:
 
