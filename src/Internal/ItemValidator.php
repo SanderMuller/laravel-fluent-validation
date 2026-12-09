@@ -213,11 +213,8 @@ final readonly class ItemValidator
      * every reused item's passes() hits the shared, worker-wide parse cache
      * instead of re-parsing identical rule strings per item.
      *
-     * When the app registered a custom `Validator::resolver()`, the base is a
-     * bespoke subclass whose overridden behaviour our state-copy can't
-     * replicate, so it is returned unchanged: a Grease-greased validator keeps
-     * its own memoization, a consumer's overrides keep firing. Only the plain
-     * default is safe to optimize.
+     * A validator of a custom `Validator::resolver()` is returned unchanged,
+     * see {@see ValidatorStateCopier::canReplace()}.
      *
      * @param  array<string, mixed>  $itemData
      * @param  array<string, mixed>  $rules

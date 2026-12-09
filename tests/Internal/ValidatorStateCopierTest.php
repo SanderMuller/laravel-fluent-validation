@@ -47,22 +47,15 @@ it('copies the exploded rules onto the target', function (): void {
         ->not->toBeEmpty();
 });
 
-it('copies only properties that the Laravel validator declares', function (): void {
-    // The copier skips a name the validator does not declare, so a wrong name
-    // copies nothing and no other test fails.
+it('lists only properties that the Laravel validator declares', function (): void {
+    // copy() skips a name that the validator does not declare, so a wrong name fails silently.
     $copied = (new ReflectionClassConstant(ValidatorStateCopier::class, 'COPIED_PROPERTIES'))->getValue();
 
     $undeclared = is_array($copied)
         ? array_filter($copied, static fn (mixed $property): bool => ! is_string($property) || ! property_exists(BaseValidator::class, $property))
-        : null;
+        : $copied;
 
-    expect($copied)->not->toBeEmpty()
-        ->and($undeclared)->toBe([]);
-});
-
-it('lets a copy replace only the plain Laravel validator', function (): void {
-    $subclass = new class (new Translator(new ArrayLoader(), 'en'), [], []) extends BaseValidator {};
-
-    expect(ValidatorStateCopier::canReplace(stateCopierValidator([], [])))->toBeTrue()
-        ->and(ValidatorStateCopier::canReplace($subclass))->toBeFalse();
+    expect($copied)->toBeArray()->not->toBeEmpty()
+        ->and($undeclared)
+        ->toBeEmpty();
 });

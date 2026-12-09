@@ -237,8 +237,9 @@ trait HasFluentRules
      * The validator of the full path: it expands the wildcard rules, and
      * removes the rules that it can decide before Laravel runs. Builds on
      * `$into` when that validator has RuleSet's result, see
-     * {@see PrevalidatedValidator()}. Without `$base`, the factory makes the
-     * validator of a custom resolver, and Laravel runs every rule.
+     * {@see self::prevalidatedValidator()}. Without `$base`, the factory makes
+     * the validator of a custom resolver, and the form request adds no fast
+     * checks.
      *
      * @param  Validator|null  $base  the validator of the factory to copy the setup of
      * @param  array<string, mixed>  $flatRules
