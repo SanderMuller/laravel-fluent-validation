@@ -4,7 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use Illuminate\Validation\DatabasePresenceVerifierInterface;
 use Illuminate\Validation\PresenceVerifierInterface;
-use Stringable;
+use SanderMuller\FluentValidation\Internal\PresenceValue;
 
 /**
  * A presence verifier that returns pre-computed results from batch queries.
@@ -103,7 +103,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
             return 0;
         }
 
-        return isset($this->lookups[$key][is_scalar($value) ? (string) $value : '']) ? 1 : 0;
+        return isset($this->lookups[$key][is_scalar($value) ? PresenceValue::ofScalar($value) : '']) ? 1 : 0;
     }
 
     /**
@@ -129,7 +129,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         $lookup = $this->lookups[$key];
 
         foreach ($values as $val) {
-            if (is_scalar($val) && isset($lookup[(string) $val])) {
+            if (is_scalar($val) && isset($lookup[PresenceValue::ofScalar($val)])) {
                 ++$count;
             }
         }
@@ -170,7 +170,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
             return null;
         }
 
-        $valueKey = $this->valueKey($value);
+        $valueKey = PresenceValue::key($value);
 
         if ($valueKey === null || ! isset($lookup['queried'][$valueKey])) {
             return null;
@@ -227,7 +227,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         $map = [];
 
         foreach ($values as $value) {
-            $valueKey = $this->valueKey($value);
+            $valueKey = PresenceValue::key($value);
 
             if ($valueKey !== null) {
                 $map[$valueKey] = true;
@@ -235,10 +235,5 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         }
 
         return $map;
-    }
-
-    private function valueKey(mixed $value): ?string
-    {
-        return is_scalar($value) || $value instanceof Stringable ? (string) $value : null;
     }
 }

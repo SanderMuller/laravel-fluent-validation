@@ -805,6 +805,60 @@ it('a batched lookup matches values the way the database compares them', functio
     'integer column, decimal' => ['id', '5.0'],
 ]);
 
+it('a batched lookup sends a boolean to the database as Laravel does', function (string $ruleType, string $path, mixed $value): void {
+    setupTestDatabase();
+    DB::connection('testing')->table('users')->insert([['email' => '0'], ['email' => '1']]);
+
+    $rules = static fn (): array => ['items' => 'array', 'items.*.email' => [$ruleType === 'exists' ? Rule::exists('testing.users', 'email') : Rule::unique('testing.users', 'email')]];
+    $data = ['items' => [['email' => $value], ['email' => 'zed@example.com']]];
+
+    if ($path === 'rule set') {
+        $actual = ruleSetErrorKeys($data, $rules());
+    } else {
+        $formRequest = createBatchFormRequest(rules: $rules(), data: $data);
+        $validator = (new ReflectionMethod($formRequest, 'getValidatorInstance'))->invoke($formRequest);
+
+        if (! $validator instanceof ValidatorContract) {
+            throw new RuntimeException('getValidatorInstance() did not return a validator.');
+        }
+
+        $actual = $validator->errors()->keys();
+        sort($actual);
+    }
+
+    expect($actual)->toBe(laravelErrorKeys($data, $rules()));
+})->with([
+    'exists',
+    'unique',
+])->with([
+    'rule set',
+    'form request',
+])->with([
+    'false' => [false],
+    'true' => [true],
+    'integer 0' => [0],
+    'string 0' => ['0'],
+]);
+
+it('a lookup of the deprecated addLookup() counts a boolean as the database does', function (bool $value): void {
+    setupTestDatabase();
+    DB::connection('testing')->table('users')->insert([['email' => '0'], ['email' => '1']]);
+
+    $verifier = new PrecomputedPresenceVerifier();
+    $verifier->addLookup('users', 'email', ['0', '1']); // @phpstan-ignore method.deprecated (tests the deprecated method)
+
+    // An array value makes Laravel count it with getMultiCount().
+    $data = ['one' => $value, 'many' => [$value]];
+    $rules = ['one' => 'exists:users,email', 'many' => 'exists:users,email'];
+    $withLookup = Validator::make($data, $rules);
+    $withLookup->setPresenceVerifier($verifier);
+
+    expect($withLookup->errors()->keys())->toBe(Validator::make($data, $rules)->errors()->keys());
+})->with([
+    'false' => [false],
+    'true' => [true],
+]);
+
 it('an array-valued exists field counts distinct database values like Laravel', function (): void {
     setupTestDatabase();
 

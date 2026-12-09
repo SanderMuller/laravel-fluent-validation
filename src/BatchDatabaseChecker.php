@@ -9,8 +9,8 @@ use Illuminate\Validation\Rules\Unique;
 use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
 use SanderMuller\FluentValidation\Internal\BatchPresenceQuery;
 use SanderMuller\FluentValidation\Internal\DatabaseRuleMeta;
+use SanderMuller\FluentValidation\Internal\PresenceValue;
 use SanderMuller\FluentValidation\Internal\ValueTypePredicates;
-use Stringable;
 use Throwable;
 
 /**
@@ -434,7 +434,7 @@ final class BatchDatabaseChecker
     {
         return array_values(array_unique(
             array_map(
-                static fn (mixed $v): string => is_scalar($v) || $v instanceof Stringable ? (string) $v : '',
+                static fn (mixed $v): string => PresenceValue::key($v) ?? '',
                 $values,
             ),
             SORT_STRING,
