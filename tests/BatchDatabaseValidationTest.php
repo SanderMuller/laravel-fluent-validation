@@ -973,6 +973,50 @@ it('the FormRequest path still batches into one query', function (bool $withWher
     'with where' => [true],
 ]);
 
+it('a rule set that validates the expanded rules batches into one query', function (string $shape): void {
+    setupTestDatabase();
+
+    $exists = ['required', Rule::exists('testing.users', 'email')];
+
+    // A `distinct` rule and an explicit item key each make the rule set validate the expanded rules in one validator.
+    $rules = match ($shape) {
+        'distinct' => ['items' => 'required|array', 'items.*.email' => [...$exists, 'distinct']],
+        'explicit item key' => ['items' => 'required|array', 'items.0.email' => 'required', 'items.*.email' => $exists],
+        default => throw new InvalidArgumentException($shape),
+    };
+    $data = ['items' => [['email' => 'alice@example.com'], ['email' => 'bob@example.com'], ['email' => 'zed@example.com']]];
+
+    $errors = [];
+    $queries = countTestingUsersQueries(static function () use ($data, $rules, &$errors): void {
+        $errors = ruleSetErrorKeys($data, $rules);
+    });
+
+    expect($queries)->toBe(1)
+        ->and($errors)->toBe(['items.2.email'])
+        ->and($errors)->toBe(laravelErrorKeys($data, $rules));
+})->with([
+    'distinct',
+    'explicit item key',
+]);
+
+it('a rule set that validates the expanded rules fails when an exists rule has more values than the batch allows', function (): void {
+    setupTestDatabase();
+
+    $ruleSet = RuleSet::from(['items' => 'required|array', 'items.*.email' => ['required', Rule::exists('testing.users', 'email'), 'distinct']]);
+    $data = ['items' => [['email' => 'alice@example.com'], ['email' => 'bob@example.com'], ['email' => 'carol@example.com']]];
+    $limit = BatchDatabaseChecker::$maxValuesPerGroup;
+    BatchDatabaseChecker::$maxValuesPerGroup = 2;
+
+    try {
+        $result = $ruleSet->check($data);
+
+        expect($result->fails())->toBeTrue()
+            ->and(array_keys($result->errors()->toArray()))->toBe(['items']);
+    } finally {
+        BatchDatabaseChecker::$maxValuesPerGroup = $limit;
+    }
+});
+
 it('fields that run the same query share one batched query', function (): void {
     setupTestDatabase();
 

@@ -605,8 +605,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
     {
         // PHPStan can't trace `BatchLimitExceededException` through the facade
         // chain (Validator::make -> ItemValidator -> ItemRuleCompiler::buildBatchVerifier
-        // -> BatchDatabaseChecker::buildVerifier), nor from `validateStandard()` with
-        // a resolver's class (ExpandedValidatorSetup -> BatchDatabaseChecker::buildVerifier),
+        // -> BatchDatabaseChecker::buildVerifier), nor from `validateStandard()`
+        // (ExpandedValidatorSetup -> BatchDatabaseChecker::buildVerifier),
         // but the catch is reachable — tests prove both via a hard-cap breach.
         try {
             $validated = $this->validateInternal($data, $messages, $attributes);
@@ -642,7 +642,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         // Fast checks and per-item validators do not have the rules and hooks of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return $this->validateStandard($data, $messages, $attributes, $wildcardGroups, batchDatabaseRules: true);
+            return $this->validateStandard($data, $messages, $attributes, $wildcardGroups, withResolverClass: true);
         }
 
         if ($wildcardGroups === []) {
@@ -913,7 +913,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function validateStandard(array $data, array $messages, array $attributes, array $wildcardGroups, bool $batchDatabaseRules = false): array
+    private function validateStandard(array $data, array $messages, array $attributes, array $wildcardGroups, bool $withResolverClass = false): array
     {
         [$rules, $implicitAttributes] = $this->expand($data, TopLevelValidation::standardRules($this->flatten(), $wildcardGroups));
 
@@ -921,12 +921,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
 
-        $compiled = self::compile($rules);
-        $validator = Validator::make($data, $compiled, $messages, $attributes)
+        $validator = ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass)
             ->stopOnFirstFailure($this->stopOnFirstFailure);
         $validator->excludeUnvalidatedArrayKeys = $this->dropUnknownFields || $validator->excludeUnvalidatedArrayKeys;
-
-        ExpandedValidatorSetup::apply($validator, $compiled, $implicitAttributes, $data, $batchDatabaseRules);
 
         /** @var array<string, mixed> */
         return $validator->validate();

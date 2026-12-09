@@ -154,7 +154,7 @@ final readonly class ItemGroupValidator
             }
 
             if (! $validator instanceof BaseValidator) {
-                $validator = ItemValidator::makeItemValidator($item, $split->nestedRules, $itemMessages, $itemAttributes);
+                $validator = ItemValidator::makeMemoizingValidator($item, $split->nestedRules, $itemMessages, $itemAttributes);
             } else {
                 // passes() does not reset the exclusions of the previous item.
                 (fn () => $this->excludeAttributes = [])->call($validator);
@@ -329,7 +329,7 @@ final readonly class ItemGroupValidator
      */
     private function validateWhole(int|string $index, array $itemData, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, ItemAttributeNames $names, array &$excludedFields, array &$errors): bool
     {
-        $validator = ItemValidator::makeItemValidator($itemData, $itemRules, $itemMessages, $itemAttributes);
+        $validator = ItemValidator::makeMemoizingValidator($itemData, $itemRules, $itemMessages, $itemAttributes);
 
         $names->forItem($validator, $index, $itemData);
 

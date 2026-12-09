@@ -9,7 +9,7 @@ use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
-use SanderMuller\FluentValidation\Internal\LocalMessageCandidates;
+use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
@@ -98,7 +98,8 @@ class MemoizingValidator extends Validator
     /** The messages and attribute names keyed as Laravel reads them for an item field. */
     private ?ItemMessageSources $itemSources = null;
 
-    private ?LocalMessageCandidates $customMessageCandidates = null;
+    /** @var array{messages?: LocalArrayCandidates, attributes?: LocalArrayCandidates} */
+    private array $localCandidates = [];
 
     /**
      * Clear the static parse cache. Used by tests that need a known cache
@@ -293,34 +294,33 @@ class MemoizingValidator extends Validator
             return parent::getFromLocalArray($attribute, $lowerRule, $source);
         }
 
-        if (! $this->itemSources instanceof ItemMessageSources) {
-            $candidates = $this->customMessageCandidates((string) $attribute, (string) $lowerRule);
+        [$path, $messages] = $this->itemSources instanceof ItemMessageSources
+            ? [$this->itemPath((string) $attribute), $this->itemSources->messages]
+            : [(string) $attribute, $this->customMessages];
 
-            return $candidates === [] ? null : parent::getFromLocalArray($attribute, $lowerRule, $candidates);
-        }
+        // All keys that Laravel can look up for this attribute and rule.
+        $candidates = $this->localCandidates('messages', $messages, [$path . '.' . $lowerRule, (string) $lowerRule, $path, $path . '.' . Str::snake(class_basename((string) $lowerRule))]);
 
-        if ($this->itemSources->messages === []) {
-            return null;
-        }
-
-        return parent::getFromLocalArray($this->itemPath((string) $attribute), $lowerRule, $this->itemSources->messages);
+        return $candidates === [] ? null : parent::getFromLocalArray($path, $lowerRule, $candidates);
     }
 
     /**
-     * The custom messages that can match a key Laravel looks up. Laravel
-     * compares each key with every message, so with a message for each item,
-     * each failure costs O(n).
+     * The entries of the caller's messages or attribute names that can match
+     * one of the keys. Laravel compares each key with every entry, so with an
+     * entry for each item, each lookup costs O(n).
      *
+     * @param  'messages'|'attributes'  $kind
+     * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $keys
      * @return array<array-key, mixed>
      */
-    private function customMessageCandidates(string $attribute, string $lowerRule): array
+    private function localCandidates(string $kind, array $values, array $keys): array
     {
-        if ($this->customMessageCandidates?->messages !== $this->customMessages) {
-            $this->customMessageCandidates = new LocalMessageCandidates($this->customMessages);
+        if (($this->localCandidates[$kind] ?? null)?->values !== $values) {
+            $this->localCandidates[$kind] = new LocalArrayCandidates($values);
         }
 
-        // All keys that Laravel can look up for this attribute and rule.
-        return $this->customMessageCandidates->forKeys([$attribute . '.' . $lowerRule, $lowerRule, $attribute, $attribute . '.' . Str::snake(class_basename($lowerRule))]);
+        return $this->localCandidates[$kind]->forKeys($keys);
     }
 
     /**
@@ -364,8 +364,12 @@ class MemoizingValidator extends Validator
      */
     protected function getAttributeFromLocalArray($attribute, $source = null): mixed
     {
-        if ((bool) $source || ! $this->itemSources instanceof ItemMessageSources) {
+        if ((bool) $source) {
             return parent::getAttributeFromLocalArray($attribute, $source);
+        }
+
+        if (! $this->itemSources instanceof ItemMessageSources) {
+            return $this->attributeFromCandidates((string) $attribute, $this->customAttributes);
         }
 
         $callerAttributes = $this->itemSources->attributes;
@@ -385,7 +389,18 @@ class MemoizingValidator extends Validator
             return $label;
         }
 
-        return $callerAttributes === [] ? null : parent::getAttributeFromLocalArray($path, $callerAttributes);
+        return $this->attributeFromCandidates($path, $callerAttributes);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $attributes
+     * @return string|null
+     */
+    private function attributeFromCandidates(string $attribute, array $attributes): mixed
+    {
+        $candidates = $this->localCandidates('attributes', $attributes, [$attribute]);
+
+        return $candidates === [] ? null : parent::getAttributeFromLocalArray($attribute, $candidates);
     }
 
     /**

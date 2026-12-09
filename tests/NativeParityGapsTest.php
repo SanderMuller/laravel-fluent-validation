@@ -203,6 +203,31 @@ it('uses an attribute name for one item before the wildcard one like native Lara
         ->toBe(['items.0.n' => ['The first field is required.'], 'items.1.n' => ['The all field is required.']]);
 });
 
+it('finds the caller messages and attribute names of an item in RuleSet like native Laravel', function (string $case): void {
+    $data = ['items' => [['n' => '', 'code' => 'x'], ['n' => '', 'code' => 'y']]];
+    $rules = ['items' => FluentRule::array()->each(['n' => FluentRule::string()->required(), 'code' => FluentRule::string()->in(['z'])])];
+
+    [$messages, $attributes] = match ($case) {
+        'two wildcard messages' => [['*.*.n.required' => 'first :attribute', 'items.*.n.required' => 'second'], []],
+        'a message for one attribute' => [['items.0.code' => 'for code 0'], []],
+        'a message for a rule' => [['required' => 'any :attribute', 'items.1.n.required' => 'second'], []],
+        'two wildcard names' => [['required' => ':attribute', 'in' => ':attribute'], ['*.*.n' => 'first', 'items.*.n' => 'second']],
+        'a name for each item of another field' => [['in' => ':attribute'], ['items.0.n' => 'name 0', 'items.1.code' => 'code 1']],
+        'a name for one item before a wildcard name' => [['required' => ':attribute'], ['items.0.n' => 'first', 'items.*.n' => 'any']],
+        default => throw new InvalidArgumentException($case),
+    };
+
+    expect(RuleSet::from($rules)->check($data, $messages, $attributes)->errors()->toArray())
+        ->toBe(validator($data, RuleSet::from($rules)->toArray(), $messages, $attributes)->errors()->toArray());
+})->with([
+    'two wildcard messages',
+    'a message for one attribute',
+    'a message for a rule',
+    'two wildcard names',
+    'a name for each item of another field',
+    'a name for one item before a wildcard name',
+]);
+
 it('gives an after() callback the same validated() as native Laravel', function (): void {
     $data = ['rows' => [['n' => 'ok', 'secret' => 1]]];
     $seen = [];

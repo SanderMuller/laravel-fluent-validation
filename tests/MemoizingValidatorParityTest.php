@@ -437,3 +437,20 @@ it('finds the custom message of an attribute as native does', function (array $d
     'a message for an item of a top-level list' => [[['n' => 'x'], ['n' => 'y']], ['*.n' => 'numeric'], ['0.n.numeric' => 'First.']],
     'a message with an integer key' => [['x', 'y'], ['*' => 'numeric'], ['1' => 'Second.']],
 ]);
+
+it('finds the custom attribute name of an attribute as native does', function (array $data, array $rules, array $attributes): void {
+    $translator = new Translator(new ArrayLoader(), 'en');
+    $messages = ['numeric' => 'The :attribute is not a number.'];
+    $native = new BaseValidator($translator, $data, $rules, $messages, $attributes);
+    $memoizing = new MemoizingValidator($translator, $data, $rules, $messages, $attributes);
+
+    expect($native->fails())->toBeTrue()
+        ->and($memoizing->errors()->toArray())->toBe($native->errors()->toArray());
+})->with([
+    'a name for each item' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.0.n' => 'first', 'items.1.n' => 'second']],
+    'a name for each item of another field' => [['items' => [['n' => 'x', 'c' => 1], ['n' => 'y', 'c' => 2]]], ['items.*.n' => 'numeric'], ['items.0.c' => 'first', 'items.1.c' => 'second']],
+    'a wildcard name before a name for one item' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.*.n' => 'any', 'items.1.n' => 'second']],
+    'two wildcard names' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['*.*.n' => 'first', 'items.*.n' => 'second']],
+    'a null name before a wildcard name' => [['items' => [['n' => 'x'], ['n' => 'y']]], ['items.*.n' => 'numeric'], ['items.0.n' => null, 'items.*.n' => 'any']],
+    'a name with an integer key' => [['x', 'y'], ['*' => 'numeric'], ['1' => 'second']],
+]);

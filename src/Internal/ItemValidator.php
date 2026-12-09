@@ -109,7 +109,7 @@ final readonly class ItemValidator
                     $cacheKey = $this->compiler->ruleCacheKey($reducedSlowRules);
 
                     if (! isset($validatorCache[$cacheKey])) {
-                        $validatorCache[$cacheKey] = self::makeItemValidator($itemData, $reducedSlowRules, $itemMessages, $itemAttributes);
+                        $validatorCache[$cacheKey] = self::makeMemoizingValidator($itemData, $reducedSlowRules, $itemMessages, $itemAttributes);
 
                         if ($batchVerifier instanceof PrecomputedPresenceVerifier) {
                             $validatorCache[$cacheKey]->setPresenceVerifier($batchVerifier);
@@ -133,7 +133,7 @@ final readonly class ItemValidator
             $cacheKey = $this->compiler->ruleCacheKey($effectiveRules);
 
             if (! isset($validatorCache[$cacheKey])) {
-                $validatorCache[$cacheKey] = self::makeItemValidator($itemData, $effectiveRules, $itemMessages, $itemAttributes);
+                $validatorCache[$cacheKey] = self::makeMemoizingValidator($itemData, $effectiveRules, $itemMessages, $itemAttributes);
 
                 if ($batchVerifier instanceof PrecomputedPresenceVerifier) {
                     $validatorCache[$cacheKey]->setPresenceVerifier($batchVerifier);
@@ -205,24 +205,25 @@ final readonly class ItemValidator
     }
 
     /**
-     * Build a per-item validator for a distinct rule shape, reused across items
+     * Build a package validator with the setup of the factory's validator. The
+     * per-item path builds one for each rule shape and reuses it across items
      * via setData().
      *
      * Call only when {@see LaravelValidatorClass::isMadeByFactory()}
      * is true: the copy does not have the rules and hooks of a resolver's class.
      *
-     * @param  array<string, mixed>  $itemData
+     * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    public static function makeItemValidator(array $itemData, array $rules, array $messages, array $attributes): MemoizingValidator
+    public static function makeMemoizingValidator(array $data, array $rules, array $messages, array $attributes): MemoizingValidator
     {
-        $base = Validator::make($itemData, $rules, $messages, $attributes);
+        $base = Validator::make($data, $rules, $messages, $attributes);
 
         // Empty rules on the target: the pre-exploded rules are copied from the
         // factory-built base, avoiding a second parse of the same shape.
-        $memoizing = new MemoizingValidator($base->getTranslator(), $itemData, [], $messages, $attributes);
+        $memoizing = new MemoizingValidator($base->getTranslator(), $data, [], $messages, $attributes);
 
         ValidatorStateCopier::copy($base, $memoizing);
 

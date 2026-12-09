@@ -3,32 +3,32 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 /**
- * The messages of the caller that can match a lookup, in their order. Laravel
- * compares each key it looks up with every message. A message key without `*`
- * matches only the same key, so only those keys and the keys with `*` can
- * match.
+ * The caller's messages or attribute names that can match a lookup, in their
+ * order. Laravel compares each key it looks up with every entry. A key
+ * without `*` matches only the same key, so only those keys and the keys with
+ * `*` can match.
  *
  * @internal Implementation detail of `MemoizingValidator`.
  */
-final readonly class LocalMessageCandidates
+final readonly class LocalArrayCandidates
 {
-    /** @var array<array-key, int> the position of each message key without `*` */
+    /** @var array<array-key, int> the position of each key without `*` */
     private array $positions;
 
-    /** @var array<int, array-key> each message key with `*`, by position */
+    /** @var array<int, array-key> each key with `*`, by position */
     private array $patternKeys;
 
     /** @var list<array-key> */
     private array $keys;
 
     /**
-     * @param  array<array-key, mixed>  $messages
+     * @param  array<array-key, mixed>  $values
      */
-    public function __construct(public array $messages)
+    public function __construct(public array $values)
     {
         $positions = [];
         $patternKeys = [];
-        $this->keys = array_keys($messages);
+        $this->keys = array_keys($values);
 
         foreach ($this->keys as $position => $key) {
             if (str_contains((string) $key, '*')) {
@@ -61,7 +61,7 @@ final readonly class LocalMessageCandidates
         $candidates = [];
 
         foreach ($keys as $key) {
-            $candidates[$key] = $this->messages[$key];
+            $candidates[$key] = $this->values[$key];
         }
 
         return $candidates;
