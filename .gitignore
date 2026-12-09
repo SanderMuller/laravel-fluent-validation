@@ -52,6 +52,7 @@ benchmark-snapshot.json
 .claude/skills/
 .config/boost/
 .github/prompts/
+/.config/boost.local.json
 # <<< boost (managed) <<<
 
 # Tally results, downloaded from CI for tally accept
