@@ -20,7 +20,7 @@ Laravel's `explodeWildcardRules()` flattens data with `Arr::dot()` and matches r
 
 ## Pre-evaluation of conditional rules
 
-Rules like `exclude_unless` and `exclude_if` are evaluated before the validator starts. Excluded attributes are removed from the rule set entirely, so the validator only sees the rules that actually apply. For a payload with 100 items and 47 conditional fields, this reduces the rule set from ~4,700 to ~200. With `stopOnFirstFailure`, Laravel does not reach the exclude rules after the first failure, so they run in Laravel's own loop.
+Rules like `exclude_unless` and `exclude_if` are evaluated before the validator starts. Excluded attributes are removed from the rule set entirely, so the validator only sees the rules that actually apply. For a payload with 100 items and 47 conditional fields, this reduces the rule set from ~4,700 to ~200. With `stopOnFirstFailure`, Laravel does not reach the exclude rules after the first failure, so they run in Laravel's own loop. They also run in Laravel's loop when code reads or changes the rules before the validator runs, for example with `getRules()` or `sometimes()`.
 
 For fields inside `each()`, `RuleSet::validate()` gives the fluent `->excludeIf()` and `->excludeUnless()` with a field reference the same pre-evaluation, for example `FluentRule::boolean()->excludeUnless('interactions.*.type', 'chapter')`.
 

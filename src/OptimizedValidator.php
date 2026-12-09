@@ -41,7 +41,7 @@ class OptimizedValidator extends MemoizingValidator
     /** @var list<string> attributes an exclude rule removed before Laravel's loop */
     private array $excludedAttributes = [];
 
-    /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none */
+    /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none or after the run */
     private array $rulesBeforeExclusion = [];
 
     /**
@@ -63,8 +63,9 @@ class OptimizedValidator extends MemoizingValidator
 
     /**
      * The rules an exclude rule removed before the validator was made. Their
-     * data goes after validation, as in Laravel. With stopOnFirstFailure,
-     * the validator gives the rules back to Laravel's loop.
+     * data goes after validation, as in Laravel. Until the validator runs,
+     * code that reads or changes the rules gets them back, as do Laravel's
+     * loop with stopOnFirstFailure and setData().
      *
      * @internal
      *
@@ -74,11 +75,59 @@ class OptimizedValidator extends MemoizingValidator
     public function withExcludedRules(array $rules, array $kept): static
     {
         // The exclusion only removes rules.
-        $excluded = count($kept) < count($rules);
-        $this->excludedAttributes = $excluded ? array_map(strval(...), array_keys(array_diff_key($rules, $kept))) : [];
-        $this->rulesBeforeExclusion = $excluded ? $rules : [];
+        if (count($kept) === count($rules)) {
+            return $this;
+        }
+
+        $this->excludedAttributes = array_map(strval(...), array_keys(array_diff_key($rules, $kept)));
+        $this->rulesBeforeExclusion = $rules;
+        $this->initialRules = $rules;
 
         return $this;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function getRules(): array
+    {
+        $this->restoreExcludedRules();
+
+        return parent::getRules();
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function getRulesWithoutPlaceholders(): array
+    {
+        $this->restoreExcludedRules();
+
+        return parent::getRulesWithoutPlaceholders();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $rules
+     */
+    public function addRules($rules): void
+    {
+        $this->restoreExcludedRules();
+
+        parent::addRules($rules);
+    }
+
+    /**
+     * New rules replace the rules that an exclude rule removed.
+     *
+     * @param  array<array-key, mixed>  $rules
+     */
+    public function setRules(array $rules): static
+    {
+        $this->keepExcludedAttributes();
+        $this->rulesBeforeExclusion = [];
+        $this->excludedAttributes = [];
+
+        return parent::setRules($rules);
     }
 
     /**
@@ -159,6 +208,8 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function passes(): bool
     {
+        $this->keepExcludedAttributes();
+
         if ($this->stopOnFirstFailure) {
             $this->restoreExcludedRules();
         }
@@ -186,9 +237,10 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * With stopOnFirstFailure, Laravel does not reach the exclude rules after
-     * the first failure, and keeps the data and rules of those attributes.
-     * The validator then gives the removed rules back to Laravel's loop.
+     * Gives the rules that an exclude rule removed back to Laravel's loop,
+     * before the validator runs. With stopOnFirstFailure, Laravel does not
+     * reach the exclude rules after the first failure, and keeps the data
+     * and rules of those attributes.
      */
     private function restoreExcludedRules(): void
     {
@@ -294,6 +346,21 @@ class OptimizedValidator extends MemoizingValidator
     private function removeExcludedAttributes(): void
     {
         ExcludedData::forget($this->data, $this->excludedAttributes);
+        $this->rulesBeforeExclusion = [];
+    }
+
+    /**
+     * Laravel keeps the attributes it excluded after a run, so a rule that
+     * code adds to one of them does not run in the next run, also with new
+     * data. The validator adds the attributes it excluded before the run to
+     * Laravel's list only when it runs again or gets new rules, which keeps
+     * the cost out of the first run.
+     */
+    private function keepExcludedAttributes(): void
+    {
+        if ($this->rulesBeforeExclusion === []) {
+            $this->excludeAttributes += array_combine($this->excludedAttributes, $this->excludedAttributes);
+        }
     }
 
     /**

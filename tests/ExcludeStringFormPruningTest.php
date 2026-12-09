@@ -11,8 +11,9 @@ use SanderMuller\FluentValidation\FluentValidator;
 // fully expanded and quadratic. These tests pin that the string form (flat,
 // nested children, and enum-valued) now prunes like the tuple form.
 //
-// getRules() reflects the rule set after preExcludeRules has run in the
-// FluentValidator constructor, so a reduced count proves pruning engaged.
+// The rules of the validator reflect the rule set after preExcludeRules has
+// run in the FluentValidator constructor, so a reduced count proves pruning
+// engaged. getRules() gives Laravel's rules until the validator runs.
 // =========================================================================
 
 enum PruneType: string
@@ -28,6 +29,17 @@ enum PruneType: string
 function makePruneValidator(array $rules, array $data): FluentValidator
 {
     return new class ($data, $rules) extends FluentValidator {};
+}
+
+/**
+ * The rules that the validator holds before it runs.
+ *
+ * @return array<array-key, mixed>
+ */
+function prunedRules(FluentValidator $validator): array
+{
+    /** @var array<array-key, mixed> */
+    return (fn (): array => $this->rules)->call($validator);
 }
 
 /** @return array<string, mixed> */
@@ -52,8 +64,8 @@ it('prunes flat fluent excludeUnless like the array-tuple form', function (): vo
     ], $data);
 
     // All 'pause' items exclude a + b → only the 10 `type` rules remain.
-    expect($tuple->getRules())->toHaveCount(10)
-        ->and($fluent->getRules())->toHaveCount(10);
+    expect(prunedRules($tuple))->toHaveCount(10)
+        ->and(prunedRules($fluent))->toHaveCount(10);
 });
 
 it('prunes fluent excludeUnless on a nested child keyed off the parent wildcard type', function (): void {
@@ -70,7 +82,7 @@ it('prunes fluent excludeUnless on a nested child keyed off the parent wildcard 
     // For pause items the nested style.top / style.left are excluded; no leaf
     // child rules should remain in the rule set.
     $leafKeys = array_filter(
-        array_keys($validator->getRules()),
+        array_keys(prunedRules($validator)),
         static fn (string $k): bool => str_contains($k, '.style.'),
     );
 
@@ -88,7 +100,7 @@ it('prunes fluent excludeUnless with BackedEnum value args', function (): void {
 
     // enum cases serialize to their ->value ('chapter','menu'); 'pause' is in
     // neither → excluded → only the 10 `type` rules remain.
-    expect($validator->getRules())->toHaveCount(10);
+    expect(prunedRules($validator))->toHaveCount(10);
 });
 
 it('benchmarks fluent excludeUnless: linear after pruning', function (): void {

@@ -158,3 +158,132 @@ it('keeps the data that code sets after a run, as Laravel does', function (strin
     'FluentValidator',
     'form request',
 ])->with(['a field passes after an exclude rule', 'items pass after an exclude rule', 'a field fails before an exclude rule']);
+
+/**
+ * A change that code makes to a validator: a rule on an excluded field, new
+ * data that no longer excludes the field, or a read of the rules. Gives what
+ * the read returns.
+ *
+ * @return array<string, Closure(BaseValidator): (array<array-key, mixed>|null)>
+ */
+function excludedAttributeChanges(string $case): array
+{
+    $items = $case === 'items pass after an exclude rule';
+
+    return [
+        'a rule on an excluded field' => static function (BaseValidator $validator) use ($items): ?array {
+            $validator->sometimes($items ? 'items.*.extra' : 'other', 'integer', static fn (): bool => true);
+
+            return null;
+        },
+        'new data' => static function (BaseValidator $validator) use ($items): ?array {
+            $validator->setData($items ? ['items' => [['type' => 'keep', 'extra' => 1], ['type' => 'keep', 'extra' => 'x']]] : ['flag' => 0, 'other' => 5, 'name' => 'n']);
+
+            return null;
+        },
+        'a read of the rules' => static fn (BaseValidator $validator): array => $validator->getRules(),
+    ];
+}
+
+/**
+ * The validator of an entry point that code changes before it runs, after
+ * the run, with what the change returned.
+ *
+ * @param  array<string, string>  $rules
+ * @param  array<string, mixed>  $data
+ * @param  Closure(BaseValidator): (array<array-key, mixed>|null)  $change
+ * @return array{BaseValidator, array<array-key, mixed>|null}
+ */
+function excludedAttributeChangedValidator(string $entryPoint, array $rules, array $data, Closure $change): array
+{
+    if ($entryPoint === 'FluentValidator') {
+        $validator = new class ($data, $rules) extends FluentValidator {};
+        $result = $change($validator);
+        $validator->passes();
+
+        return [$validator, $result];
+    }
+
+    $request = bootFormRequest(new class extends FormRequest {
+        use HasFluentRules;
+
+        /** @var array<string, string> */
+        public static array $testRules = [];
+
+        /** @var Closure(BaseValidator): (array<array-key, mixed>|null) */
+        public static Closure $change;
+
+        /** @var array<array-key, mixed>|null */
+        public static ?array $result = null;
+
+        /** @return array<string, string> */
+        public function rules(): array
+        {
+            return self::$testRules;
+        }
+
+        public function withValidator(BaseValidator $validator): void
+        {
+            self::$result = (self::$change)($validator);
+        }
+    }, $data);
+    $request::$testRules = $rules;
+    $request::$change = $change;
+
+    try {
+        $request->validateResolved();
+    } catch (ValidationException) {
+    }
+
+    $validator = (fn (): mixed => $this->validator)->call($request);
+    assert($validator instanceof BaseValidator);
+
+    return [$validator, $request::$result];
+}
+
+it('changes a validator before it runs as Laravel does', function (string $entryPoint, string $case, string $change): void {
+    [$rules, $data] = excludedAttributeCases()[$case];
+    $changeValidator = excludedAttributeChanges($case)[$change];
+    $laravel = Validator::make($data, $rules);
+    $laravelChange = $changeValidator($laravel);
+    $laravel->passes();
+
+    [$validator, $result] = excludedAttributeChangedValidator($entryPoint, $rules, $data, $changeValidator);
+
+    expect($result)->toBe($laravelChange)
+        ->and(excludedAttributeState($validator, ['errors', 'failed', 'rules', 'data']))
+        ->toBe(excludedAttributeState($laravel, ['errors', 'failed', 'rules', 'data']));
+})->with([
+    'FluentValidator',
+    'form request',
+])->with(['a field passes after an exclude rule', 'items pass after an exclude rule'])->with([
+    'a rule on an excluded field',
+    'new data',
+    'a read of the rules',
+]);
+
+it('changes a validator after it ran as Laravel does', function (string $entryPoint, string $case, string $change): void {
+    [$rules, $data] = excludedAttributeCases()[$case];
+    $changeValidator = excludedAttributeChanges($case)[$change];
+    $laravel = Validator::make($data, $rules);
+    $laravel->passes();
+
+    $laravelChange = $changeValidator($laravel);
+    $laravel->passes();
+
+    $validator = excludedAttributeValidator($entryPoint, $rules, $data, false);
+    $result = $changeValidator($validator);
+    $validator->passes();
+
+    expect($result)->toBe($laravelChange)
+        ->and(excludedAttributeState($validator, ['errors', 'failed', 'rules', 'data']))
+        ->toBe(excludedAttributeState($laravel, ['errors', 'failed', 'rules', 'data']));
+})->with([
+    'rule set',
+    'FluentValidator',
+    'form request',
+])->with(['a field passes after an exclude rule', 'items pass after an exclude rule'])->with([
+    'a rule on an excluded field',
+    'new data',
+    'a read of the rules',
+]);

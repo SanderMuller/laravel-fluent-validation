@@ -4,6 +4,27 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.55 from 1.54
+
+### The validator gives the rules of excluded fields back, as Laravel does
+
+The validators of the package remove the rules of a field that `exclude_if` or
+`exclude_unless` excludes before they run. These validators now treat those rules
+as Laravel does:
+
+- Before the run, `getRules()` and `getRulesWithoutPlaceholders()` give the rules
+  of the excluded fields too. Before, they gave only the rules that were left.
+  This applies to `FluentValidator` and to the validator of a form request with
+  `HasFluentRules`.
+- A rule that `sometimes()` or `addRules()` adds to an excluded field no longer
+  runs, before or after the run. This also applies to the validator of
+  `RuleSet::check()`.
+- `setData()` before the run gives every rule back, so an exclude rule that does
+  not apply to the new data no longer removes the field.
+
+Code that counts the rules before the run needs a change. Other code needs no
+change.
+
 ## Upgrading to 1.54 from 1.53
 
 ### `RuleSet::failOnUnknownFields()` works as in Laravel's form requests
