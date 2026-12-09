@@ -189,6 +189,39 @@ trait HasFluentRules
 
     protected function createDefaultValidator(ValidationFactory $factory): Validator
     {
+        $ruleSet = $this->fluentRuleSet();
+        $flatRules = $ruleSet->flattenRules();
+
+        /** @var array<string, mixed> $data */
+        $data = $this->validationData();
+
+        /** @var Validator $base */
+        $base = $factory->make([], []);
+
+        if (! ValidatorStateCopier::canReplace($base, $data)) {
+            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
+        }
+
+        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data)
+            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data);
+    }
+
+    /**
+     * The flattened rules, so Laravel's check for unknown fields knows the
+     * fields of `each()`, `children()`, a `RuleSet` and `schema()`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function validationRules(): array
+    {
+        return $this->fluentRuleSet()->flattenRules();
+    }
+
+    /**
+     * The rules of `schema()` and `rules()` as one rule set.
+     */
+    private function fluentRuleSet(): RuleSet
+    {
         // schema(FluentSchema $rules) — the builder shape — and rules() are both
         // rule sources. schema() detection keys off the FluentSchema-typed first
         // parameter (not just the method name), so an unrelated schema() method
@@ -214,24 +247,10 @@ trait HasFluentRules
             default => [],
         };
 
-        /** @var array<string, mixed> $data */
-        $data = $this->validationData();
-
         // Auto-unwrap: rules() may return either a plain array or a RuleSet
         // (the latter pattern lets callers chain ->only/->except/->merge
         // before returning, eliminating a terminal ->toArray() call).
-        $ruleSet = $rules instanceof RuleSet ? $rules : RuleSet::from($rules);
-        $flatRules = $ruleSet->flattenRules();
-
-        /** @var Validator $base */
-        $base = $factory->make([], []);
-
-        if (! ValidatorStateCopier::canReplace($base, $data)) {
-            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
-        }
-
-        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data)
-            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data);
+        return $rules instanceof RuleSet ? $rules : RuleSet::from($rules);
     }
 
     /**
@@ -316,7 +335,7 @@ trait HasFluentRules
      */
     private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
     {
-        // Laravel's check for unknown fields is an after hook that reads rules(), not the validator.
+        // Laravel's check for unknown fields is an after hook that reads validationRules(), not the validator.
         if (method_exists($this, 'withValidator') || method_exists($this, 'after') || $this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
         }
