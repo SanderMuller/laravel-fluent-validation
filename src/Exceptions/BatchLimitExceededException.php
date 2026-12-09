@@ -5,17 +5,12 @@ namespace SanderMuller\FluentValidation\Exceptions;
 use RuntimeException;
 
 /**
- * Thrown before a batched database validation query fires when input is
- * obviously hostile or exceeds a declared size limit. Two sources:
+ * The package threw this before 1.53.0, when a batched database query went
+ * over a parent `max:N` or `BatchDatabaseChecker::$maxValuesPerGroup`.
  *
- * - `parent-max` — the parent array's user-declared `max:N` was breached.
- *   `$limit` is the user's `N`, `$attribute` is the concrete parent path.
- * - `hard-cap`  — the package-level safety fuse `BatchDatabaseChecker::$maxValuesPerGroup`
- *   was exceeded (defence in depth against forgotten `max:N`). `$attribute` is null.
- *
- * Callers that go through `HasFluentRules` or `RuleSet::validate()`/`check()`
- * see this remapped to `Illuminate\Validation\ValidationException`. Power
- * users can catch this type directly pre-remap.
+ * @deprecated Since 1.53.0 the package no longer throws it: validation runs
+ *             as Laravel's does, and a group above the cap runs one query per
+ *             item. The class stays so that existing catch blocks still load.
  */
 final class BatchLimitExceededException extends RuntimeException
 {

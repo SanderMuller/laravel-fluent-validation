@@ -4,11 +4,8 @@ namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\Rules\Unique;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
-use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
 use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\PreparedRules;
@@ -204,8 +201,6 @@ trait PreparesOptimizedRules
      *
      * @param  array<string, mixed>  $preparedRules
      * @param  array<string, mixed>  $data
-     *
-     * @throws ValidationException  when a parent array exceeds its max:N budget
      */
     private function applyBatchPresenceVerifier(Validator $validator, PreparedRules $prepared, array $preparedRules, array $data): void
     {
@@ -215,14 +210,7 @@ trait PreparesOptimizedRules
 
         $wildcardAttributes = array_merge(...array_values($prepared->implicitAttributes));
 
-        try {
-            $batchVerifier = $this->buildWildcardBatchVerifier($preparedRules, $data, $wildcardAttributes);
-        } catch (BatchLimitExceededException $batchLimitExceededException) {
-            throw BatchLimitRemap::toValidationException(
-                $batchLimitExceededException,
-                $wildcardAttributes[0] ?? 'items',
-            );
-        }
+        $batchVerifier = $this->buildWildcardBatchVerifier($preparedRules, $data, $wildcardAttributes);
 
         if ($batchVerifier !== null) {
             $validator->setPresenceVerifier($batchVerifier);
@@ -231,32 +219,16 @@ trait PreparesOptimizedRules
 
     /**
      * Build a PrecomputedPresenceVerifier by scanning prepared rules for
-     * batchable Exists/Unique objects and collecting their values from
-     * the expanded attribute paths.
-     *
-     * Guards the collector against two hostile-input vectors before any DB
-     * query fires:
-     *
-     * - Parent-max short-circuit: for each concrete wildcard attribute,
-     *   derive the parent array path, look up its `max:N` rule (string or
-     *   array form), and compare the actual item count. If the parent is
-     *   over budget, throw `BatchLimitExceededException(reason='parent-max')`
-     *   — the caller's catch remaps it to `ValidationException` so callers
-     *   see the package's standard exception type. Note: because the throw
-     *   happens before the validator runs, `failedValidation()` is NOT invoked.
-     * - Hard cap (Phase 2): enforced inside `BatchDatabaseChecker::buildVerifier`.
+     * batchable Exists/Unique rules and collecting their values from the
+     * expanded attribute paths.
      *
      * @param  array<string, mixed>  $preparedRules  Full prepared rules (NOT pre-intersected).
      * @param  array<string, mixed>  $data
      * @param  list<string>  $wildcardAttributes  Concrete expanded wildcard paths (e.g. `items.0.id`).
-     *
-     * @throws BatchLimitExceededException
      */
     private function buildWildcardBatchVerifier(array $preparedRules, array $data, array $wildcardAttributes): ?PrecomputedPresenceVerifier
     {
         $wildcardRules = array_intersect_key($preparedRules, array_flip($wildcardAttributes));
-
-        $this->assertParentArraysWithinMax($wildcardRules, $preparedRules, $data);
 
         $groups = BatchDatabaseChecker::collectExpandedValues($wildcardRules, $data);
 
@@ -265,119 +237,5 @@ trait PreparesOptimizedRules
         }
 
         return BatchDatabaseChecker::buildVerifier($groups);
-    }
-
-    /**
-     * Inspect parent array rules for `max:N` and short-circuit before any
-     * DB query if any concrete wildcard attribute's parent overflows.
-     *
-     * Only runs for wildcard attributes that actually carry a batchable
-     * Exists / Unique rule object — no point refusing to query when we
-     * weren't going to query anyway. A string rule does not stop the
-     * validation, because Laravel validates every item. Above the hard cap,
-     * its values run one query per item.
-     *
-     * @param  array<string, mixed>  $wildcardRules  Rules keyed by concrete wildcard path.
-     * @param  array<string, mixed>  $preparedRules  Full rules, needed to find parent rule strings.
-     * @param  array<string, mixed>  $data
-     *
-     * @throws BatchLimitExceededException
-     */
-    private function assertParentArraysWithinMax(array $wildcardRules, array $preparedRules, array $data): void
-    {
-        /** @var array<string, int> $cache  Parent path → actual item count */
-        $cache = [];
-
-        foreach (BatchDatabaseChecker::findBatchableRules($wildcardRules) as $attribute => $rule) {
-            $parent = StringDatabaseRule::isMade($rule) ? null : $this->deriveParentPath((string) $attribute);
-
-            if ($parent === null) {
-                continue;
-            }
-
-            $max = $this->extractParentMax($preparedRules[$parent] ?? null);
-
-            if ($max === null) {
-                continue;
-            }
-
-            if (! isset($cache[$parent])) {
-                $items = data_get($data, $parent);
-                $cache[$parent] = is_countable($items) ? count($items) : 0;
-            }
-
-            if ($cache[$parent] <= $max) {
-                continue;
-            }
-
-            throw new BatchLimitExceededException(
-                table: BatchDatabaseChecker::getVerifierTable($rule) ?? '',
-                column: BatchDatabaseChecker::getVerifierColumn($rule) ?? '',
-                ruleType: $rule instanceof Unique ? 'unique' : 'exists',
-                reason: BatchLimitExceededException::REASON_PARENT_MAX,
-                valueCount: $cache[$parent],
-                limit: $max,
-                attribute: $parent,
-            );
-        }
-    }
-
-    /**
-     * Derive the parent array path from a concrete wildcard attribute. Handles
-     * both associative (`orders.0.items.0.id` → `orders.0.items`) and scalar
-     * (`items.0` → `items`) wildcard shapes — where "associative" here means
-     * record-like child keys on numerically-indexed parents.
-     *
-     * **Known limitation:** when wildcards expand against a PHP-associative
-     * array (string keys, e.g. `{"items": {"foo": {...}}}`) the expanded
-     * attribute is `items.foo.id` which does not match this regex. The
-     * parent-max short-circuit silently skips the attribute and the hard cap
-     * in `BatchDatabaseChecker::$maxValuesPerGroup` remains the only guard.
-     * Fixing this requires pattern-aware derivation (`$implicitAttributes`);
-     * deferred until a real use-case surfaces.
-     */
-    private function deriveParentPath(string $attribute): ?string
-    {
-        $parent = (string) preg_replace('/\.\d+(?:\.[^.]+)?$/', '', $attribute, 1, $count);
-
-        if ($count === 0 || $parent === '' || $parent === $attribute) {
-            return null;
-        }
-
-        return $parent;
-    }
-
-    /**
-     * Parse `max:N` from a parent rule in either string (`'required|array|max:100'`)
-     * or array (`['required', 'array', 'max:100', ...]`) form. Returns null when
-     * no `max:` directive is present.
-     */
-    private function extractParentMax(mixed $parentRule): ?int
-    {
-        if ($parentRule === null) {
-            return null;
-        }
-
-        $tokens = [];
-
-        if (is_string($parentRule)) {
-            $tokens = explode('|', $parentRule);
-        } elseif (is_array($parentRule)) {
-            foreach ($parentRule as $entry) {
-                if (is_string($entry)) {
-                    $tokens[] = $entry;
-                }
-            }
-        } else {
-            return null;
-        }
-
-        foreach ($tokens as $token) {
-            if (preg_match('/^max:(\d+)$/', $token, $m) === 1) {
-                return (int) $m[1];
-            }
-        }
-
-        return null;
     }
 }

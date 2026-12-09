@@ -5,7 +5,6 @@ namespace SanderMuller\FluentValidation\Internal;
 use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationRuleParser;
-use WeakMap;
 
 /**
  * Reads a string `exists` or `unique` rule as the rule object that makes the
@@ -16,9 +15,6 @@ use WeakMap;
  */
 final class StringDatabaseRule
 {
-    /** @var WeakMap<Exists|Unique, true>|null */
-    private static ?WeakMap $made = null;
-
     /**
      * The rule object, or null when the batch cannot replay the query: the
      * column is empty, comes from the attribute or is a JSON path, the table
@@ -61,18 +57,7 @@ final class StringDatabaseRule
             };
         }
 
-        self::$made ??= new WeakMap();
-        self::$made[$databaseRule] = true;
-
         return $databaseRule;
-    }
-
-    /**
-     * Whether toRule() made the rule object from a string rule.
-     */
-    public static function isMade(Exists|Unique $rule): bool
-    {
-        return self::$made instanceof WeakMap && isset(self::$made[$rule]);
     }
 
     /**

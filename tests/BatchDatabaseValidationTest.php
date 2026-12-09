@@ -1000,22 +1000,27 @@ it('a rule set that validates the expanded rules batches into one query', functi
     'explicit item key',
 ]);
 
-it('a rule set that validates the expanded rules fails when an exists rule has more values than the batch allows', function (): void {
+it('runs a rule set that validates the expanded rules with one query for each item when an exists rule has more values than the batch allows', function (): void {
     setupTestDatabase();
 
-    $ruleSet = RuleSet::from(['items' => 'required|array', 'items.*.email' => ['required', Rule::exists('testing.users', 'email'), 'distinct']]);
-    $data = ['items' => [['email' => 'alice@example.com'], ['email' => 'bob@example.com'], ['email' => 'carol@example.com']]];
+    $rules = ['items' => 'required|array', 'items.*.email' => ['required', Rule::exists('testing.users', 'email'), 'distinct']];
+    $data = ['items' => [['email' => 'alice@example.com'], ['email' => 'bob@example.com'], ['email' => 'zed@example.com']]];
     $limit = BatchDatabaseChecker::$maxValuesPerGroup;
     BatchDatabaseChecker::$maxValuesPerGroup = 2;
 
-    try {
-        $result = $ruleSet->check($data);
+    $errors = [];
 
-        expect($result->fails())->toBeTrue()
-            ->and(array_keys($result->errors()->toArray()))->toBe(['items']);
+    try {
+        $queries = countTestingUsersQueries(static function () use ($rules, $data, &$errors): void {
+            $errors = ruleSetErrorKeys($data, $rules);
+        });
     } finally {
         BatchDatabaseChecker::$maxValuesPerGroup = $limit;
     }
+
+    expect($queries)->toBe(3)
+        ->and($errors)->toBe(['items.2.email'])
+        ->and($errors)->toBe(laravelErrorKeys($data, $rules));
 });
 
 it('fields that run the same query share one batched query', function (): void {
@@ -1642,7 +1647,6 @@ it('validates each item of a string rule like Laravel when the parent array has 
         $errors = stringRuleBatchErrors('form request', $rules, $data);
     });
 
-    // A rule object stops at the max of the parent array, before any query.
     expect($queries)->toBe(1)
         ->and(array_keys($errors))->toBe(['items', 'items.2.email', 'items.3.email'])
         ->and($errors)->toBe(Validator::make($data, $rules)->errors()->toArray());
@@ -1669,20 +1673,25 @@ it('runs a string rule with more values than the batch allows with one query for
     'form request',
 ]);
 
-it('keeps the batch limit of a rule object that shares its query with a string rule', function (): void {
+it('runs a string rule and a rule object that share a query above the batch limit with one query for each item', function (): void {
     setupTestDatabase();
     $limit = BatchDatabaseChecker::$maxValuesPerGroup;
     BatchDatabaseChecker::$maxValuesPerGroup = 3;
 
-    // The string rule comes first. The rule object still sets the limit of the shared query.
     $rules = ['items' => 'required|array', 'items.*.a' => 'exists:testing.users,email', 'items.*.b' => [Rule::exists('testing.users', 'email')]];
     $data = ['items' => [['a' => 'alice@example.com', 'b' => 'bob@example.com'], ['a' => 'zed@example.com', 'b' => 'carol@example.com']]];
 
+    $errors = [];
+
     try {
-        $errors = ruleSetErrorKeys($data, $rules);
+        $queries = countTestingUsersQueries(static function () use ($rules, $data, &$errors): void {
+            $errors = ruleSetErrorKeys($data, $rules);
+        });
     } finally {
         BatchDatabaseChecker::$maxValuesPerGroup = $limit;
     }
 
-    expect($errors)->toBe(['items']);
+    expect($queries)->toBe(4)
+        ->and($errors)->toBe(['items.1.a'])
+        ->and($errors)->toBe(laravelErrorKeys($data, $rules));
 });

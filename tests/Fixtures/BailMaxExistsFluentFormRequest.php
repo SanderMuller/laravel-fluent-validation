@@ -6,10 +6,9 @@ use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentRule;
 
 /**
- * Mirrors collectiq's reported shape: outer array with bail+required+max,
- * inner each() carrying a batched `exists` rule. Drives the parent-max
- * short-circuit through BatchLimitRemap so the FluentRulesTester surface
- * can assert that Validator::failed() carries the Max key end-to-end.
+ * An outer array with bail+required+max and an inner each() with a batched
+ * `exists` rule, so the FluentRulesTester surface can assert that
+ * Validator::failed() carries the Max key end-to-end.
  *
  * Depends on the `testing.widgets` table created by setupGuardsDatabase().
  *

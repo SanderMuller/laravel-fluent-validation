@@ -51,11 +51,7 @@ it('surfaces outer-array Max rule on bail+required+max+each FormRequest', functi
         ->failsWith('actions', 'max');
 });
 
-it('surfaces outer-array Max rule when each() carries a batched exists rule (parent-max remap path)', function (): void {
-    // Drives the BatchLimitRemap parent-max short-circuit through the
-    // FluentRulesTester consumer surface — the actual scenario reported
-    // by downstream adopters. Without the remap populating failedRules,
-    // failsWith($f, 'max') saw an empty failed() bag.
+it('surfaces outer-array Max rule when each() carries a batched exists rule', function (): void {
     config(['database.default' => 'testing']);
     config(['database.connections.testing' => [
         'driver' => 'sqlite',

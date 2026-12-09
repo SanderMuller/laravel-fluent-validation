@@ -16,9 +16,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use IteratorAggregate;
 use LogicException;
-use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
-use SanderMuller\FluentValidation\Internal\BatchLimitRemap;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
 use SanderMuller\FluentValidation\Internal\DottedItemKeys;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
@@ -516,10 +514,6 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 validator: $validationException->validator,
             );
         }
-
-        // Note: `validate()` below remaps BatchLimitExceededException to
-        // ValidationException before it escapes, so `check()` honours its
-        // "does not throw on failure" contract across the new exception path.
     }
 
     /**
@@ -603,19 +597,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     private function runValidateInternal(array $data, array $messages, array $attributes): array
     {
-        // PHPStan can't trace `BatchLimitExceededException` through the facade
-        // chain (Validator::make -> ItemValidator -> ItemRuleCompiler::buildBatchVerifier
-        // -> BatchDatabaseChecker::buildVerifier), nor from `validateStandard()`
-        // (ExpandedValidatorSetup -> BatchDatabaseChecker::buildVerifier),
-        // but the catch is reachable — tests prove both via a hard-cap breach.
-        try {
-            $validated = $this->validateInternal($data, $messages, $attributes);
-        } catch (BatchLimitExceededException $batchLimitExceededException) { // @phpstan-ignore catch.neverThrown
-            throw BatchLimitRemap::toValidationException(
-                $batchLimitExceededException,
-                $batchLimitExceededException->attribute ?? array_key_first($this->fields) ?? 'items',
-            );
-        }
+        $validated = $this->validateInternal($data, $messages, $attributes);
 
         return ValidatedKeyOrder::of($validated, self::compile($this->flatten()), $this->dropUnknownFields);
     }

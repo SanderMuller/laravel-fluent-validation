@@ -183,23 +183,22 @@ it('looks up the values of an exists rule under a nested wildcard for each value
         ->and(DB::getQueryLog())->toHaveCount(4);
 });
 
-it('fails a rule set with a resolver class when an exists rule has more values than the batch allows', function (): void {
+it('validates a rule set with a resolver class like Laravel when an exists rule has more values than the batch allows', function (): void {
     createUsersTable();
     useValidatorClass(NotApplicableRequiredValidator::class);
-    $ruleSet = RuleSet::from(['items' => 'required|array', 'items.*.email' => ['required', Rule::exists('users', 'email')]]);
+    $rules = ['items' => 'required|array', 'items.*.email' => ['required', Rule::exists('users', 'email')]];
     $data = ['items' => [['email' => 'a@example.com'], ['email' => 'b@example.com'], ['email' => 'c@example.com']]];
     $limit = BatchDatabaseChecker::$maxValuesPerGroup;
     BatchDatabaseChecker::$maxValuesPerGroup = 2;
 
     try {
-        $result = $ruleSet->check($data);
-
-        expect($result->fails())->toBeTrue()
-            ->and(array_keys($result->errors()->toArray()))->toBe(['items'])
-            ->and(static fn () => $ruleSet->validate($data))->toThrow(ValidationException::class);
+        $errors = RuleSet::from($rules)->check($data)->errors()->toArray();
     } finally {
         BatchDatabaseChecker::$maxValuesPerGroup = $limit;
     }
+
+    expect(array_keys($errors))->toBe(['items.2.email'])
+        ->and($errors)->toBe(Validator::make($data, $rules)->errors()->toArray());
 });
 
 it('rejects unknown fields with a resolver class as without one', function (): void {

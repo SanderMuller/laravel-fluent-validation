@@ -48,11 +48,10 @@ These rules are not batched and run per item: closure callbacks, more than one `
 
 A batched query runs before the rules of the items. So a table or column that does not exist throws before Laravel reaches the rule.
 
-**Guards against hostile input.** Batching reads raw input before the per-item rules run. Three safeguards stop a 100k-item POST body from running a hundred `whereIn` queries or crashing a strict database. The parent `max:N` check and the hard cap apply to rule objects only. A string rule gives the same errors as Laravel: above the hard cap it runs one query per item, and a parent array over its `max:N` does not stop the validation.
+**Large and hostile input.** Batching reads the raw input before the per-item rules run. Two safeguards keep a large request safe, and neither changes the errors:
 
-- **Parent `max:N` is honoured.** In `HasFluentRules` and `FluentValidator`, if the parent array is declared `max:100` but the request sends 1_000 items, batching short-circuits before any query runs, and you see a normal `ValidationException` on the parent attribute. `RuleSet` validates the items as Laravel does, with one batched query per group under the hard cap below. Only the *immediate* parent's `max:N` is inspected (not `size:N`, `between:a,b`, or outer ancestors in nested-wildcard chains). The check also assumes numerically-indexed wildcards (`items.0.id`, `orders.0.items.0.id`); if your API accepts string-keyed collections (`{"items": {"foo": {...}}}`), rely on the hard cap below for defence-in-depth.
 - **Per-item type rules filter the batch.** `integer`, `numeric`, `uuid`, `ulid`, `string` rules on each item drop values that couldn't pass validation anyway, so malformed input like `{"id": "abc"}` never reaches a PostgreSQL `INTEGER` column (which would otherwise raise `invalid input syntax for type integer`). End-user error semantics are unchanged; the per-item rule still reports the error. This holds when the type rule comes before `exists` or `unique`, as `FluentRule` orders it: Laravel then skips the database rule for a value that failed its type rule. With `exists` first, Laravel queries the value per item, as it does without batching.
-- **Hard cap.** `BatchDatabaseChecker::$maxValuesPerGroup` (default `10_000`) is a defence-in-depth ceiling per batched query: one per connection, table, column, rule type, set of `where()` clauses and ignored id. Exceeding it throws `SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException`, which the trait and `RuleSet::validate()` / `check()` remap to the standard `ValidationException`. Override once during boot if your legitimate bulk-import endpoints need more headroom:
+- **Batch limit.** `BatchDatabaseChecker::$maxValuesPerGroup` (default `10_000`) limits the distinct values in one batched query: one per connection, table, column, rule type, set of `where()` clauses and ignored id. Above the limit, that query runs once per item, as Laravel does. Raise it once during boot if your bulk imports send more values:
 
 ```php
 // app/Providers/AppServiceProvider.php
@@ -64,7 +63,7 @@ public function boot(): void
 }
 ```
 
-To handle a limit differently, for example as HTTP 413, catch `BatchLimitExceededException` before the remap. It carries `$reason`, `$ruleType`, `$valueCount`, `$limit` and `$attribute`.
+Validation does not stop early. A parent array over its `max:N` gets Laravel's errors on the parent and on each item. To refuse a very large request before it is validated, limit the request size, for example in middleware.
 
 ## Rule-parse memoization
 

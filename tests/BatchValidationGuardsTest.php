@@ -8,12 +8,14 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
-use SanderMuller\FluentValidation\Exceptions\BatchLimitExceededException;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\HasFluentRules;
+use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\RuleSet;
 
 // =========================================================================
@@ -438,222 +440,164 @@ it('collectExpandedValues keeps exists and unique against same (table, column) i
 });
 
 // =========================================================================
-// Phase 2: hard-cap + exception + remap
+// Batch limit and parent max: validation runs as Laravel's does
 // =========================================================================
 
-it('buildVerifier throws BatchLimitExceededException when group exceeds cap', function (): void {
-    $rule = Rule::exists('widgets', 'id');
-
-    $values = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $values[] = (string) $i;
-    }
-
-    $groups = [
-        'widgets:id:exists' => ['rule' => $rule, 'values' => $values],
-    ];
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        BatchDatabaseChecker::buildVerifier($groups);
-        $this->fail('Expected BatchLimitExceededException');
-    } catch (BatchLimitExceededException $batchLimitExceededException) {
-        expect($batchLimitExceededException->table)->toBe('widgets')
-            ->and($batchLimitExceededException->column)->toBe('id')
-            ->and($batchLimitExceededException->ruleType)->toBe('exists')
-            ->and($batchLimitExceededException->reason)->toBe(BatchLimitExceededException::REASON_HARD_CAP)
-            ->and($batchLimitExceededException->valueCount)->toBe(11)
-            ->and($batchLimitExceededException->limit)->toBe(10)
-            ->and($batchLimitExceededException->attribute)->toBeNull();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('buildVerifier carries ruleType=unique on hard-cap exception for unique rules', function (): void {
-    $rule = Rule::unique('widgets', 'id');
-
-    $groups = [
-        'widgets:id:unique' => ['rule' => $rule, 'values' => ['a', 'b', 'c']],
-    ];
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 2;
-
-    try {
-        BatchDatabaseChecker::buildVerifier($groups);
-        $this->fail('Expected BatchLimitExceededException');
-    } catch (BatchLimitExceededException $batchLimitExceededException) {
-        expect($batchLimitExceededException->ruleType)->toBe('unique')
-            ->and($batchLimitExceededException->reason)->toBe(BatchLimitExceededException::REASON_HARD_CAP);
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('buildVerifier does not throw when group is at or below cap', function (): void {
+it('leaves a group with more values than the batch allows out of the verifier', function (): void {
     setupGuardsDatabase();
-
-    $rule = Rule::exists('testing.widgets', 'id');
-    $groups = [
-        'widgets:id:exists' => ['rule' => $rule, 'values' => ['1', '2', '3']],
-    ];
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
+    $limit = BatchDatabaseChecker::$maxValuesPerGroup;
     BatchDatabaseChecker::$maxValuesPerGroup = 3;
 
     try {
-        $verifier = BatchDatabaseChecker::buildVerifier($groups);
-        expect($verifier)->not->toBeNull();
+        $atLimit = BatchDatabaseChecker::buildVerifier(['ids' => ['rule' => Rule::exists('testing.widgets', 'id'), 'values' => ['1', '2', '3']]]);
+        $aboveLimit = BatchDatabaseChecker::buildVerifier(['ids' => ['rule' => Rule::exists('testing.widgets', 'id'), 'values' => ['1', '2', '3', '4']]]);
     } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
+        BatchDatabaseChecker::$maxValuesPerGroup = $limit;
     }
+
+    expect($atLimit)->toBeInstanceOf(PrecomputedPresenceVerifier::class)
+        ->and($aboveLimit)->toBeNull();
 });
 
-it('FormRequest path remaps hard-cap breach to ValidationException', function (): void {
-    setupGuardsDatabase();
+/**
+ * @return array<string, mixed>
+ */
+function guardsLimitRules(string $shape, bool $parentMax): array
+{
+    $exists = Rule::exists('testing.widgets', 'id');
 
-    // Build 11 distinct valid ids; cap 10 so we trip the hard cap.
-    $items = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $items[] = ['id' => $i];
+    if ($shape === 'each()') {
+        $items = FluentRule::array()->required();
+
+        return ['name' => 'required', 'items' => ($parentMax ? $items->max(2) : $items)->each(['id' => FluentRule::integer()->required()->rule($exists)])];
     }
 
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ],
-        data: ['items' => $items],
-    );
+    return ['name' => 'required', 'items' => 'required|array' . ($parentMax ? '|max:2' : ''), 'items.*.id' => ['required', 'integer', $exists]];
+}
 
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
+/**
+ * The errors, the failed rules and the number of queries to the widgets table.
+ *
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ * @return array{array<array-key, mixed>, array<array-key, mixed>, int}
+ */
+function guardsLimitOutcome(string $path, array $rules, array $data): array
+{
+    DB::connection('testing')->flushQueryLog();
+    DB::connection('testing')->enableQueryLog();
+
+    $validator = match ($path) {
+        'laravel' => ValidatorFacade::make($data, $rules),
+        'form request' => (static function () use ($rules, $data): Validator {
+            try {
+                createGuardsFormRequest($rules, $data)->validateResolved();
+            } catch (ValidationException $validationException) {
+                return $validationException->validator;
+            }
+
+            throw new RuntimeException('The form request passed.');
+        })(),
+        'rule set' => RuleSet::from($rules)->check($data)->validator(),
+        'fluent validator' => new class ($data, $rules) extends FluentValidator {},
+        default => throw new InvalidArgumentException($path),
+    };
+
+    $errors = $validator->errors()->toArray();
+    $failed = $validator->failed();
+    $queries = count(array_filter(DB::connection('testing')->getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'widgets')));
+    DB::connection('testing')->disableQueryLog();
+
+    return [$errors, $failed, $queries];
+}
+
+it('validates like Laravel when the items go over the batch limit or the max of the parent', function (string $path, string $shape, bool $parentMax, ?int $limit, int $queries): void {
+    setupGuardsDatabase();
+    $rules = guardsLimitRules($shape, $parentMax);
+    $data = ['name' => '', 'items' => [['id' => 1], ['id' => 2], ['id' => 7], ['id' => 8]]];
+    $laravel = guardsLimitOutcome('laravel', guardsLimitRules('flat', $parentMax), $data);
+    $default = BatchDatabaseChecker::$maxValuesPerGroup;
+    BatchDatabaseChecker::$maxValuesPerGroup = $limit ?? $default;
 
     try {
-        $factory = resolve(Factory::class);
-        $caught = null;
-
-        try {
-            (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-        } catch (ValidationException $e) {
-            $caught = $e;
-        }
-
-        expect($caught)->not->toBeNull()
-            ->and($caught->validator->errors()->keys())->toContain('items.0.id');
+        [$errors, $failed, $packageQueries] = guardsLimitOutcome($path, $rules, $data);
     } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
+        BatchDatabaseChecker::$maxValuesPerGroup = $default;
     }
-});
 
-it('FormRequest path raw BatchLimitExceededException carries ruleType and reason pre-remap', function (): void {
+    expect(array_keys($errors))->toBe(['name', ...$parentMax ? ['items'] : [], 'items.2.id', 'items.3.id'])
+        ->and($errors)->toBe($laravel[0])
+        ->and($laravel[2])->toBe(4)
+        ->and($packageQueries)->toBe($queries);
+
+    // The validator of a rule set holds the failed rules of the fields outside the items only.
+    if ($path !== 'rule set') {
+        expect($failed)->toBe($laravel[1]);
+    }
+})->with([
+    'form request',
+    'rule set',
+    'fluent validator',
+])->with([
+    'flat rules',
+    'each()',
+])->with([
+    'more values than the batch allows' => [false, 3, 4],
+    'more items than the max of the parent' => [true, null, 1],
+    'both' => [true, 3, 4],
+]);
+
+it('runs the hooks of a form request when the items go over the max of the parent', function (): void {
     setupGuardsDatabase();
 
-    $items = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $items[] = ['id' => $i];
-    }
+    $formRequest = new class extends FormRequest {
+        use HasFluentRules;
 
-    // Call the collector + buildVerifier chain directly — bypasses the trait's
-    // remap so we can inspect the raw exception payload.
-    $preparedRules = [];
-    foreach (array_keys($items) as $k) {
-        $preparedRules["items.{$k}.id"] = ['integer', Rule::exists('testing.widgets', 'id')];
-    }
+        /** @var list<string> */
+        public static array $hooks = [];
 
-    $groups = BatchDatabaseChecker::collectExpandedValues($preparedRules, ['items' => $items]);
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        $caught = null;
-        try {
-            BatchDatabaseChecker::buildVerifier($groups);
-        } catch (BatchLimitExceededException $e) {
-            $caught = $e;
-        }
-
-        expect($caught)->not->toBeNull()
-            ->and($caught->ruleType)->toBe('exists')
-            ->and($caught->reason)->toBe(BatchLimitExceededException::REASON_HARD_CAP)
-            ->and($caught->valueCount)->toBe(11)
-            ->and($caught->limit)->toBe(10)
-            ->and($caught->attribute)->toBeNull();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('RuleSet check() returns failed Validated on hard-cap breach without throwing', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        $result = RuleSet::from([
-            'items' => FluentRule::array()->required()->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ])->check(['items' => $items]);
-
-        expect($result->fails())->toBeTrue()
-            ->and($result->errors()->isEmpty())->toBeFalse();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('RuleSet validate() throws ValidationException on hard-cap breach (not BatchLimitExceededException)', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        $caught = null;
-        try {
-            RuleSet::from([
-                'items' => FluentRule::array()->required()->each([
+        /** @return array<string, mixed> */
+        public function rules(): array
+        {
+            return [
+                'items' => FluentRule::array()->required()->max(2)->each([
                     'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
                 ]),
-            ])->validate(['items' => $items]);
-        } catch (ValidationException $e) {
-            $caught = $e;
+            ];
         }
 
-        expect($caught)->not->toBeNull();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
+        public function withValidator(Validator $validator): void
+        {
+            self::$hooks[] = 'withValidator';
+            $validator->after(static function (): void {
+                self::$hooks[] = 'after';
+            });
+        }
+
+        protected function failedValidation(Validator $validator): void
+        {
+            self::$hooks[] = 'failedValidation';
+
+            parent::failedValidation($validator);
+        }
+    };
+
+    $instance = $formRequest::createFrom(Request::create('/test', 'POST', ['items' => [['id' => 1], ['id' => 2], ['id' => 3]]]));
+    $instance->setContainer(app());
+    $instance->setRedirector(resolve(Redirector::class));
+
+    expect(static fn () => $instance->validateResolved())->toThrow(ValidationException::class)
+        ->and($formRequest::$hooks)->toBe(['withValidator', 'after', 'failedValidation']);
 });
 
-it('duplicate values deduplicate before cap check (10001 identical ids with cap 10 do not trip)', function (): void {
+it('batches 10,001 equal values as one value when the batch allows 10', function (): void {
     setupGuardsDatabase();
 
-    // 10_001 identical ids — after dedup this is 1 value, well under any cap.
-    $items = [];
-    for ($i = 0; $i < 10_001; ++$i) {
-        $items[] = ['id' => 1];
-    }
+    $items = array_fill(0, 10_001, ['id' => 1]);
 
     $previous = BatchDatabaseChecker::$maxValuesPerGroup;
     BatchDatabaseChecker::$maxValuesPerGroup = 10;
+    DB::connection('testing')->enableQueryLog();
 
     try {
         $result = RuleSet::from([
@@ -661,18 +605,21 @@ it('duplicate values deduplicate before cap check (10001 identical ids with cap 
                 'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
             ]),
         ])->check(['items' => $items]);
-
-        // Dedup to 1; cap not tripped; id=1 exists → pass.
-        expect($result->passes())->toBeTrue();
     } finally {
         BatchDatabaseChecker::$maxValuesPerGroup = $previous;
     }
+
+    $queries = array_filter(DB::connection('testing')->getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'widgets'));
+    DB::connection('testing')->disableQueryLog();
+
+    expect($result->passes())->toBeTrue()
+        ->and($queries)->toHaveCount(1);
 });
 
-it('bad-type values drop before cap check (mostly hostile input with cap 10 does not trip)', function (): void {
+it('leaves values of the wrong type out of the batch limit', function (): void {
     setupGuardsDatabase();
 
-    // 11 items: 2 valid ints, 9 bad-type strings. After type filter → 2 values.
+    // 2 integers and 9 values of the wrong type: only the integers count.
     $items = [
         ['id' => 1],
         ['id' => 'bad1'], ['id' => 'bad2'], ['id' => 'bad3'],
@@ -682,361 +629,24 @@ it('bad-type values drop before cap check (mostly hostile input with cap 10 does
     ];
 
     $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
+    BatchDatabaseChecker::$maxValuesPerGroup = 2;
+    DB::connection('testing')->enableQueryLog();
 
     try {
-        $caught = null;
-        try {
-            RuleSet::from([
-                'items' => FluentRule::array()->required()->each([
-                    'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-                ]),
-            ])->validate(['items' => $items]);
-        } catch (ValidationException $e) {
-            $caught = $e;
-        }
-
-        // ValidationException is expected (bad-type per-item rejections), but
-        // it must be the per-item integer error — NOT a hard-cap remap.
-        expect($caught)->not->toBeNull()
-            ->and($caught->validator->errors()->keys())->not->toContain('items');
+        $result = RuleSet::from([
+            'items' => FluentRule::array()->required()->each([
+                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
+            ]),
+        ])->check(['items' => $items]);
     } finally {
         BatchDatabaseChecker::$maxValuesPerGroup = $previous;
     }
-});
 
-// =========================================================================
-// Phase 3: parent-max short-circuit (FormRequest path)
-// =========================================================================
-
-it('FormRequest path short-circuits when flat parent array exceeds max:N', function (): void {
-    setupGuardsDatabase();
-
-    // Parent says max:5, user sends 100 items.
-    $items = [];
-    for ($i = 1; $i <= 100; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->max(5)->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ],
-        data: ['items' => $items],
-    );
-
-    DB::connection('testing')->enableQueryLog();
-
-    $caught = null;
-    try {
-        $factory = resolve(Factory::class);
-        (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    $queryLog = DB::connection('testing')->getQueryLog();
+    $queries = array_filter(DB::connection('testing')->getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'widgets'));
     DB::connection('testing')->disableQueryLog();
 
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    // 0 DB queries — short-circuit before any whereIn runs.
-    expect($widgetQueries)->toBeEmpty()
-        ->and($caught)->not->toBeNull()
-        ->and($caught->validator->errors()->keys())->toContain('items');
-});
-
-it('FormRequest path does not short-circuit when parent is within max:N', function (): void {
-    setupGuardsDatabase();
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->max(5)->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ],
-        data: [
-            'items' => [
-                ['id' => 1],
-                ['id' => 2],
-                ['id' => 3],
-            ],
-        ],
-    );
-
-    DB::connection('testing')->enableQueryLog();
-
-    $factory = resolve(Factory::class);
-    $validator = (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-
-    expect($validator->fails())->toBeFalse();
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    // One batched whereIn.
-    expect($widgetQueries)->toHaveCount(1);
-});
-
-it('FormRequest path short-circuits nested wildcard when inner parent exceeds max:N', function (): void {
-    setupGuardsDatabase();
-
-    // orders.*.items has max:3; the first order sends 10 items.
-    $overflow = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $overflow[] = ['id' => $i];
-    }
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'orders' => FluentRule::array()->required()->each([
-                'items' => FluentRule::array()->required()->max(3)->each([
-                    'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-                ]),
-            ]),
-        ],
-        data: [
-            'orders' => [
-                ['items' => $overflow],
-            ],
-        ],
-    );
-
-    DB::connection('testing')->enableQueryLog();
-
-    $caught = null;
-    try {
-        $factory = resolve(Factory::class);
-        (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    expect($widgetQueries)->toBeEmpty()
-        ->and($caught)->not->toBeNull()
-        ->and($caught->validator->errors()->keys())->toContain('orders.0.items');
-});
-
-it('FormRequest path resolves parent for scalar wildcard (items.* of integers) with max:N breach', function (): void {
-    setupGuardsDatabase();
-
-    // Scalar wildcard: items is a flat array of ids (no inner key).
-    $ids = range(1, 20);
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->max(5)->each(
-                FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ),
-        ],
-        data: ['items' => $ids],
-    );
-
-    DB::connection('testing')->enableQueryLog();
-
-    $caught = null;
-    try {
-        $factory = resolve(Factory::class);
-        (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    expect($widgetQueries)->toBeEmpty()
-        ->and($caught)->not->toBeNull();
-});
-
-it('parent-max detection handles string-form parent rule (array|max:5)', function (): void {
-    setupGuardsDatabase();
-
-    // Use plain array rules (not FluentRule) so the parent ends up as a
-    // pipe-delimited string — forces the string branch of extractParentMax.
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => 'required|array|max:5',
-            'items.*.id' => ['required', 'integer', Rule::exists('testing.widgets', 'id')],
-        ],
-        data: ['items' => $items],
-    );
-
-    DB::connection('testing')->enableQueryLog();
-
-    $caught = null;
-    try {
-        $factory = resolve(Factory::class);
-        (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    expect($widgetQueries)->toBeEmpty()
-        ->and($caught)->not->toBeNull();
-});
-
-it('FormRequest raw BatchLimitExceededException for parent-max carries attribute and limit', function (): void {
-    setupGuardsDatabase();
-
-    // Bypass the trait remap by calling the private method directly.
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $preparedRules = [
-        'items' => ['required', 'array', 'max:5'],
-    ];
-    $wildcardAttributes = [];
-    for ($i = 0; $i < 10; ++$i) {
-        $key = "items.{$i}.id";
-        $preparedRules[$key] = ['required', 'integer', Rule::exists('testing.widgets', 'id')];
-        $wildcardAttributes[] = $key;
-    }
-
-    $formRequest = createGuardsFormRequest(rules: [], data: []);
-
-    $caught = null;
-    try {
-        (fn () => $this->buildWildcardBatchVerifier(
-            $preparedRules,
-            ['items' => $items],
-            $wildcardAttributes,
-        ))->call($formRequest);
-    } catch (BatchLimitExceededException $batchLimitExceededException) {
-        $caught = $batchLimitExceededException;
-    }
-
-    expect($caught)->not->toBeNull()
-        ->and($caught->reason)->toBe(BatchLimitExceededException::REASON_PARENT_MAX)
-        ->and($caught->attribute)->toBe('items')
-        ->and($caught->limit)->toBe(5)
-        ->and($caught->valueCount)->toBe(10)
-        ->and($caught->ruleType)->toBe('exists');
-});
-
-it('FormRequest failedValidation() override sees parent-max remapped ValidationException', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $formRequest = new class extends FormRequest {
-        use HasFluentRules;
-
-        public static bool $failedValidationWasCalled = false;
-
-        public static ?ValidationException $capturedException = null;
-
-        /** @return array<string, mixed> */
-        public function rules(): array
-        {
-            return [
-                'items' => FluentRule::array()->required()->max(5)->each([
-                    'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-                ]),
-            ];
-        }
-
-        protected function failedValidation(Validator $validator): void
-        {
-            // Failed-validation hook fires on standard ValidationException only.
-            self::$failedValidationWasCalled = true;
-            self::$capturedException = new ValidationException($validator);
-            throw self::$capturedException;
-        }
-    };
-
-    $request = Request::create('/test', 'POST', ['items' => $items]);
-    $instance = $formRequest::createFrom($request);
-    $instance->setContainer(app());
-    $instance->setRedirector(resolve(Redirector::class));
-
-    $caught = null;
-    try {
-        $instance->validateResolved();
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    // The trait remaps BatchLimitExceededException → ValidationException
-    // BEFORE the validator runs, so failedValidation() does NOT fire (the
-    // validator is never built for this request). A raw ValidationException
-    // bubbles up, and the anon class's static flag stays false — pinning
-    // the known gap documented in src/HasFluentRules.php.
-    $flagClass = $formRequest::class;
-    expect($caught)->toBeInstanceOf(ValidationException::class)
-        ->and($flagClass::$failedValidationWasCalled)->toBeFalse();
-});
-
-it('parent-max remap populates Validator::failed() with the Max rule key', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->max(5)->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ],
-        data: ['items' => $items],
-    );
-
-    $caught = null;
-    try {
-        $factory = resolve(Factory::class);
-        (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    expect($caught)->not->toBeNull()
-        ->and($caught->validator->failed())->toBe([
-            'items' => ['Max' => ['5']],
-        ]);
+    expect($queries)->toHaveCount(1)
+        ->and(array_keys($result->errors()->toArray()))->toBe(['items.1.id', 'items.2.id', 'items.3.id', 'items.4.id', 'items.5.id', 'items.6.id', 'items.7.id', 'items.8.id', 'items.9.id']);
 });
 
 // =========================================================================
@@ -1145,285 +755,6 @@ it('ItemValidator disables batching when presence conditionals are present', fun
 
     // Per-item queries (2 items = 2 queries). Would be 1 if batching fired.
     expect(count($widgetQueries))->toBeGreaterThan(1);
-});
-
-// =========================================================================
-// Phase 4: cross-phase integration — all three guards working together
-// =========================================================================
-
-it('FormRequest path: Phase 1 + 2 + 3 guards co-operate on a single request', function (): void {
-    setupGuardsDatabase();
-
-    // 20 items, mix of valid ints, bad types, and more than parent max:50.
-    // Parent max is 50, so Phase 3 (parent-max) does NOT fire — but Phase 2
-    // (hard cap, override to 5) does, applied to filter+dedup'd values.
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    // Six bad-type values; after Phase 1 filter these drop out.
-    $items[] = ['id' => 'abc'];
-    $items[] = ['id' => 'def'];
-    $items[] = ['id' => '3.5'];
-    $items[] = ['id' => null];
-    $items[] = ['id' => ''];
-    $items[] = ['id' => []]; // data_get pulls nested array — filtered or dropped
-
-    $formRequest = createGuardsFormRequest(
-        rules: [
-            'items' => FluentRule::array()->required()->max(50)->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ],
-        data: ['items' => $items],
-    );
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 5;
-
-    try {
-        $caught = null;
-        try {
-            $factory = resolve(Factory::class);
-            (fn () => $this->createDefaultValidator($factory))->call($formRequest);
-        } catch (ValidationException $e) {
-            $caught = $e;
-        }
-
-        // After Phase 1 filter: 10 ints pass; bad-types dropped. Count 10 > cap 5.
-        // Phase 2 hard-cap trips, remaps to ValidationException.
-        expect($caught)->not->toBeNull();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('RuleSet check(): Phase 1 + 2 guards co-operate via the full engine', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $items[] = ['id' => 'abc'];  // Phase 1 filter drops this.
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 5;
-
-    try {
-        $result = RuleSet::from([
-            'items' => FluentRule::array()->required()->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ])->check(['items' => $items]);
-
-        // 10 valid ints filter through Phase 1; 10 > cap 5 trips Phase 2.
-        // check() never throws — returns failed Validated.
-        expect($result->fails())->toBeTrue();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('parent-max short-circuit also fires for unique rules, carrying ruleType=unique', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 10; ++$i) {
-        $items[] = ['uuid' => sprintf('%08d-0000-0000-0000-000000000000', $i)];
-    }
-
-    // Bypass trait remap to inspect payload.
-    $preparedRules = [
-        'items' => ['required', 'array', 'max:3'],
-    ];
-    $wildcardAttributes = [];
-    for ($i = 0; $i < 10; ++$i) {
-        $key = "items.{$i}.uuid";
-        $preparedRules[$key] = ['required', 'uuid', Rule::unique('testing.widgets', 'uuid')];
-        $wildcardAttributes[] = $key;
-    }
-
-    $formRequest = createGuardsFormRequest(rules: [], data: []);
-
-    $caught = null;
-    try {
-        (fn () => $this->buildWildcardBatchVerifier(
-            $preparedRules,
-            ['items' => $items],
-            $wildcardAttributes,
-        ))->call($formRequest);
-    } catch (BatchLimitExceededException $batchLimitExceededException) {
-        $caught = $batchLimitExceededException;
-    }
-
-    expect($caught)->not->toBeNull()
-        ->and($caught->ruleType)->toBe('unique')
-        ->and($caught->reason)->toBe(BatchLimitExceededException::REASON_PARENT_MAX)
-        ->and($caught->attribute)->toBe('items')
-        ->and($caught->limit)->toBe(3)
-        ->and($caught->valueCount)->toBe(10);
-});
-
-it('RuleSet withBag() stamps the error bag onto remapped hard-cap ValidationException', function (): void {
-    setupGuardsDatabase();
-
-    $items = [];
-    for ($i = 1; $i <= 11; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        $caught = null;
-        try {
-            RuleSet::from([
-                'items' => FluentRule::array()->required()->each([
-                    'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-                ]),
-            ])->withBag('importForm')->validate(['items' => $items]);
-        } catch (ValidationException $validationException) {
-            $caught = $validationException;
-        }
-
-        expect($caught)->not->toBeNull()
-            ->and($caught->errorBag)->toBe('importForm');
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-it('filter drops bad types before cap check, so per-item integer error surfaces (not hard-cap)', function (): void {
-    setupGuardsDatabase();
-
-    // 2 valid ints + 9 bad-type. Cap 10. After filter: 2 values ≤ cap, batch
-    // proceeds. Per-item integer rule rejects the 9 bad items. The surfaced
-    // exception must be the per-item error — NOT a hard-cap remap.
-    $items = [
-        ['id' => 1],
-        ['id' => 'bad1'], ['id' => 'bad2'], ['id' => 'bad3'], ['id' => 'bad4'],
-        ['id' => 'bad5'], ['id' => 'bad6'], ['id' => 'bad7'], ['id' => 'bad8'],
-        ['id' => 'bad9'],
-        ['id' => 2],
-    ];
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 10;
-
-    try {
-        $caught = null;
-        try {
-            RuleSet::from([
-                'items' => FluentRule::array()->required()->each([
-                    'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-                ]),
-            ])->validate(['items' => $items]);
-        } catch (ValidationException $validationException) {
-            $caught = $validationException;
-        }
-
-        expect($caught)->not->toBeNull();
-
-        // Per-item error keys like items.1.id, items.2.id — NOT a remapped
-        // top-level 'items' hard-cap error. This pins the filter→cap ordering.
-        $keys = $caught->validator->errors()->keys();
-        $hasPerItemError = false;
-        foreach ($keys as $key) {
-            if (str_starts_with($key, 'items.') && str_ends_with($key, '.id')) {
-                $hasPerItemError = true;
-                break;
-            }
-        }
-
-        expect($hasPerItemError)->toBeTrue();
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
-});
-
-// =========================================================================
-// Scale — adversarial payload at production size
-// =========================================================================
-
-it('hard-cap trips fast and cheaply on a realistic 50k-item hostile payload', function (): void {
-    setupGuardsDatabase();
-
-    // 50_000 unique integers — the kind of payload an attacker would send to
-    // exercise the batching pipeline at scale. Default cap is 10_000. The
-    // filter → dedup → cap check chain should trip well before any whereIn
-    // fires, and it must not exhaust memory or blow past a sensible wall-clock
-    // budget.
-    $items = [];
-    for ($i = 1; $i <= 50_000; ++$i) {
-        $items[] = ['id' => $i];
-    }
-
-    DB::connection('testing')->enableQueryLog();
-
-    $memBefore = memory_get_usage();
-    $start = microtime(true);
-
-    $caught = null;
-    try {
-        RuleSet::from([
-            'items' => FluentRule::array()->required()->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ])->validate(['items' => $items]);
-    } catch (ValidationException $validationException) {
-        $caught = $validationException;
-    }
-
-    $elapsed = microtime(true) - $start;
-    $memDelta = memory_get_usage() - $memBefore;
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    expect($caught)->not->toBeNull()
-        // Zero DB queries — hard cap must refuse to query.
-        ->and($widgetQueries)->toBeEmpty()
-        // Wall-clock budget: 2s is ~100x what a healthy run needs and still
-        // catches a quadratic regression loud and clear.
-        ->and($elapsed)->toBeLessThan(2.0)
-        // Memory delta budget: 50k ints + per-item rule compilation stays well
-        // under 64MB even with Laravel's expansion overhead; a runaway would
-        // blow past this.
-        ->and($memDelta)->toBeLessThan(64 * 1024 * 1024);
-});
-
-it('overridden $maxValuesPerGroup value is respected', function (): void {
-    $rule = Rule::exists('widgets', 'id');
-
-    $groups = [
-        'widgets:id:exists' => ['rule' => $rule, 'values' => ['1', '2', '3', '4', '5']],
-    ];
-
-    $previous = BatchDatabaseChecker::$maxValuesPerGroup;
-    BatchDatabaseChecker::$maxValuesPerGroup = 3;
-
-    try {
-        $caught = null;
-        try {
-            BatchDatabaseChecker::buildVerifier($groups);
-        } catch (BatchLimitExceededException $e) {
-            $caught = $e;
-        }
-
-        expect($caught)->not->toBeNull()
-            ->and($caught->limit)->toBe(3);
-    } finally {
-        BatchDatabaseChecker::$maxValuesPerGroup = $previous;
-    }
 });
 
 it('filterValuesByType drops numeric strings for integer:strict rule', function (): void {

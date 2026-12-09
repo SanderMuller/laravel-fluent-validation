@@ -53,15 +53,6 @@ final class AttributeDatabaseRules
         return $databaseRules;
     }
 
-    /**
-     * The rule that stands for a field or a group of the batch: a rule object
-     * before a string rule, because only rule objects have the batch limits.
-     */
-    public static function preferred(Exists|Unique|null $current, Exists|Unique $rule): Exists|Unique
-    {
-        return $current === null || (StringDatabaseRule::isMade($current) && ! StringDatabaseRule::isMade($rule)) ? $rule : $current;
-    }
-
     private static function mentions(string $rules): bool
     {
         return stripos($rules, 'exists') !== false || stripos($rules, 'unique') !== false;
