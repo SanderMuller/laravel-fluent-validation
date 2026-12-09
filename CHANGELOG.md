@@ -2,6 +2,28 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.50.0 - 2026-12-09
+
+<!-- verified-sha: a830cf19d48d42f2254ec5cc6d9f3d27fec22820 -->
+
+## Changed
+
+- Form requests without fast-checked rules now also parse each rule string once per worker.
+- `setValidator()` on fluent rules now takes `Illuminate\Validation\Validator`, as `ValidatorAwareRule` declares.
+
+## Fixed
+
+- Rules of `Validator::extendImplicit()` now run on absent fields in form requests, and on absent item fields in `RuleSet`, as in Laravel.
+
+  **Migration:** a request that leaves out a field with such a rule can now fail where it passed before. Make sure the rule accepts an absent value where it should.
+- Rules of `Validator::extendDependent()` in form requests now resolve `*` in parameters to the item index, as in Laravel.
+- Form requests now use the validator class of a custom `Validator::resolver()`, so its rules run, without fast checks.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.49.1...1.50.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.49.1 - 2026-12-01
 
 <!-- verified-sha: 6f9d86d213255e6f27b9844c6b4b560d89d29f77 -->
