@@ -2,6 +2,30 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.53.0 - 2026-12-09
+
+<!-- verified-sha: 67e58b8537553cf1bde484a98854d9938cda0d74 -->
+
+## Changed
+
+- Form requests and `FluentValidator` now validate every field when a parent array goes over its `max:N`, as Laravel does.
+- Above `BatchDatabaseChecker::$maxValuesPerGroup`, a batched `exists` or `unique` query now runs once per item, with Laravel's errors.
+
+  **Migration:** a request over a parent `max:N` or the batch limit is now validated in full. To refuse it earlier, limit the request size in middleware.
+- `BatchLimitExceededException` is deprecated. The package no longer throws it.
+- A `Validator::resolver()` that gives Laravel's validator hooks, messages or other state no longer turns off fast checks.
+- String `exists` and `unique` rules on a JSON path column, such as `meta->code`, now run one batched query.
+
+## Fixed
+
+- A batched `exists` or `unique` rule on a JSON path column now gives Laravel's errors on SQLite.
+- `RuleSet` no longer puts the batch limit error on its first field.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.52.0...1.53.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.52.0 - 2026-12-09
 
 <!-- verified-sha: c331319294b72835daf6067331ab2025af65f2c1 -->
