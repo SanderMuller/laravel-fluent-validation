@@ -2,6 +2,19 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.51.1 - 2026-12-09
+
+<!-- verified-sha: 93bcbdd6c79278b4d18869ef47f23606427c113d -->
+
+## Fixed
+
+- Batched `exists` and `unique` rules now match a boolean like Laravel: `false` matches a stored `0`, `true` a stored `1`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.51.0...1.51.1
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.51.0 - 2026-12-09
 
 <!-- verified-sha: 1e17d16ed8f9a2a63c1c9e7bfb986d335d523f0f -->
