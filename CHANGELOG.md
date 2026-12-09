@@ -2,6 +2,26 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.51.0 - 2026-12-09
+
+<!-- verified-sha: 1e17d16ed8f9a2a63c1c9e7bfb986d335d523f0f -->
+
+## Changed
+
+- Items failing with their own `->message()`, as in `children()` or `each()`, now validate in linear time.
+- On Laravel 12, many excluded attributes now validate in linear time.
+
+## Fixed
+
+- `RuleSet` and `FluentRule` objects now use the class of a custom `Validator::resolver()`, so its rules and hooks run.
+
+  **Migration:** with such a resolver, a rule set can now fail where it passed before. It also runs without fast checks, so it is slower.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.50.0...1.51.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.50.0 - 2026-12-09
 
 <!-- verified-sha: a830cf19d48d42f2254ec5cc6d9f3d27fec22820 -->
