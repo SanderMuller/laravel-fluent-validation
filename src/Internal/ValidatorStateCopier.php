@@ -51,6 +51,17 @@ final class ValidatorStateCopier
         'fallbackMessages',
     ];
 
+    /**
+     * Whether a package validator with a copy of the setup of `$base` acts
+     * as `$base` does. A subclass, such as the validator of a custom
+     * `Validator::resolver()`, can have rules and hooks that a copy does not
+     * have.
+     */
+    public static function canReplace(Validator $base): bool
+    {
+        return $base::class === Validator::class;
+    }
+
     public static function copy(Validator $from, Validator $to): void
     {
         $reflection = new ReflectionObject($from);

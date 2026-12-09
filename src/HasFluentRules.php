@@ -222,13 +222,10 @@ trait HasFluentRules
         $ruleSet = $rules instanceof RuleSet ? $rules : RuleSet::from($rules);
         $flatRules = $ruleSet->flattenRules();
 
-        // The validators of the package copy the setup of this validator. The
-        // validator of a custom Validator::resolver() can have rules and hooks
-        // of its own, which they do not have: Laravel validates with it then.
         /** @var Validator $base */
         $base = $factory->make([], []);
 
-        if ($base::class !== Validator::class) {
+        if (! ValidatorStateCopier::canReplace($base)) {
             return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
         }
 

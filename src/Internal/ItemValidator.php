@@ -228,7 +228,7 @@ final readonly class ItemValidator
     {
         $base = Validator::make($itemData, $rules, $messages, $attributes);
 
-        if ($base::class !== BaseValidator::class) {
+        if (! ValidatorStateCopier::canReplace($base)) {
             return $base;
         }
 
