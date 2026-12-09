@@ -2,6 +2,34 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.52.0 - 2026-12-09
+
+<!-- verified-sha: c331319294b72835daf6067331ab2025af65f2c1 -->
+
+## Changed
+
+- String `exists` and `unique` rules on wildcard arrays now run one batched query, as rule objects already did.
+- `RuleSet` now batches `exists` and `unique` rule objects when a rule such as `distinct` makes it validate all items together.
+
+  **Migration:** above `BatchDatabaseChecker::$maxValuesPerGroup` distinct values, such a rule set now fails with one error on the parent array.
+- On Laravel 12, `RuleSet` now excludes many attributes in linear time when it validates all items together.
+- `RuleSet` now validates in linear time with a message or attribute name for each item; `FluentValidator` with an attribute name.
+
+## Fixed
+
+- `RuleSet` and form requests now keep what a custom resolver sets on Laravel's validator, such as `after()` hooks or messages.
+
+  **Migration:** with such a resolver, a rule set or form request can now fail where it passed before. It also runs without fast checks, so it is slower.
+
+## Internal
+
+- A test now fails when Laravel adds a validator property, so the nightly run reports it before the release.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.51.1...1.52.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.51.1 - 2026-12-09
 
 <!-- verified-sha: 93bcbdd6c79278b4d18869ef47f23606427c113d -->
