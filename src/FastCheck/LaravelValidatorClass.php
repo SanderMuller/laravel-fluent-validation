@@ -38,7 +38,8 @@ final class LaravelValidatorClass
             || $this->customAttributes !== []
             || $this->customValues !== []
             || $this->implicitAttributesFormatter !== null
-            || $this->exception !== ValidationException::class)->call($validator);
+            || $this->exception !== ValidationException::class
+            || $this->ensureExponentWithinAllowedRangeUsing !== null)->call($validator);
     }
 
     /**

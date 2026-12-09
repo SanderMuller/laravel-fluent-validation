@@ -262,6 +262,7 @@ function resolverChangesOfLaravelClass(): array
         'custom values' => [static fn (BaseValidator $validator): BaseValidator => $validator->addCustomValues(['kind' => ['a' => 'Alpha']])],
         'an attribute formatter' => [static fn (BaseValidator $validator): BaseValidator => $validator->setImplicitAttributesFormatter(static fn (string $attribute): string => strtoupper($attribute))],
         'an exception class' => [static fn (BaseValidator $validator): BaseValidator => $validator->setException(ResolverValidationException::class)],
+        'an exponent check' => [static fn (BaseValidator $validator): BaseValidator => $validator->ensureExponentWithinAllowedRangeUsing(static fn (int $scale): bool => $scale <= 2)],
     ];
 }
 
@@ -287,11 +288,11 @@ it('validates like Laravel when the resolver changes the Laravel class', functio
 
         return $validator;
     });
-    $rules = ['name' => 'required|string', 'kind' => 'required|string', 'note' => 'required_if:kind,a', 'items' => 'required|array', 'items.*.name' => 'required|string'];
+    $rules = ['name' => 'required|string', 'kind' => 'required|string', 'note' => 'required_if:kind,a', 'items' => 'required|array', 'items.*.name' => 'required|string', 'items.*.size' => 'nullable|numeric|gt:0'];
     $data = match ($outcome) {
         'passing' => ['name' => 'n', 'kind' => 'b', 'items' => [['name' => 'x']]],
         'failing' => ['name' => '', 'kind' => 'a', 'items' => [['name' => 'x'], ['name' => '']]],
-        'failing items' => ['name' => 'n', 'kind' => 'b', 'items' => [['name' => 'x'], ['name' => '']]],
+        'failing items' => ['name' => 'n', 'kind' => 'b', 'items' => [['name' => 'x', 'size' => '1e5'], ['name' => '']]],
         default => throw new InvalidArgumentException($outcome),
     };
 
