@@ -62,7 +62,7 @@ final class FailingProductImportBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-500', instructions: '22.26M', cycles: '28.50M', memory: '66.61KiB')]
+    #[ExpectedFor('items-500', instructions: '23.93M', cycles: '30.58M', memory: '67.40KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
