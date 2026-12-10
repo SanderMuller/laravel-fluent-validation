@@ -2,6 +2,25 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.55.0 - 2026-12-10
+
+<!-- verified-sha: 502dfa97570052091b9f6f9f1dfc0b65b8d3c2cc -->
+
+## Changed
+
+- Before the validator runs, `getRules()` and `getRulesWithoutPlaceholders()` of `FluentValidator` and of a form request with `HasFluentRules` now give the rules of the fields that `exclude_if` or `exclude_unless` excludes, as in Laravel. Before, they gave only the rules that were left. See the [upgrade guide](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-155-from-154).
+
+## Fixed
+
+- A rule that `sometimes()` or `addRules()` adds to a field that an exclude rule excludes no longer runs, as in Laravel. This applies to `FluentValidator`, to `withValidator()` of a form request with `HasFluentRules`, and to the validator of `RuleSet::check()`.
+- `setData()` now validates the new data with the rules of its own items, as in Laravel. Before, new data with fewer items failed on the items it did not have, and the items it added were not validated. This applies to `FluentValidator`, to the validator of a form request with `HasFluentRules`, and to the validators of `RuleSet::check()` and `RuleSet::validate()`, also with a custom resolver.
+- Before the run, `setData()` no longer keeps the exclusions of the old data.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.54.0...1.55.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.54.0 - 2026-12-09
 
 <!-- verified-sha: 7fa3049075754a9240553ac539f8422319c36b7c -->
