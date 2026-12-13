@@ -113,12 +113,17 @@ it('leaves a data-aware rule to Laravel, which gives it the data', function (): 
 
 final class SubclassedEnumRule extends Enum {}
 
-it('gives an enum rule the errors and messages of Laravel', function (array $rule, array $item): void {
+it('gives an enum rule the errors, messages and validated data of Laravel', function (array $rule, array $item): void {
     $rules = ['items.*.v' => $rule];
-    $data = ['items' => [$item, ['v' => 'inactive']]];
+    $data = ['items' => [$item + ['unknown' => 1]]];
+    $native = validator($data, $rules);
+    $result = RuleSet::from($rules)->check($data);
 
-    expect(RuleSet::from($rules)->check($data)->errors()->toArray())
-        ->toBe(validator($data, $rules)->errors()->toArray());
+    expect($result->errors()->toArray())->toBe($native->errors()->toArray());
+
+    if ($native->passes()) {
+        expect($result->validated())->toBe($native->validated());
+    }
 })->with([
     'a case value' => [[Rule::enum(TestStringEnum::class)], ['v' => 'active']],
     'no case value' => [[Rule::enum(TestStringEnum::class)], ['v' => 'nope']],
@@ -132,6 +137,7 @@ it('gives an enum rule the errors and messages of Laravel', function (array $rul
     'an integer for a string enum' => [[Rule::enum(TestStringEnum::class)], ['v' => 1]],
     'a numeric string for an int enum' => [[Rule::enum(TestIntEnum::class)], ['v' => '1']],
     'a float for an int enum' => [[Rule::enum(TestIntEnum::class)], ['v' => 1.5]],
+    'no case of an int enum' => [[Rule::enum(TestIntEnum::class)], ['v' => 99]],
     'a case that only() leaves out' => [[Rule::enum(TestStringEnum::class)->only([TestStringEnum::Inactive])], ['v' => 'active']],
     'a case that except() leaves out' => [[Rule::enum(TestStringEnum::class)->except([TestStringEnum::Inactive])], ['v' => 'inactive']],
     'a string rule fails first' => [['integer', Rule::enum(TestStringEnum::class)], ['v' => 'active']],
@@ -144,6 +150,53 @@ it('fast-checks an enum rule of Laravel', function (): void {
         ->toBeEmpty()
         ->and($checks['v'](['v' => 'active']))->toBeTrue()
         ->and($checks['v'](['v' => 'nope']))->toBeFalse();
+});
+
+it('accepts in the enum fast check what the enum rule accepts', function (array $rule, mixed $value, bool $passes): void {
+    [$checks] = CustomRuleFastCheck::split(['v' => $rule]);
+
+    expect($checks['v'](['v' => $value]))->toBe($passes);
+})->with([
+    'an enum instance' => [[Rule::enum(TestStringEnum::class)], TestStringEnum::Active, true],
+    'a case of an int enum' => [[Rule::enum(TestIntEnum::class)], 2, true],
+    'no case of an int enum' => [[Rule::enum(TestIntEnum::class)], 99, false],
+    'a case that only() keeps' => [[Rule::enum(TestStringEnum::class)->only([TestStringEnum::Inactive])], 'inactive', true],
+    'a case that only() leaves out' => [[Rule::enum(TestStringEnum::class)->only([TestStringEnum::Inactive])], 'active', false],
+    'a case that except() keeps' => [[Rule::enum(TestStringEnum::class)->except([TestStringEnum::Inactive])], 'active', true],
+    'null with nullable' => [['nullable', Rule::enum(TestStringEnum::class)], null, true],
+]);
+
+/** @return array<string, array<string, mixed>> */
+function topLevelEnumCases(): array
+{
+    return [
+        'case values' => ['status' => 'active', 'level' => 2, 'unknown' => 1],
+        'an enum instance' => ['status' => TestStringEnum::Active],
+        'no case value' => ['status' => 'nope', 'level' => 2],
+        'no case of the int enum' => ['status' => 'active', 'level' => 99],
+        'required field absent' => ['level' => 1],
+    ];
+}
+
+it('gives a top-level enum rule the errors and validated data of Laravel', function (string $case): void {
+    $data = topLevelEnumCases()[$case];
+    $rules = ['status' => ['required', Rule::enum(TestStringEnum::class)], 'level' => [Rule::enum(TestIntEnum::class)]];
+    $native = validator($data, $rules);
+    $result = RuleSet::from($rules)->check($data);
+
+    expect($result->errors()->toArray())->toBe($native->errors()->toArray());
+
+    if ($native->passes()) {
+        expect($result->validated())->toBe($native->validated());
+    }
+})->with(array_keys(topLevelEnumCases()));
+
+it('gives an enum rule beside a conditional rule the errors of Laravel', function (): void {
+    $rules = ['items.*.type' => 'required|string', 'items.*.v' => ['required_if:items.*.type,a', Rule::enum(TestStringEnum::class)]];
+    $data = ['items' => [['type' => 'a', 'v' => 'nope'], ['type' => 'b'], ['type' => 'a'], ['type' => 'b', 'v' => 'active']]];
+
+    expect(RuleSet::from($rules)->check($data)->errors()->toArray())
+        ->toBe(validator($data, $rules)->errors()->toArray());
 });
 
 it('leaves a subclass of the enum rule to Laravel', function (): void {
