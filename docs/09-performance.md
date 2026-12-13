@@ -38,7 +38,7 @@ The conditional rules are resolved per item: they become `required` or `prohibit
 
 A `string|max:255` rule becomes `is_string($v) && strlen($v) <= 255`. Values that pass never reach the validator. Values that fail go to Laravel, so the error messages stay the same. Fast-checks apply to wildcard rules and to flat top-level rules.
 
-With `RuleSet`, a field that mixes rule strings with plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too. Closures, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel.
+With `RuleSet`, a field that mixes rule strings with plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Closures, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel.
 
 ## Batched database validation
 
