@@ -4,8 +4,11 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
+use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
 use SanderMuller\FluentValidation\RuleSet;
+use SanderMuller\FluentValidation\Tests\Fixtures\TestIntEnum;
+use SanderMuller\FluentValidation\Tests\Fixtures\TestStringEnum;
 
 // =========================================================================
 // RuleSet fast-checks a field whose rules mix strings with plain
@@ -108,65 +111,53 @@ it('leaves a data-aware rule to Laravel, which gives it the data', function (): 
     expect(DataAwareRejectsBRule::$dataSets)->toBeGreaterThan(0);
 });
 
-enum FastCheckStatus: string
-{
-    case Draft = 'draft';
-    case Live = 'live';
-}
-
-enum FastCheckLevel: int
-{
-    case Low = 1;
-    case High = 2;
-}
-
-final class LoudEnumRule extends Enum
-{
-    public function passes($attribute, $value): bool
-    {
-        return parent::passes($attribute, is_string($value) ? strtolower($value) : $value);
-    }
-}
+final class SubclassedEnumRule extends Enum {}
 
 it('gives an enum rule the errors and messages of Laravel', function (array $rule, array $item): void {
     $rules = ['items.*.v' => $rule];
-    $data = ['items' => [$item, ['v' => 'draft']]];
+    $data = ['items' => [$item, ['v' => 'inactive']]];
 
     expect(RuleSet::from($rules)->check($data)->errors()->toArray())
         ->toBe(validator($data, $rules)->errors()->toArray());
 })->with([
-    'a case value' => [[Rule::enum(FastCheckStatus::class)], ['v' => 'live']],
-    'no case value' => [[Rule::enum(FastCheckStatus::class)], ['v' => 'nope']],
-    'an enum instance' => [[Rule::enum(FastCheckStatus::class)], ['v' => FastCheckStatus::Live]],
-    'an instance of another enum' => [[Rule::enum(FastCheckStatus::class)], ['v' => FastCheckLevel::Low]],
-    'field absent' => [[Rule::enum(FastCheckStatus::class)], []],
-    'blank string' => [[Rule::enum(FastCheckStatus::class)], ['v' => ' ']],
-    'null without nullable' => [[Rule::enum(FastCheckStatus::class)], ['v' => null]],
-    'null with nullable' => [['nullable', Rule::enum(FastCheckStatus::class)], ['v' => null]],
-    'an array' => [[Rule::enum(FastCheckStatus::class)], ['v' => ['draft']]],
-    'an integer for a string enum' => [[Rule::enum(FastCheckStatus::class)], ['v' => 1]],
-    'a numeric string for an int enum' => [[Rule::enum(FastCheckLevel::class)], ['v' => '1']],
-    'a float for an int enum' => [[Rule::enum(FastCheckLevel::class)], ['v' => 1.5]],
-    'a case that only() leaves out' => [[Rule::enum(FastCheckStatus::class)->only([FastCheckStatus::Draft])], ['v' => 'live']],
-    'a case that except() leaves out' => [[Rule::enum(FastCheckStatus::class)->except([FastCheckStatus::Draft])], ['v' => 'draft']],
-    'a string rule fails first' => [['integer', Rule::enum(FastCheckStatus::class)], ['v' => 'live']],
+    'a case value' => [[Rule::enum(TestStringEnum::class)], ['v' => 'active']],
+    'no case value' => [[Rule::enum(TestStringEnum::class)], ['v' => 'nope']],
+    'an enum instance' => [[Rule::enum(TestStringEnum::class)], ['v' => TestStringEnum::Active]],
+    'an instance of another enum' => [[Rule::enum(TestStringEnum::class)], ['v' => TestIntEnum::Low]],
+    'field absent' => [[Rule::enum(TestStringEnum::class)], []],
+    'blank string' => [[Rule::enum(TestStringEnum::class)], ['v' => ' ']],
+    'null without nullable' => [[Rule::enum(TestStringEnum::class)], ['v' => null]],
+    'null with nullable' => [['nullable', Rule::enum(TestStringEnum::class)], ['v' => null]],
+    'an array' => [[Rule::enum(TestStringEnum::class)], ['v' => ['inactive']]],
+    'an integer for a string enum' => [[Rule::enum(TestStringEnum::class)], ['v' => 1]],
+    'a numeric string for an int enum' => [[Rule::enum(TestIntEnum::class)], ['v' => '1']],
+    'a float for an int enum' => [[Rule::enum(TestIntEnum::class)], ['v' => 1.5]],
+    'a case that only() leaves out' => [[Rule::enum(TestStringEnum::class)->only([TestStringEnum::Inactive])], ['v' => 'active']],
+    'a case that except() leaves out' => [[Rule::enum(TestStringEnum::class)->except([TestStringEnum::Inactive])], ['v' => 'inactive']],
+    'a string rule fails first' => [['integer', Rule::enum(TestStringEnum::class)], ['v' => 'active']],
 ]);
 
 it('fast-checks an enum rule of Laravel', function (): void {
-    [$checks, $rest] = CustomRuleFastCheck::split(['v' => ['required', 'string', Rule::enum(FastCheckStatus::class)]]);
+    [$checks, $rest] = CustomRuleFastCheck::split(['v' => ['required', 'string', Rule::enum(TestStringEnum::class)]]);
 
     expect($rest)
         ->toBeEmpty()
-        ->and($checks['v'](['v' => 'live']))->toBeTrue()
+        ->and($checks['v'](['v' => 'active']))->toBeTrue()
         ->and($checks['v'](['v' => 'nope']))->toBeFalse();
 });
 
 it('leaves a subclass of the enum rule to Laravel', function (): void {
-    $rule = ['required', new LoudEnumRule(FastCheckStatus::class)];
+    $rule = ['required', new SubclassedEnumRule(TestStringEnum::class)];
     [$checks, $rest] = CustomRuleFastCheck::split(['v' => $rule]);
 
     expect($checks)
         ->toBeEmpty()
-        ->and($rest)->toBe(['v' => $rule])
-        ->and(RuleSet::from(['items.*.v' => $rule])->check(['items' => [['v' => 'LIVE']]])->passes())->toBeTrue();
+        ->and($rest)->toBe(['v' => $rule]);
+});
+
+it('keeps the custom message of a fluent enum rule', function (): void {
+    $rules = ['items' => FluentRule::array()->each(['v' => FluentRule::field()->enum(TestStringEnum::class, message: 'Bad status.')])];
+
+    expect(RuleSet::from($rules)->check(['items' => [['v' => 'active'], ['v' => 'nope']]])->errors()->toArray())
+        ->toBe(['items.1.v' => ['Bad status.']]);
 });

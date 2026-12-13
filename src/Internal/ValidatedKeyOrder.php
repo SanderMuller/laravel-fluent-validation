@@ -8,9 +8,10 @@ namespace SanderMuller\FluentValidation\Internal;
  * change the result: an explicit rule key names one of its items, which
  * Laravel sets first, or its first rule key ends in `*` and accepts an
  * array, so Laravel sets the items that hold a non-empty array last. The
- * fields inside an item keep the order of the input, and so do the items of
- * a list whose first rule key names a field, where Laravel sets the items
- * that hold that field first. A check of each item costs too much for that.
+ * fields inside an item keep the order of the input. So do the items of a
+ * list that is not ordered for one of those reasons and whose first rule
+ * key names a field: Laravel sets the items that hold that field first,
+ * see KnownDifferencesTest.
  *
  * @internal Implementation detail of `RuleSet`.
  *

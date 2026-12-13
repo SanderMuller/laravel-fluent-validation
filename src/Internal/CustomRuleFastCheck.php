@@ -15,13 +15,10 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
 /**
  * Fast-checks a flat field whose rule list mixes fast-checkable strings with
  * plain `ValidationRule` objects, such as `['required', 'string', new
- * MinWords(100)]`. The check calls each object's `validate()` as Laravel's
- * InvokableValidationRule does, and only when Laravel would run it: the
- * field is present, not a blank string, and not null under `nullable`.
- *
- * Laravel's `Enum` rule is fast-checked too, through its `passes()`. It is
- * validator-aware only for its message, and a failed item gets that from
- * Laravel. A subclass can read the validator, so it stays with Laravel.
+ * MinWords(100)]`. The check calls the `validate()` of each such object as
+ * Laravel's InvokableValidationRule does, and only when Laravel would run
+ * it: the field is present, not a blank string, and not null under
+ * `nullable`.
  *
  * An item that fails goes to Laravel for its messages, so an object rule
  * runs twice for that item.
@@ -29,6 +26,11 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * Objects that read the validator or its data (`DataAwareRule`,
  * `ValidatorAwareRule`) and implicit rules (an `implicit` property, as
  * InvokableValidationRule::make() reads it) stay with Laravel.
+ *
+ * Laravel's own `Enum` rule is the exception: it is fast-checked through
+ * its `passes()`. It is validator-aware only for its message, and a failed
+ * item gets that from Laravel. A subclass can read the validator, so it
+ * stays with Laravel.
  *
  * @internal Implementation detail of `ItemRuleCompiler::buildFastChecks`.
  */
