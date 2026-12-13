@@ -9,8 +9,9 @@ use SanderMuller\FluentValidation\RuleSet;
 // =========================================================================
 // Laravel's validated() sets the keys rule key by rule key, so its key order
 // follows the rules, not the input. A fluent form request gives the same keys
-// in the same order. RuleSet does too, except for the fields inside an item,
-// see KnownDifferencesTest.
+// in the same order. RuleSet does too, except for the fields inside an item
+// and the items of a list whose first rule key names a field, see
+// KnownDifferencesTest.
 // =========================================================================
 
 /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */

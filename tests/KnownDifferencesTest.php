@@ -64,3 +64,11 @@ it('keeps the field order of the input inside an item in RuleSet, where Laravel 
     expect(validator($data, $rules)->validated())->toBe(['items' => [['b' => 'y', 'a' => 'x']]])
         ->and(RuleSet::from($rules)->check($data)->validated())->toBe(['items' => [['a' => 'x', 'b' => 'y']]]);
 });
+
+it('keeps the item order of the input in RuleSet, where Laravel sets the items that hold the first rule field first', function (): void {
+    $rules = ['items.*.b' => 'nullable', 'items.*.a' => 'nullable'];
+    $data = ['items' => [['a' => 1], ['a' => 2, 'b' => 3]]];
+
+    expect(validator($data, $rules)->validated())->toBe(['items' => [1 => ['b' => 3, 'a' => 2], 0 => ['a' => 1]]])
+        ->and(RuleSet::from($rules)->check($data)->validated())->toBe(['items' => [['a' => 1], ['a' => 2, 'b' => 3]]]);
+});
