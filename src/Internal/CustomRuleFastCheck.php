@@ -9,6 +9,7 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Translation\PotentiallyTranslatedString;
+use Illuminate\Validation\Rules\Enum;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 
 /**
@@ -17,6 +18,10 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * MinWords(100)]`. The check calls each object's `validate()` as Laravel's
  * InvokableValidationRule does, and only when Laravel would run it: the
  * field is present, not a blank string, and not null under `nullable`.
+ *
+ * Laravel's `Enum` rule is fast-checked too, through its `passes()`. It is
+ * validator-aware only for its message, and a failed item gets that from
+ * Laravel. A subclass can read the validator, so it stays with Laravel.
  *
  * An item that fails goes to Laravel for its messages, so an object rule
  * runs twice for that item.
@@ -98,7 +103,7 @@ final class CustomRuleFastCheck
 
     /**
      * @param  array<int|string, mixed>  $rule
-     * @return array{0: list<string>, 1: list<ValidationRule>}|null strings and objects, or null for any other part
+     * @return array{0: list<string>, 1: list<ValidationRule|Enum>}|null strings and objects, or null for any other part
      */
     private static function partition(array $rule): ?array
     {
@@ -108,7 +113,7 @@ final class CustomRuleFastCheck
         foreach ($rule as $part) {
             if (is_string($part) && ! str_contains($part, '|')) {
                 $strings[] = $part;
-            } elseif (self::isPlainRule($part)) {
+            } elseif (self::isPlainRule($part) || self::isLaravelEnumRule($part)) {
                 $objects[] = $part;
             } else {
                 return null;
@@ -129,8 +134,20 @@ final class CustomRuleFastCheck
             && (! property_exists($rule, 'implicit') || $rule->implicit === false);
     }
 
-    private static function passes(ValidationRule $rule, string $field, mixed $value): bool
+    /**
+     * @phpstan-assert-if-true Enum $rule
+     */
+    private static function isLaravelEnumRule(mixed $rule): bool
     {
+        return $rule instanceof Enum && $rule::class === Enum::class;
+    }
+
+    private static function passes(ValidationRule|Enum $rule, string $field, mixed $value): bool
+    {
+        if ($rule instanceof Enum) {
+            return $rule->passes($field, $value);
+        }
+
         $failed = false;
 
         $rule->validate($field, $value, static function (string $attribute, ?string $message = null) use (&$failed): PotentiallyTranslatedString {
