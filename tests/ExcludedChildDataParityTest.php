@@ -286,7 +286,7 @@ it('removes the data below an excluded field in a second run of FluentValidator'
     expect($ours)->toBe($runTwice(ValidatorFacade::make($data, $rules)));
 })->with(excludedChildDataShapes());
 
-it('keeps the exclusions of an earlier run after setData, as Laravel does', function (array $rules): void {
+it('keeps the exclusions of an earlier run after setData, as Laravel does', function (array $rules, bool $stopOnFirstFailure): void {
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     $first = ['items' => [
         ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm', 'tags' => ['t']]],
@@ -297,14 +297,20 @@ it('keeps the exclusions of an earlier run after setData, as Laravel does', func
         ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm']],
     ]];
 
-    $runAfterSetData = static function (Validator $validator) use ($second): array {
+    $runAfterSetData = static function (Validator $validator) use ($second, $stopOnFirstFailure): array {
+        $validator->stopOnFirstFailure($stopOnFirstFailure);
         $validator->passes();
         $validator->setData($second);
+
+        $dataInAfterHook = null;
+        $validator->after(static function (Validator $validator) use (&$dataInAfterHook): void {
+            $dataInAfterHook = $validator->getData();
+        });
 
         DataReadingRule::$reads = [];
         $passes = $validator->passes();
 
-        return [$passes, $validator->errors()->toArray(), DataReadingRule::$reads, $validator->getData(), $passes ? $validator->validated() : null];
+        return [$passes, $validator->errors()->toArray(), DataReadingRule::$reads, $dataInAfterHook, $validator->getData(), $passes ? $validator->validated() : null];
     };
 
     // The factory leaves out unvalidated array keys; a validator made with `new` keeps them.
@@ -330,4 +336,14 @@ it('keeps the exclusions of an earlier run after setData, as Laravel does', func
         'items.*.other' => 'nullable|string',
         'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
     ]],
+    'a failure before the excluded field' => [[
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.check' => 'integer',
+        'items.*.other' => 'required|string',
+        'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+    ]],
+])->with([
+    'all failures' => [false],
+    'stop on first failure' => [true],
 ]);

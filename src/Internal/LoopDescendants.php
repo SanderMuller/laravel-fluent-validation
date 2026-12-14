@@ -5,10 +5,12 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 
 /**
- * The attributes below an excluded attribute that the optimized validator
- * took out of Laravel's loop. Laravel removes the data of such an attribute
- * when its loop reaches it, so a rule after it reads the data without it.
- * The validator removes that data when its loop passes the attribute.
+ * The excluded attributes that the optimized validator took out of Laravel's
+ * loop: those below an excluded attribute, and those that Laravel still
+ * holds as excluded from an earlier run. Laravel removes the data of such an
+ * attribute when its loop reaches it, so a rule after it reads the data
+ * without it. The validator removes that data when its loop passes the
+ * attribute, and the rest when the loop ends.
  *
  * @internal Implementation detail of `OptimizedValidator`.
  */
@@ -50,10 +52,11 @@ final class LoopDescendants
         }
 
         // Laravel keeps the exclusions of an earlier run, also after setData().
-        $excludedBefore = $excludedEarlier ? array_filter($removedRules, static fn (int|string $key): bool => $isExcluded((string) $key), ARRAY_FILTER_USE_KEY) : [];
+        $excludedInEarlierRun = $excludedEarlier ? array_filter($removedRules, static fn (int|string $key): bool => $isExcluded((string) $key), ARRAY_FILTER_USE_KEY) : [];
 
-        // Only a rule in the loop reads the data while the loop runs.
-        if ($rules === [] && $excludedBefore === []) {
+        // Only a rule in the loop reads the data while the loop runs. The data
+        // of an earlier exclusion goes also without one, before the after hooks.
+        if ($rules === [] && $excludedInEarlierRun === []) {
             return null;
         }
 
@@ -62,7 +65,7 @@ final class LoopDescendants
 
         $below = $removedRules === [] ? [] : self::belowLoopExclusions($removedRules, $rules, $patterns, $implicitAttributes);
 
-        if ($below === [] && $excludedBefore === [] && ! self::nested($excluded)) {
+        if ($below === [] && $excludedInEarlierRun === [] && ! self::nested($excluded)) {
             return null;
         }
 
@@ -70,7 +73,7 @@ final class LoopDescendants
         $last = max([-1, ...array_intersect_key($positions, $rules)]);
         $reached = self::reached($excluded, $positions, $last);
         // The positions come in validation order.
-        $keys = array_keys(array_filter(array_intersect_key($positions, $reached + $below + $excludedBefore), static fn (int $position, int|string $key): bool => $position < $last || isset($excludedBefore[$key]), ARRAY_FILTER_USE_BOTH));
+        $keys = array_keys(array_filter(array_intersect_key($positions, $reached + $below + $excludedInEarlierRun), static fn (int $position, int|string $key): bool => $position < $last || isset($excludedInEarlierRun[$key]), ARRAY_FILTER_USE_BOTH));
 
         return $keys === [] ? null : new self(array_map(strval(...), $keys), $reached, $positions, $isExcluded, $forget);
     }
