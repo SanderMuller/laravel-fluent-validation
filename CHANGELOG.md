@@ -2,6 +2,24 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.55.1 - 2026-12-14
+
+<!-- verified-sha: b6647c6e87ac6db8a3f9e1bcab0e14ba4b779efa -->
+
+## Fixed
+
+- Fixed slow validation of fields with `->enum()` in `RuleSet`. Each item with Laravel's enum rule went through a Laravel validator. These fields now use the fast checks, as `->in()` does. In a local run on 2,000 items, the time went from 96 ms to 0.9 ms.
+- Fixed a custom validator extension, or a validator-aware rule object, that reads the rules of other fields in `RuleSet`. For an item that passed its fast checks, such a rule did not see the rules of the other fields. Laravel now gets all the rules of that item, as it does in a plain Laravel validator.
+
+## Docs
+
+- The performance page now covers the enum rule, and the rules that make an item go to Laravel with all its fields.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.55.0...1.55.1
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.55.0 - 2026-12-10
 
 <!-- verified-sha: 502dfa97570052091b9f6f9f1dfc0b65b8d3c2cc -->
