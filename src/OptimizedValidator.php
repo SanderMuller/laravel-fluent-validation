@@ -9,6 +9,7 @@ use Illuminate\Validation\Rules\NotIn;
 use Illuminate\Validation\ValidationRuleParser;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
+use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
 use SanderMuller\FluentValidation\Internal\ExcludeConditionExtractor;
 use SanderMuller\FluentValidation\Internal\ExcludedData;
 use SanderMuller\FluentValidation\Internal\ValidatedRuleKeys;
@@ -593,7 +594,8 @@ class OptimizedValidator extends MemoizingValidator
      * Build fast-check closures from compiled rule strings.
      * Returns closures keyed by wildcard pattern that accept a single value.
      *
-     * Only string-only rules are eligible. Object rules, date comparisons,
+     * Only string-only rules are eligible, and required rule lists with
+     * Laravel's own `Enum` rule. Other object rules, date comparisons,
      * cross-field references, distinct, size/between are skipped.
      *
      * @param  array<string, mixed>  $compiledRules  Compiled rules keyed by wildcard pattern
@@ -604,13 +606,8 @@ class OptimizedValidator extends MemoizingValidator
         $checks = [];
 
         foreach ($compiledRules as $pattern => $rule) {
-            $rule = self::plainRuleString($rule);
-
-            if ($rule === null) {
-                continue;
-            }
-
-            $check = FastCheckCompiler::compile($rule);
+            $plainRule = self::plainRuleString($rule);
+            $check = $plainRule === null ? CustomRuleFastCheck::enumValueCheck($rule) : FastCheckCompiler::compile($plainRule);
 
             if ($check instanceof Closure) {
                 $checks[$pattern] = $check;

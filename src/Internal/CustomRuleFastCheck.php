@@ -32,7 +32,7 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * item gets that from Laravel. A subclass can read the validator, so it
  * stays with Laravel.
  *
- * @internal Implementation detail of `ItemRuleCompiler::buildFastChecks`.
+ * @internal Implementation detail of `ItemRuleCompiler::buildFastChecks` and `OptimizedValidator::buildFastChecks`.
  */
 final class CustomRuleFastCheck
 {
@@ -54,6 +54,55 @@ final class CustomRuleFastCheck
         }
 
         return [$checks, $rules];
+    }
+
+    /**
+     * A check of one value for a rule list of strings and Laravel's own
+     * `Enum` rule, such as `['required', 'string', new Enum(Status::class)]`,
+     * for the fast checks of the optimized wildcard validator. Those get the
+     * value without its key, so a missing field and null look the same. The
+     * list must hold `required`, which fails both.
+     *
+     * @return (Closure(mixed): bool)|null
+     */
+    public static function enumValueCheck(mixed $rule): ?Closure
+    {
+        if (! is_array($rule) || ! in_array('required', $rule, true)) {
+            return null;
+        }
+
+        $strings = [];
+        $enums = [];
+
+        foreach ($rule as $part) {
+            if (is_string($part) && ! str_contains($part, '|')) {
+                $strings[] = $part;
+            } elseif (self::isLaravelEnumRule($part)) {
+                $enums[] = $part;
+            } else {
+                return null;
+            }
+        }
+
+        $valueCheck = $enums === [] ? null : FastCheckCompiler::compile(implode('|', $strings));
+
+        if (! $valueCheck instanceof Closure) {
+            return null;
+        }
+
+        return static function (mixed $value) use ($valueCheck, $enums): bool {
+            if (! $valueCheck($value)) {
+                return false;
+            }
+
+            foreach ($enums as $enum) {
+                if (! $enum->passes('', $value)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
     }
 
     /**
