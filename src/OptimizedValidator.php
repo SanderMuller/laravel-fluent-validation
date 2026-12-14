@@ -286,6 +286,7 @@ class OptimizedValidator extends MemoizingValidator
             [$this->excludedAttributes, $this->removedBelowExcluded],
             $this->wildcardFastChecks?->patterns() ?? [],
             $this->implicitAttributes,
+            $this->excludeAttributes !== [],
             parent::shouldBeExcluded(...),
             function (string $key): void {
                 Arr::forget($this->data, $key);
@@ -405,6 +406,7 @@ class OptimizedValidator extends MemoizingValidator
 
     private function endLoop(): void
     {
+        $this->loopRules?->finish();
         $this->loopRules = null;
     }
 

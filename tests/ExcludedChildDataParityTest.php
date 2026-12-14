@@ -285,3 +285,50 @@ it('removes the data below an excluded field in a second run of FluentValidator'
 
     expect($ours)->toBe($runTwice(ValidatorFacade::make($data, $rules)));
 })->with(excludedChildDataShapes());
+
+it('keeps the exclusions of an earlier run after setData, as Laravel does', function (array $rules): void {
+    $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
+    $first = ['items' => [
+        ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm', 'tags' => ['t']]],
+        ['type' => 'a', 'check' => 1, 'other' => 'o', 'details' => ['message' => 'm']],
+    ]];
+    $second = ['items' => [
+        ['type' => 'a', 'check' => 1, 'other' => 'o', 'details' => ['message' => 'm', 'tags' => ['t']]],
+        ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm']],
+    ]];
+
+    $runAfterSetData = static function (Validator $validator) use ($second): array {
+        $validator->passes();
+        $validator->setData($second);
+
+        DataReadingRule::$reads = [];
+        $passes = $validator->passes();
+
+        return [[$passes, $validator->errors()->toArray(), DataReadingRule::$reads, $validator->getData()], $passes ? $validator->validated() : null];
+    };
+
+    [$ours, $oursValidated] = $runAfterSetData(new class ($first, $rules) extends FluentValidator {});
+    [$native, $nativeValidated] = $runAfterSetData(ValidatorFacade::make($first, $rules));
+
+    // validated() keeps the input order of the fields of an item, which is a separate difference.
+    expect($ours)->toBe($native)
+        ->and($oursValidated)->toEqual($nativeValidated);
+})->with([
+    'exclude_unless' => [excludedChildDataRules('exclude_unless:items.*.type,a')],
+    'excluded child after its excluded parent' => [excludedChildDataShapes()['excluded child after its excluded parent'][0]],
+    'excluded child before its excluded parent' => [excludedChildDataShapes()['excluded child before its excluded parent'][0]],
+    'no rule left in the loop' => [[
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.check' => 'integer',
+        'items.*.other' => 'nullable|string',
+        'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+    ]],
+    'reader before the excluded field' => [[
+        'items.*.check' => ['required', new DataReadingRule()],
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.other' => 'nullable|string',
+        'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+    ]],
+]);

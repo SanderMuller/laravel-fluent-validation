@@ -39,13 +39,21 @@ final class LoopDescendants
      * @param  array{list<string>, list<string>}  $excluded  the attributes an exclude rule removed before the loop, and the attributes below them
      * @param  list<string>  $patterns  the patterns with a fast check
      * @param  array<array-key, mixed>  $implicitAttributes  the attributes of each wildcard pattern
+     * @param  bool  $excludedEarlier  whether Laravel holds attributes that an earlier run excluded
      * @param  Closure(string): bool  $isExcluded
      * @param  Closure(string): void  $forget
      */
-    public static function forLoop(array $rules, array $removedRules, array $order, array $excluded, array $patterns, array $implicitAttributes, Closure $isExcluded, Closure $forget): ?self
+    public static function forLoop(array $rules, array $removedRules, array $order, array $excluded, array $patterns, array $implicitAttributes, bool $excludedEarlier, Closure $isExcluded, Closure $forget): ?self
     {
+        if ($removedRules === [] && $excluded === [[], []]) {
+            return null;
+        }
+
+        // Laravel keeps the exclusions of an earlier run, also after setData().
+        $excludedBefore = $excludedEarlier ? array_filter($removedRules, static fn (int|string $key): bool => $isExcluded((string) $key), ARRAY_FILTER_USE_KEY) : [];
+
         // Only a rule in the loop reads the data while the loop runs.
-        if ($rules === [] || ($removedRules === [] && $excluded === [[], []])) {
+        if ($rules === [] && $excludedBefore === []) {
             return null;
         }
 
@@ -54,7 +62,7 @@ final class LoopDescendants
 
         $below = $removedRules === [] ? [] : self::belowLoopExclusions($removedRules, $rules, $patterns, $implicitAttributes);
 
-        if ($below === [] && ! self::nested($excluded)) {
+        if ($below === [] && $excludedBefore === [] && ! self::nested($excluded)) {
             return null;
         }
 
@@ -62,7 +70,7 @@ final class LoopDescendants
         $last = max([-1, ...array_intersect_key($positions, $rules)]);
         $reached = self::reached($excluded, $positions, $last);
         // The positions come in validation order.
-        $keys = array_keys(array_filter(array_intersect_key($positions, $reached + $below), static fn (int $position): bool => $position < $last));
+        $keys = array_keys(array_filter(array_intersect_key($positions, $reached + $below + $excludedBefore), static fn (int $position, int|string $key): bool => $position < $last || isset($excludedBefore[$key]), ARRAY_FILTER_USE_BOTH));
 
         return $keys === [] ? null : new self(array_map(strval(...), $keys), $reached, $positions, $isExcluded, $forget);
     }
@@ -75,10 +83,22 @@ final class LoopDescendants
     {
         $position = $this->positions[$attribute] ?? null;
 
-        if ($position === null) {
-            return;
+        if ($position !== null) {
+            $this->removeBefore($position);
         }
+    }
 
+    /**
+     * Removes the data of the excluded keys after the last attribute of the
+     * loop: Laravel's loop reaches them before the after hooks.
+     */
+    public function finish(): void
+    {
+        $this->removeBefore(PHP_INT_MAX);
+    }
+
+    private function removeBefore(int $position): void
+    {
         for ($count = count($this->keys); $this->next < $count && $this->positions[$this->keys[$this->next]] < $position; ++$this->next) {
             $key = $this->keys[$this->next];
 

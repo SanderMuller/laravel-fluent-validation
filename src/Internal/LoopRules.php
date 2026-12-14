@@ -60,6 +60,11 @@ final class LoopRules
         }
     }
 
+    public function finish(): void
+    {
+        $this->descendants?->finish();
+    }
+
     /**
      * @param  array<array-key, mixed>  $excludeAttributes  the attributes Laravel excluded so far
      * @return array<array-key, mixed>
