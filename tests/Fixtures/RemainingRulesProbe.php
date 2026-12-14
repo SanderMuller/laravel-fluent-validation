@@ -8,13 +8,12 @@ use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Validation\Validator;
 
 /**
- * Records the attributes that are still in the rules when Laravel's loop
- * reaches the field of this rule. Put it on a field after the others: a
- * fast-checked attribute has left the rules by then. As a validator-aware
- * rule, it also keeps a form request from validating in RuleSet first.
- *
- * Reading the rules gives the excluded rules back to the validator, which
- * then keeps the excluded data. Without `$record`, the probe reads nothing.
+ * Records the attributes that are still in the rules of Laravel's loop when
+ * the loop reaches the field of this rule. Put it on a field after the
+ * others: a fast-checked attribute has left those rules by then. It reads
+ * the validator's own property, because getRules() gives a rule the rules
+ * that Laravel holds. As a validator-aware rule, it also keeps a form
+ * request from validating in RuleSet first.
  */
 final class RemainingRulesProbe implements ValidationRule, ValidatorAwareRule
 {
@@ -22,8 +21,6 @@ final class RemainingRulesProbe implements ValidationRule, ValidatorAwareRule
     public static array $seen = [];
 
     private ?Validator $validator = null;
-
-    public function __construct(private readonly bool $record = true) {}
 
     public function setValidator(Validator $validator): static
     {
@@ -34,10 +31,8 @@ final class RemainingRulesProbe implements ValidationRule, ValidatorAwareRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! $this->record) {
-            return;
-        }
+        $rules = $this->validator instanceof Validator ? (fn (): array => $this->rules)->call($this->validator) : [];
 
-        self::$seen = array_map(strval(...), array_keys($this->validator?->getRules() ?? []));
+        self::$seen = array_map(strval(...), array_keys($rules));
     }
 }

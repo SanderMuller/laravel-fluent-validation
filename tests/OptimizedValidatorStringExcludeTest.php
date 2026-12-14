@@ -38,10 +38,10 @@ final class StringExcludeRequest extends FluentFormRequest
  * @param  array<array-key, mixed>  $data
  * @return array{outcome: array<string, mixed>, seen: list<string>}
  */
-function stringExcludeRequestOutcome(array $rules, array $data, bool $stopOnFirstFailure = false, bool $record = false): array
+function stringExcludeRequestOutcome(array $rules, array $data, bool $stopOnFirstFailure = false): array
 {
     RemainingRulesProbe::$seen = [];
-    StringExcludeRequest::$testRules = [...$rules, 'probe' => ['required', new RemainingRulesProbe($record)]];
+    StringExcludeRequest::$testRules = [...$rules, 'probe' => ['required', new RemainingRulesProbe()]];
     StringExcludeRequest::$stopOnFirst = $stopOnFirstFailure;
     $request = StringExcludeRequest::createFrom(Request::create('/test', 'POST'));
     $request->replace([...$data, 'probe' => 'x']);
@@ -108,7 +108,7 @@ function keptByStringExcludeRules(): array
 
 it('fast-checks a field that its string exclude rule keeps', function (array $rules): void {
     $rules = stringExcludeRules($rules);
-    $result = stringExcludeRequestOutcome($rules, ['items' => [['type' => 'a', 'price' => 5], ['type' => 'a', 'price' => '7.5']]], record: true);
+    $result = stringExcludeRequestOutcome($rules, ['items' => [['type' => 'a', 'price' => 5], ['type' => 'a', 'price' => '7.5']]]);
 
     expect($result['seen'])
         ->toBeEmpty();
@@ -159,26 +159,23 @@ it('gives the result of Laravel for a string exclude rule', function (array $rul
 
 it('leaves a field to Laravel when its string exclude rule cannot be fast-checked', function (array $rules): void {
     $rules = stringExcludeRules($rules);
-    $result = stringExcludeRequestOutcome($rules, ['items' => [['type' => 'a', 'price' => 5]]], record: true);
+    $result = stringExcludeRequestOutcome($rules, ['items' => [['type' => 'a', 'price' => 5]]]);
 
     expect($result['seen'])->toContain('items.0.price');
 })->with([
     'pipe inside an array element' => [['items.*.price' => ['nullable', 'exclude_unless:items.*.type,a|numeric']]],
 ]);
 
-it('fast-checks a top-level field that its string exclude rule keeps, as Laravel validates it', function (array $data, ?bool $fastChecked): void {
+it('fast-checks a top-level field that its string exclude rule keeps, as Laravel validates it', function (array $data, bool $inLoop): void {
     $rules = ['type' => 'required|string|in:a,b', 'price' => 'nullable|exclude_unless:type,a|numeric'];
+    $result = stringExcludeRequestOutcome($rules, $data);
 
-    // The probe reads the rules, which gives an excluded rule back, so it says nothing on an excluded field.
-    if ($fastChecked !== null) {
-        expect(stringExcludeRequestOutcome($rules, $data, record: true)['seen'])->toBe($fastChecked ? [] : ['price']);
-    }
-
-    expect(stringExcludeRequestOutcome($rules, $data)['outcome'])->toBe(stringExcludeNativeOutcome($rules, $data));
+    expect($result['seen'])->toBe($inLoop ? ['price'] : [])
+        ->and($result['outcome'])->toBe(stringExcludeNativeOutcome($rules, $data));
 })->with([
-    'kept and valid' => [['type' => 'a', 'price' => 5], true],
-    'kept and invalid' => [['type' => 'a', 'price' => 'x'], false],
-    'kept and null' => [['type' => 'a', 'price' => null], true],
-    'excluded' => [['type' => 'b', 'price' => 'x'], null],
-    'excluded and missing' => [['type' => 'b'], null],
+    'kept and valid' => [['type' => 'a', 'price' => 5], false],
+    'kept and invalid' => [['type' => 'a', 'price' => 'x'], true],
+    'kept and null' => [['type' => 'a', 'price' => null], false],
+    'excluded' => [['type' => 'b', 'price' => 'x'], false],
+    'excluded and missing' => [['type' => 'b'], false],
 ]);

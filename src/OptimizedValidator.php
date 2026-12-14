@@ -6,12 +6,12 @@ use Closure;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
-use Illuminate\Validation\ValidationRuleParser;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
 use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
 use SanderMuller\FluentValidation\Internal\ExcludeConditionExtractor;
 use SanderMuller\FluentValidation\Internal\ExcludedData;
+use SanderMuller\FluentValidation\Internal\ExcludedRules;
 use SanderMuller\FluentValidation\Internal\ValidatedRuleKeys;
 use SanderMuller\FluentValidation\Internal\WildcardFastChecks;
 use Stringable;
@@ -44,6 +44,12 @@ class OptimizedValidator extends MemoizingValidator
 
     /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none or after the run */
     private array $rulesBeforeExclusion = [];
+
+    /** @var array<array-key, mixed>|null the rules when Laravel's loop started, before the fast checks removed some, null outside the loop */
+    private ?array $rulesOfLoop = null;
+
+    /** @var array<array-key, mixed>|null {@see self::$rulesOfLoop} with the excluded rules, as code in the loop reads them */
+    private ?array $rulesReadInLoop = null;
 
     /**
      * @param array<string, Closure(mixed): bool> $fastChecks
@@ -92,6 +98,10 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function getRules(): array
     {
+        if ($this->rulesOfLoop !== null) {
+            return $this->rulesReadInLoop();
+        }
+
         $this->restoreExcludedRules();
 
         return parent::getRules();
@@ -102,9 +112,58 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function getRulesWithoutPlaceholders(): array
     {
+        if ($this->rulesOfLoop !== null) {
+            // Laravel's loop iterates its own copy of the rules.
+            $rules = $this->rules;
+            $this->rules = $this->rulesReadInLoop();
+
+            try {
+                return parent::getRulesWithoutPlaceholders();
+            } finally {
+                $this->rules = $rules;
+            }
+        }
+
         $this->restoreExcludedRules();
 
         return parent::getRulesWithoutPlaceholders();
+    }
+
+    /**
+     * In the loop, a rule of an attribute that left the loop's rules, as
+     * Laravel holds it there. hasRule() reads it through this method.
+     *
+     * @param  string  $attribute
+     * @param  string|array<array-key, mixed>  $rules
+     * @return array<int, mixed>|null
+     */
+    protected function getRule($attribute, $rules): ?array
+    {
+        if ($this->rulesOfLoop === null || array_key_exists($attribute, $this->rules)) {
+            return parent::getRule($attribute, $rules);
+        }
+
+        // Laravel's loop iterates its own copy of the rules.
+        $loopRules = $this->rules;
+        $this->rules = $this->rulesReadInLoop();
+
+        try {
+            return parent::getRule($attribute, $rules);
+        } finally {
+            $this->rules = $loopRules;
+        }
+    }
+
+    /**
+     * The rules that a rule or an extension reads through the validator in
+     * Laravel's loop. Laravel holds the rules of every attribute there, also
+     * of an excluded one, until its loop ends. Reading them changes nothing.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function rulesReadInLoop(): array
+    {
+        return $this->rulesReadInLoop ??= ExcludedRules::restore($this->rulesOfLoop ?? [], $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
     }
 
     /**
@@ -230,9 +289,12 @@ class OptimizedValidator extends MemoizingValidator
             return $this->finalizeWithoutParent();
         }
 
+        $this->rulesOfLoop = $originalRules;
+
         try {
             return $this->passesBeforeAfterHooks($removedRules, $originalRules);
         } finally {
+            $this->endLoop();
             $this->restoreRemovedRules($removedRules, $originalRules);
         }
     }
@@ -249,23 +311,7 @@ class OptimizedValidator extends MemoizingValidator
             return;
         }
 
-        $excluded = (new ValidationRuleParser($this->data))
-            ->explode(array_intersect_key($this->rulesBeforeExclusion, array_flip($this->excludedAttributes)))
-            ->rules;
-        $excluded = is_array($excluded) ? $excluded : [];
-
-        $rules = [];
-
-        foreach (array_keys($this->rulesBeforeExclusion) as $attribute) {
-            if (array_key_exists($attribute, $this->rules)) {
-                $rules[$attribute] = $this->rules[$attribute];
-            } elseif (array_key_exists($attribute, $excluded)) {
-                $rules[$attribute] = $excluded[$attribute];
-            }
-        }
-
-        // A rule added after the validator was made comes last, as in Laravel.
-        $this->rules = $rules + $this->rules;
+        $this->rules = ExcludedRules::restore($this->rules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
         $this->rulesBeforeExclusion = [];
         $this->excludedAttributes = [];
     }
@@ -328,6 +374,7 @@ class OptimizedValidator extends MemoizingValidator
 
         $after = $this->after;
         $this->after = [function () use ($removedRules, $originalRules): void {
+            $this->endLoop();
             $this->removeExcludedAttributes();
             $this->restoreRemovedRules($removedRules, $originalRules);
         }, ...$after];
@@ -337,6 +384,12 @@ class OptimizedValidator extends MemoizingValidator
         } finally {
             $this->after = $after;
         }
+    }
+
+    private function endLoop(): void
+    {
+        $this->rulesOfLoop = null;
+        $this->rulesReadInLoop = null;
     }
 
     /**
