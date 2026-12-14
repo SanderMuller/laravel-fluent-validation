@@ -2,6 +2,19 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.55.4 - 2026-12-14
+
+<!-- verified-sha: ffb0c5ac0bf81b9a6fb1088a798b2ce37f16d5ad -->
+
+## Fixed
+
+- When you validate again with the same `FluentValidator`, for example after `setData()`, a field that an exclude rule removed in an earlier run now leaves the data as it does in Laravel. Laravel keeps those exclusions across runs. Before, the field stayed in `getData()`, so a rule or an after hook that read the data still saw it.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.55.3...1.55.4
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.55.3 - 2026-12-14
 
 <!-- verified-sha: 89a103a80dd51a16969d2fedecbf81378d9efaf6 -->
