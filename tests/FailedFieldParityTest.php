@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\RuleSet;
 use SanderMuller\FluentValidation\Tests\Fixtures\TestIntEnum;
@@ -97,29 +98,57 @@ it('keeps every field for an item that passes its fast checks when a rule can re
     ], [['name' => 'x', 'qty' => 2, 'v' => 'a']]);
 })->with([
     'a string rule' => [['required', 'integer']],
-    'an in rule' => [['required', Rule::in([1, 2])]],
     'an enum rule' => [['required', Rule::enum(TestIntEnum::class)]],
 ]);
 
-it('keeps every field for an item that passes its fast checks when a custom extension can read the validator', function (): void {
+it('keeps every field for an item that passes its fast checks when a custom extension can read the validator', function (array|string $rule): void {
     ValidatorFacade::extend('needs_qty_rules', static fn (string $attribute, mixed $value, array $parameters, Validator $validator): bool => isset($validator->getRules()['qty']) || isset($validator->getRules()['items.0.qty']));
 
     assertFailedFieldParity([
         'items.*.name' => 'required|string',
         'items.*.qty' => 'required|integer',
-        'items.*.v' => 'required|needs_qty_rules',
+        'items.*.v' => $rule,
     ], [['name' => 'x', 'qty' => 2, 'v' => 'a']]);
+})->with([
+    'in a rule string' => ['required|needs_qty_rules'],
+    'beside a rule object of Laravel' => [['required', 'needs_qty_rules', Password::min(1)]],
+]);
+
+it('sends every field to Laravel beside an anonymous subclass of a rule of Laravel', function (): void {
+    $rules = ['name' => 'required|string', 'other' => ['required', new class (8) extends Password {}]];
+
+    expect(array_keys((new ItemRuleCompiler())->buildFastChecks($rules)[1]))->toBe(['name', 'other']);
 });
 
-it('keeps the fast path for an item beside a validator-aware rule of Laravel', function (): void {
+it('gives a passing item beside a rule that reads the validator the result of Laravel', function (): void {
+    $rules = [
+        'items.*.type' => 'required|string',
+        'items.*.qty' => 'required_if:items.*.type,a|integer',
+        'items.*.v' => ['required', new NeedsQtyRulesRule()],
+    ];
+    $data = ['items' => [['type' => 'a', 'qty' => 2, 'v' => 'x', 'unknown' => 1], ['type' => 'b', 'v' => 'y'], ['type' => 'a', 'v' => 'z']]];
+    $native = validator($data, $rules);
+    $result = RuleSet::from($rules)->check($data);
+
+    expect($result->errors()->toArray())->toBe($native->errors()->toArray());
+
+    $passing = ['items' => array_slice($data['items'], 0, 2)];
+
+    expect(RuleSet::from($rules)->check($passing)->validated())->toBe(validator($passing, $rules)->validated());
+});
+
+it('keeps the fast path for an item beside a validator-aware rule of Laravel or of this package', function (array $slowRule): void {
     [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([
         'name' => 'required|string',
-        'secret' => ['required', Password::min(8)],
+        'other' => $slowRule,
     ]);
 
     expect(array_keys($checks))->toBe(['name'])
-        ->and(array_keys($slowRules))->toBe(['secret']);
-});
+        ->and(array_keys($slowRules))->toBe(['other']);
+})->with([
+    'a password rule of Laravel' => [['required', Password::min(8)]],
+    'a fluent rule in a list' => [['required', FluentRule::string()]],
+]);
 
 it('reports the same errors as native for a failing item with conditional rules', function (array $item): void {
     assertFailedFieldParity([

@@ -18,7 +18,9 @@ use Illuminate\Validation\Validator as BaseValidator;
  * fields that failed, plus the fields they name.
  *
  * A custom extension or a `ValidatorAwareRule` can read any rule through the
- * validator, so a rule set with one keeps all fields.
+ * validator, so a rule set with one keeps all fields for an item that fails
+ * a fast check. For an item that passes, only a rule that reads the rules of
+ * other fields does: {@see self::readsOtherRules()}.
  *
  * @internal Implementation detail of `ItemValidator`, `ReferencedAttributes`, `OutsideItemReferences` and `RuleSetFirstGate`.
  */
@@ -55,25 +57,26 @@ final readonly class FieldLocalRules
     }
 
     /**
-     * Can a rule read the rules of another field through the validator? A
-     * custom extension can, and so can a validator-aware rule object from
-     * outside Laravel and this package. Laravel's own validator-aware rules
-     * and the fluent rules do not read the rules of other fields.
+     * Can a rule read the rules of another field through the validator? True
+     * for a custom extension, and for a validator-aware rule object outside
+     * `Illuminate\Validation\Rules` and this package's `Rules` namespace.
+     * The rules in those two namespaces read only the rules of their own
+     * field.
      *
      * @param  array<string, mixed>  $rules
      */
-    public static function readsOtherRules(array $rules): bool
+    private static function readsOtherRules(array $rules): bool
     {
         foreach ($rules as $rule) {
             $parts = is_array($rule) ? $rule : [$rule];
 
             foreach ($parts as $part) {
-                if ($part instanceof ValidatorAwareRule && ! str_starts_with($part::class, 'Illuminate\\Validation\\Rules\\') && ! str_starts_with($part::class, 'SanderMuller\\FluentValidation\\Rules\\')) {
+                if ($part instanceof ValidatorAwareRule && ! self::isLaravelOrFluentRule($part)) {
                     return true;
                 }
             }
 
-            $named = is_array($rule) ? array_filter($rule, static fn (mixed $part): bool => ! is_object($part)) : (is_object($rule) ? [] : $rule);
+            $named = is_array($rule) ? array_filter($rule, static fn (mixed $part): bool => ! is_object($part)) : $rule;
 
             foreach (self::parts($named) ?? [] as [$name]) {
                 if ($name !== '' && ! method_exists(BaseValidator::class, 'validate' . $name)) {
@@ -83,6 +86,20 @@ final readonly class FieldLocalRules
         }
 
         return false;
+    }
+
+    /**
+     * A subclass from another namespace counts as the application's own, and
+     * so does an anonymous subclass, whose name starts with its parent's.
+     */
+    private static function isLaravelOrFluentRule(object $rule): bool
+    {
+        if (str_contains($rule::class, '@anonymous')) {
+            return false;
+        }
+
+        return str_starts_with($rule::class, 'Illuminate\\Validation\\Rules\\')
+            || str_starts_with($rule::class, 'SanderMuller\\FluentValidation\\Rules\\');
     }
 
     /**

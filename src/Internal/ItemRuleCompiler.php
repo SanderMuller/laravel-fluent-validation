@@ -216,7 +216,8 @@ final class ItemRuleCompiler
 
     /**
      * Build fast-check closures for eligible fields.
-     * Returns fast checks for compilable fields and the remaining slow rules.
+     * Returns fast checks for compilable fields, and the rules Laravel runs
+     * for an item that passes them: {@see FieldLocalRules::withReadReferences()}.
      *
      * @param  array<string, mixed>  $compiledRules
      * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the slow rules
