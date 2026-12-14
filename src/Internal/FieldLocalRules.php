@@ -55,6 +55,37 @@ final readonly class FieldLocalRules
     }
 
     /**
+     * Can a rule read the rules of another field through the validator? A
+     * custom extension can, and so can a validator-aware rule object from
+     * outside Laravel and this package. Laravel's own validator-aware rules
+     * and the fluent rules do not read the rules of other fields.
+     *
+     * @param  array<string, mixed>  $rules
+     */
+    public static function readsOtherRules(array $rules): bool
+    {
+        foreach ($rules as $rule) {
+            $parts = is_array($rule) ? $rule : [$rule];
+
+            foreach ($parts as $part) {
+                if ($part instanceof ValidatorAwareRule && ! str_starts_with($part::class, 'Illuminate\\Validation\\Rules\\') && ! str_starts_with($part::class, 'SanderMuller\\FluentValidation\\Rules\\')) {
+                    return true;
+                }
+            }
+
+            $named = is_array($rule) ? array_filter($rule, static fn (mixed $part): bool => ! is_object($part)) : (is_object($rule) ? [] : $rule);
+
+            foreach (self::parts($named) ?? [] as [$name]) {
+                if ($name !== '' && ! method_exists(BaseValidator::class, 'validate' . $name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The fields that the dependent rules in one field's rule name.
      *
      * @return list<string>
@@ -77,6 +108,7 @@ final readonly class FieldLocalRules
      * The slow rules, plus the rules of each field they name that holds a
      * rule Laravel reads from it. Those fields may pass their fast checks,
      * but Laravel's validator for the slow rules still needs their rules.
+     * All rules, when a slow rule can read the rules of any field.
      *
      * @param  array<string, mixed>  $slowRules
      * @param  array<string, mixed>  $rules  all rules of the item
@@ -86,6 +118,10 @@ final readonly class FieldLocalRules
     {
         if ($slowRules === []) {
             return $slowRules;
+        }
+
+        if (self::readsOtherRules($slowRules)) {
+            return $rules;
         }
 
         $readable = array_filter(array_diff_key($rules, $slowRules), self::hasRuleReadByDependents(...));
