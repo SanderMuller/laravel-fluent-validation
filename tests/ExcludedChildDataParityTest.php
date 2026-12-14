@@ -304,15 +304,14 @@ it('keeps the exclusions of an earlier run after setData, as Laravel does', func
         DataReadingRule::$reads = [];
         $passes = $validator->passes();
 
-        return [[$passes, $validator->errors()->toArray(), DataReadingRule::$reads, $validator->getData()], $passes ? $validator->validated() : null];
+        return [$passes, $validator->errors()->toArray(), DataReadingRule::$reads, $validator->getData(), $passes ? $validator->validated() : null];
     };
 
-    [$ours, $oursValidated] = $runAfterSetData(new class ($first, $rules) extends FluentValidator {});
-    [$native, $nativeValidated] = $runAfterSetData(ValidatorFacade::make($first, $rules));
+    // The factory leaves out unvalidated array keys; a validator made with `new` keeps them.
+    $fluentValidator = new class ($first, $rules) extends FluentValidator {};
+    $fluentValidator->excludeUnvalidatedArrayKeys = true;
 
-    // validated() keeps the input order of the fields of an item, which is a separate difference.
-    expect($ours)->toBe($native)
-        ->and($oursValidated)->toEqual($nativeValidated);
+    expect($runAfterSetData($fluentValidator))->toBe($runAfterSetData(ValidatorFacade::make($first, $rules)));
 })->with([
     'exclude_unless' => [excludedChildDataRules('exclude_unless:items.*.type,a')],
     'excluded child after its excluded parent' => [excludedChildDataShapes()['excluded child after its excluded parent'][0]],
