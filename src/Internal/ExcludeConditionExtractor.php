@@ -67,6 +67,21 @@ final class ExcludeConditionExtractor
     }
 
     /**
+     * Is the rule one `exclude_unless` or `exclude_if` rule: a tuple, or a
+     * string that {@see extract()} parses, as the fluent excludeUnless()
+     * compiles to? A string with a pipe inside is one array element, where
+     * Laravel reads the pipe as part of a value, so it is not.
+     */
+    public static function isSingleExcludeRule(mixed $rule): bool
+    {
+        if (is_array($rule)) {
+            return in_array($rule[0] ?? null, self::ACTIONS, true);
+        }
+
+        return is_string($rule) && str_starts_with($rule, 'exclude_') && ! str_contains($rule, '|') && count(self::extract($rule)) === 1;
+    }
+
+    /**
      * {@see extract()}, or none when a rule that can fail comes before an
      * exclude rule: Laravel must then run the rules in order.
      *

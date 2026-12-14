@@ -533,6 +533,11 @@ class OptimizedValidator extends MemoizingValidator
             $rule = [$name, ...str_getcsv(substr((string) $rule, strlen($name) + 1), ',', '"', '\\')];
         }
 
+        // The conditional phase has evaluated the exclude rules.
+        if (ExcludeConditionExtractor::isSingleExcludeRule($rule)) {
+            return '';
+        }
+
         if (is_string($rule)) {
             return $rule;
         }
@@ -545,11 +550,6 @@ class OptimizedValidator extends MemoizingValidator
 
         if (! is_array($rule) || ! isset($rule[0]) || ! is_string($rule[0])) {
             return null;
-        }
-
-        // Exclude tuple — skip it (already evaluated).
-        if (in_array($rule[0], ['exclude_unless', 'exclude_if'], true)) {
-            return '';
         }
 
         $perAttribute = true;

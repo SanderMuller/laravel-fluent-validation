@@ -1,7 +1,5 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
@@ -17,6 +15,7 @@ use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\RuleSet;
 use SanderMuller\FluentValidation\Tests\Fixtures\PlayerActionType;
 use SanderMuller\FluentValidation\Tests\Fixtures\PlayerHistoryFormRequest;
+use SanderMuller\FluentValidation\Tests\Fixtures\RemainingRulesProbe;
 use SanderMuller\FluentValidation\Tests\Fixtures\RequiredPlayerHistoryFormRequest;
 use SanderMuller\FluentValidation\Tests\Fixtures\TestIntEnum;
 
@@ -165,59 +164,52 @@ it('fast-checks the enum action of an item that no other field reads', function 
 });
 
 /**
- * Records the action attributes that are still in the rules when Laravel's
- * loop reaches the probe field, which comes after them.
+ * @param  list<string>  $attributes
+ * @return list<string>
  */
-final class ActionRulesProbe implements ValidationRule, ValidatorAwareRule
+function playerActionAttributes(array $attributes): array
 {
-    /** @var list<string> */
-    public static array $seen = [];
-
-    private ?Validator $validator = null;
-
-    public function setValidator(Validator $validator): static
-    {
-        $this->validator = $validator;
-
-        return $this;
-    }
-
-    public function validate(string $attribute, mixed $value, Closure $fail): void
-    {
-        self::$seen = array_values(array_filter(
-            array_map(strval(...), array_keys($this->validator?->getRules() ?? [])),
-            static fn (string $key): bool => $key === 'action' || str_ends_with($key, '.action'),
-        ));
-    }
+    return array_values(array_filter($attributes, static fn (string $key): bool => $key === 'action' || str_ends_with($key, '.action')));
 }
 
 final class ProbedPlayerHistoryFormRequest extends PlayerHistoryFormRequest
 {
     public function schema(FluentSchema $rules): RuleSet
     {
-        return parent::schema($rules)->field('probe', ['required', new ActionRulesProbe()]);
+        return parent::schema($rules)->field('probe', ['required', new RemainingRulesProbe()]);
     }
 }
 
 it('fast-checks each enum action that no active field reads, beside invalid and protected actions', function (): void {
-    ActionRulesProbe::$seen = [];
+    RemainingRulesProbe::$seen = [];
     $data = playerHistoryPayload(10);
     $data['history'][1]['action'] = 'rewind';
+    $data['history'][3]['seek_from'] = 90000;
     $data['probe'] = 'x';
     $validator = playerHistoryValidator(playerHistoryRequest(ProbedPlayerHistoryFormRequest::class, $data));
 
     expect($validator)->not->toBeInstanceOf(PrevalidatedValidator::class)
         ->and($validator->passes())->toBeFalse()
-        ->and(array_keys($validator->errors()->toArray()))->toBe(['history.1.action'])
-        // Rows 3 to 6 (seek, mute, unmute, volume) have a field that reads the action.
-        ->and(ActionRulesProbe::$seen)->toBe(['history.1.action', 'history.3.action', 'history.4.action', 'history.5.action', 'history.6.action']);
+        ->and(array_keys($validator->errors()->toArray()))->toBe(['history.1.action', 'history.3.seek_from'])
+        // The seek_from of row 3 fails its check, and it reads the action of row 3.
+        ->and(playerActionAttributes(RemainingRulesProbe::$seen))->toBe(['history.1.action', 'history.3.action']);
 });
 
 it('leaves an enum action to Laravel while a field that reads it is validated', function (): void {
-    $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, playerHistoryPayload(3, ['seek'])));
+    $data = playerHistoryPayload(3, ['seek']);
+    $data['history'][1]['seek_to'] = -1;
+    $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, $data));
+
+    expect($validator->passes())->toBeFalse()
+        ->and(array_keys($validator->errors()->toArray()))->toBe(['history.1.seek_to'])
+        ->and(enumRuleHasValidator(playerActionEnumRule($validator)))->toBeTrue();
+});
+
+it('fast-checks an enum action once the fields that read it pass their checks', function (): void {
+    $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, playerHistoryPayload(8, ['seek', 'mute', 'unmute', 'volume'])));
 
     expect($validator->passes())->toBeTrue()
-        ->and(enumRuleHasValidator(playerActionEnumRule($validator)))->toBeTrue();
+        ->and(enumRuleHasValidator(playerActionEnumRule($validator)))->toBeFalse();
 });
 
 it('leaves an unknown enum action to Laravel', function (): void {
@@ -395,8 +387,8 @@ it('fast-checks a required enum field at the top level', function (mixed $action
         $data['action'] = $action;
     }
 
-    ActionRulesProbe::$seen = [];
-    EnumFallbackRequest::$testRules = [...$rules, 'probe' => ['required', new ActionRulesProbe()]];
+    RemainingRulesProbe::$seen = [];
+    EnumFallbackRequest::$testRules = [...$rules, 'probe' => ['required', new RemainingRulesProbe()]];
     $request = EnumFallbackRequest::createFrom(Request::create('/test', 'POST'));
     $request->replace($data);
     $request->setContainer(app());
@@ -413,7 +405,7 @@ it('fast-checks a required enum field at the top level', function (mixed $action
     $nativeOutcome = $native->fails() ? ['errors' => $native->errors()->toArray(), 'failed' => $native->failed()] : ['validated' => $native->validated()];
 
     expect($outcome)->toBe($nativeOutcome)
-        ->and(ActionRulesProbe::$seen)->toBe($fastChecked ? [] : ['action']);
+        ->and(playerActionAttributes(RemainingRulesProbe::$seen))->toBe($fastChecked ? [] : ['action']);
 })->with([
     'valid' => ['play', true],
     'upper case' => ['PLAY', false],
