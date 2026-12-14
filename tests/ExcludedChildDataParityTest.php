@@ -1,0 +1,269 @@
+<?php declare(strict_types=1);
+
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\ValidatorAwareRule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\FluentFormRequest;
+use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
+use SanderMuller\FluentValidation\OptimizedValidator;
+
+// =========================================================================
+// Laravel removes the data of a field below an excluded field when its loop
+// reaches that field. A later rule reads the data without it: a rule that
+// reads getData(), and a rule such as required_with that reads another field.
+// =========================================================================
+
+final class DataReadingRule implements ValidationRule, ValidatorAwareRule
+{
+    /** @var list<array{string, mixed}> */
+    public static array $reads = [];
+
+    private ?Validator $validator = null;
+
+    public function setValidator(Validator $validator): static
+    {
+        $this->validator = $validator;
+
+        return $this;
+    }
+
+    public function validate(string $attribute, mixed $value, Closure $fail): void
+    {
+        self::$reads[] = [$attribute, $this->validator?->getData()['items'] ?? null];
+    }
+}
+
+final class DataReadingRequest extends FluentFormRequest
+{
+    /** @var array<string, mixed> */
+    public static array $testRules = [];
+
+    public static bool $stopOnFirst = false;
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        $this->stopOnFirstFailure = self::$stopOnFirst;
+
+        return self::$testRules;
+    }
+}
+
+/**
+ * @param  string|array<array-key, mixed>  $exclude  an exclude rule as a string or as a tuple
+ * @return array<string, mixed>
+ */
+function excludedChildDataRules(string|array $exclude): array
+{
+    return [
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.flag' => 'nullable|integer',
+        'items.*.details' => is_array($exclude) ? ['nullable', $exclude, 'array'] : 'nullable|' . $exclude . '|array',
+        'items.*.details.message' => 'nullable|string',
+        'items.*.details.tags' => 'nullable|array',
+        'items.*.details.tags.*' => 'string',
+        'items.*.other' => 'required_with:items.*.details.message',
+        'items.*.check' => ['required', new DataReadingRule()],
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function excludedChildDataPayload(): array
+{
+    return ['items' => [
+        ['type' => 'b', 'flag' => 1, 'check' => 1, 'details' => ['message' => 'm', 'tags' => ['t']]],
+        ['type' => 'a', 'other' => 'o', 'check' => 1, 'details' => ['message' => 'm', 'tags' => ['t']]],
+        ['type' => 'a', 'check' => 1, 'details' => ['message' => 'm']],
+    ]];
+}
+
+/**
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ * @return array<string, mixed>
+ */
+function excludedChildDataNativeOutcome(array $rules, array $data, bool $stopOnFirstFailure): array
+{
+    DataReadingRule::$reads = [];
+    $validator = validator($data, $rules)->stopOnFirstFailure($stopOnFirstFailure);
+    $outcome = $validator->fails() ? ['errors' => $validator->errors()->toArray()] : ['validated' => $validator->validated()];
+
+    return [...$outcome, 'reads' => DataReadingRule::$reads];
+}
+
+/**
+ * @return array<string, array{string|list<string>}>
+ */
+function excludedChildDataExcludes(): array
+{
+    return [
+        'exclude_unless' => ['exclude_unless:items.*.type,a'],
+        'exclude_if' => ['exclude_if:items.*.type,b'],
+        'Laravel decides, exclude_with' => ['exclude_with:items.*.flag'],
+        'tuple exclude_unless' => [['exclude_unless', 'items.*.type', 'a']],
+        'Laravel decides, tuple exclude_with' => [['exclude_with', 'items.*.flag']],
+    ];
+}
+
+it('removes the data below an excluded field when the loop of a form request reaches it', function (string|array $exclude, bool $stopOnFirstFailure): void {
+    $rules = excludedChildDataRules($exclude);
+    $data = excludedChildDataPayload();
+
+    DataReadingRule::$reads = [];
+    DataReadingRequest::$testRules = $rules;
+    DataReadingRequest::$stopOnFirst = $stopOnFirstFailure;
+    $request = bootFormRequest(new DataReadingRequest(), $data);
+
+    expect((fn () => $this->getValidatorInstance())->call($request))->toBeInstanceOf(OptimizedValidator::class)->not->toBeInstanceOf(PrevalidatedValidator::class);
+
+    try {
+        $request->validateResolved();
+        $outcome = ['validated' => $request->validated()];
+    } catch (ValidationException $validationException) {
+        $outcome = ['errors' => $validationException->errors()];
+    }
+
+    expect([...$outcome, 'reads' => DataReadingRule::$reads])->toBe(excludedChildDataNativeOutcome($rules, $data, $stopOnFirstFailure));
+})->with(excludedChildDataExcludes())->with([
+    'all failures' => [false],
+    'stop on first failure' => [true],
+]);
+
+it('removes the data below an excluded field when the loop of FluentValidator reaches it', function (string|array $exclude, bool $stopOnFirstFailure): void {
+    $rules = excludedChildDataRules($exclude);
+    $data = excludedChildDataPayload();
+
+    DataReadingRule::$reads = [];
+    $validator = (new class ($data, $rules) extends FluentValidator {})->stopOnFirstFailure($stopOnFirstFailure);
+    $outcome = $validator->fails() ? ['errors' => $validator->errors()->toArray()] : ['validated' => $validator->validated()];
+
+    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
+        ->and([...$outcome, 'reads' => DataReadingRule::$reads])->toBe(excludedChildDataNativeOutcome($rules, $data, $stopOnFirstFailure));
+})->with(excludedChildDataExcludes())->with([
+    'all failures' => [false],
+    'stop on first failure' => [true],
+]);
+
+/**
+ * @return array<string, array{array<string, mixed>, array<string, mixed>}>
+ */
+function excludedChildDataShapes(): array
+{
+    $data = excludedChildDataPayload();
+
+    return [
+        'excluded child before its excluded parent' => [[
+            'items' => 'array',
+            'items.*.type' => 'required|string|in:a,b',
+            'items.*.details.message' => 'nullable|exclude_unless:items.*.type,a|string',
+            'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+            'items.*.details.tags' => 'nullable|exclude_unless:items.*.type,a|array',
+            'items.*.other' => 'required_with:items.*.details.tags',
+            'items.*.check' => ['required', new DataReadingRule()],
+        ], $data],
+        'excluded child after its excluded parent' => [[
+            'items' => 'array',
+            'items.*.type' => 'required|string|in:a,b',
+            'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+            'items.*.details.message' => 'nullable|exclude_unless:items.*.type,a|string',
+            'items.*.other' => 'required_with:items.*.details.message',
+            'items.*.check' => ['required', new DataReadingRule()],
+        ], $data],
+        'top-level parent that Laravel decides' => [[
+            'flag' => 'nullable|integer',
+            'details' => 'nullable|exclude_with:flag|array',
+            'details.message' => 'nullable|string',
+            'other' => 'required_with:details.message',
+            'items' => 'array',
+            'items.*.check' => ['required', new DataReadingRule()],
+        ], ['flag' => 1, 'details' => ['message' => 'm'], 'items' => [['check' => 1]]]],
+        'top-level parent' => [[
+            'type' => 'required|in:a,b',
+            'details' => 'nullable|exclude_unless:type,a|array',
+            'details.message' => 'nullable|string',
+            'other' => 'required_with:details.message',
+            'items' => 'array',
+            'items.*.check' => ['required', new DataReadingRule()],
+        ], ['type' => 'b', 'details' => ['message' => 'm'], 'items' => [['check' => 1]]]],
+    ];
+}
+
+it('removes the data below an excluded field as Laravel does for each shape', function (array $rules, array $data, bool $stopOnFirstFailure, bool $fluentValidator): void {
+    $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
+    $data = array_combine(array_map(strval(...), array_keys($data)), $data);
+    DataReadingRule::$reads = [];
+
+    if ($fluentValidator) {
+        // FluentValidator keeps unvalidated item keys in validated(), see KnownDifferencesTest.
+        $validator = (new class ($data, $rules) extends FluentValidator {})->stopOnFirstFailure($stopOnFirstFailure);
+        $validator->passes();
+        $outcome = ['errors' => $validator->errors()->toArray(), 'reads' => DataReadingRule::$reads];
+        $native = excludedChildDataNativeOutcome($rules, $data, $stopOnFirstFailure);
+
+        expect($outcome)->toBe(['errors' => $native['errors'] ?? [], 'reads' => $native['reads']]);
+
+        return;
+    }
+
+    DataReadingRequest::$testRules = $rules;
+    DataReadingRequest::$stopOnFirst = $stopOnFirstFailure;
+    $request = bootFormRequest(new DataReadingRequest(), $data);
+
+    try {
+        $request->validateResolved();
+        $outcome = ['validated' => $request->validated()];
+    } catch (ValidationException $validationException) {
+        $outcome = ['errors' => $validationException->errors()];
+    }
+
+    expect([...$outcome, 'reads' => DataReadingRule::$reads])->toBe(excludedChildDataNativeOutcome($rules, $data, $stopOnFirstFailure));
+})->with(excludedChildDataShapes())->with([
+    'all failures' => [false],
+    'stop on first failure' => [true],
+])->with([
+    'form request' => [false],
+    'FluentValidator' => [true],
+]);
+
+it('gives a dependent rule on a field below an excluded field the result of Laravel', function (string $dependentRule, bool $stopOnFirstFailure): void {
+    $rules = [
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
+        'items.*.details.message' => 'nullable|string',
+        'items.*.other' => $dependentRule,
+        'items.*.check' => ['required', new DataReadingRule()],
+    ];
+    $data = ['items' => [
+        ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm']],
+        ['type' => 'a', 'check' => 1, 'details' => ['message' => 'm'], 'other' => 'o'],
+    ]];
+
+    DataReadingRule::$reads = [];
+    DataReadingRequest::$testRules = $rules;
+    DataReadingRequest::$stopOnFirst = $stopOnFirstFailure;
+    $request = bootFormRequest(new DataReadingRequest(), $data);
+
+    try {
+        $request->validateResolved();
+        $outcome = ['validated' => $request->validated()];
+    } catch (ValidationException $validationException) {
+        $outcome = ['errors' => $validationException->errors()];
+    }
+
+    expect([...$outcome, 'reads' => DataReadingRule::$reads])->toBe(excludedChildDataNativeOutcome($rules, $data, $stopOnFirstFailure));
+})->with([
+    'required_with' => ['nullable|required_with:items.*.details.message'],
+    'required_without' => ['required_without:items.*.details.message'],
+    'required_if' => ['required_if:items.*.details.message,m'],
+    'required_unless' => ['required_unless:items.*.details.message,m'],
+    'exclude_unless' => ['exclude_unless:items.*.details.message,m|required|string'],
+])->with([
+    'all failures' => [false],
+    'stop on first failure' => [true],
+]);

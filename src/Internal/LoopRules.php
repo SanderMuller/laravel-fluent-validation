@@ -2,8 +2,6 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Illuminate\Validation\Validator;
-
 /**
  * The rules that code in Laravel's loop reads through the optimized
  * validator, which takes fast-checked and excluded attributes out of that
@@ -32,6 +30,11 @@ final class LoopRules
     /** @var array<array-key, mixed>|null */
     private ?array $view = null;
 
+    /** The attribute that the loop reached last. */
+    private ?string $current = null;
+
+    private ?LoopDescendants $descendants = null;
+
     /**
      * @param  array<array-key, mixed>  $rulesBeforeFastChecks
      * @param  array<string, mixed>  $rulesBeforeExclusion
@@ -47,13 +50,30 @@ final class LoopRules
         private readonly array $excludedBeforeLoop,
     ) {}
 
+    public function withDescendants(?LoopDescendants $descendants): void
+    {
+        $this->descendants = $descendants;
+    }
+
     /**
-     * @param  Validator  $validator  the validator whose loop reads the rules
+     * Laravel's loop reached the attribute.
+     */
+    public function reach(string $attribute): void
+    {
+        if ($attribute !== $this->current) {
+            $this->current = $attribute;
+            $this->descendants?->reach($attribute);
+        }
+    }
+
+    /**
      * @param  array<array-key, mixed>  $excludeAttributes  the attributes Laravel excluded so far
      * @return array<array-key, mixed>
      */
-    public function read(Validator $validator, array $excludeAttributes): array
+    public function read(array $excludeAttributes): array
     {
+        $current = $this->current;
+
         $rules = $this->rules ??= $this->buildRules();
         $excluded = $excludeAttributes + array_fill_keys($this->excludedAttributes, true);
 
@@ -61,8 +81,6 @@ final class LoopRules
         if ($excluded === []) {
             return $rules;
         }
-
-        $current = $this->attributeInLoop($validator);
 
         if ($current === null || ! isset($this->positions[$current])) {
             return $this->view ??= array_diff_key($rules, $this->removed);
@@ -114,21 +132,5 @@ final class LoopRules
         }
 
         return false;
-    }
-
-    /**
-     * The attribute that the loop of the validator validates now. The read
-     * comes from a rule, an extension or Laravel itself, inside that
-     * validator's validateAttribute(), also through a nested validator.
-     */
-    private function attributeInLoop(Validator $validator): ?string
-    {
-        foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT) as $frame) {
-            if ($frame['function'] === 'validateAttribute' && ($frame['object'] ?? null) === $validator && is_string($frame['args'][0] ?? null)) {
-                return $frame['args'][0];
-            }
-        }
-
-        return null;
     }
 }
