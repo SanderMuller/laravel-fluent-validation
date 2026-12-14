@@ -1,11 +1,7 @@
 <?php declare(strict_types=1);
-
-use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\RuleSet;
 use SanderMuller\FluentValidation\Tests\Fixtures\DeclaresFluentRules;
@@ -74,57 +70,4 @@ it('keeps the item order of the input in RuleSet, where Laravel sets the items t
 
     expect(validator($data, $rules)->validated())->toBe(['items' => [1 => ['b' => 3, 'a' => 2], 0 => ['a' => 1]]])
         ->and(RuleSet::from($rules)->check($data)->validated())->toBe(['items' => [['a' => 1], ['a' => 2, 'b' => 3]]]);
-});
-
-final class LoopRulesReader implements ValidationRule, ValidatorAwareRule
-{
-    /** @var list<list<string>> */
-    public static array $reads = [];
-
-    private ?Validator $validator = null;
-
-    public function setValidator(Validator $validator): static
-    {
-        $this->validator = $validator;
-
-        return $this;
-    }
-
-    public function validate(string $attribute, mixed $value, Closure $fail): void
-    {
-        self::$reads[] = array_map(strval(...), array_keys($this->validator?->getRules() ?? []));
-    }
-}
-
-final class LoopRulesReaderRequest extends FluentFormRequest
-{
-    /** @var array<string, mixed> */
-    public static array $testRules = [];
-
-    /** @return array<string, mixed> */
-    public function rules(): array
-    {
-        return self::$testRules;
-    }
-}
-
-it('keeps the child of an excluded field in the rules that a rule reads in the loop, where Laravel removes it when its loop reaches it', function (): void {
-    $rules = [
-        'items' => 'array',
-        'items.*.type' => 'required|string|in:a,b',
-        'items.*.details' => 'nullable|exclude_unless:items.*.type,a|array',
-        'items.*.details.message' => ['nullable', 'string', new LoopRulesReader()],
-    ];
-    $data = ['items' => [['type' => 'b', 'details' => ['message' => 'm']], ['type' => 'a', 'details' => ['message' => 'm']]]];
-
-    LoopRulesReader::$reads = [];
-    validator($data, $rules)->passes();
-    $native = LoopRulesReader::$reads;
-
-    LoopRulesReader::$reads = [];
-    LoopRulesReaderRequest::$testRules = $rules;
-    bootFormRequest(new LoopRulesReaderRequest(), $data)->validateResolved();
-
-    expect($native)->toBe([['items', 'items.0.type', 'items.1.type', 'items.0.details', 'items.1.details', 'items.1.details.message']])
-        ->and(LoopRulesReader::$reads)->toBe([['items', 'items.0.type', 'items.1.type', 'items.0.details', 'items.1.details', 'items.0.details.message', 'items.1.details.message']]);
 });
