@@ -3,7 +3,6 @@
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\ValidationException;
@@ -23,14 +22,6 @@ use SanderMuller\FluentValidation\Tests\Fixtures\TestIntEnum;
 // A form request that RuleSet does not validate first falls back to the
 // optimized wildcard validator. Its fast checks cover Laravel's enum rule.
 // =========================================================================
-
-beforeEach(function (): void {
-    Date::setTestNow('2026-06-01 12:00:00');
-});
-
-afterEach(function (): void {
-    Date::setTestNow();
-});
 
 /**
  * @param  class-string<PlayerHistoryFormRequest>  $class
@@ -57,8 +48,8 @@ function playerHistoryValidator(FormRequest $request): Validator
 }
 
 /**
- * The enum rule object of the action field. Laravel gives it the validator
- * only when its own loop validates an action.
+ * Laravel gives the enum rule the validator only when its own loop
+ * validates an action.
  */
 function playerActionEnumRule(Validator $validator): Enum
 {
@@ -319,6 +310,17 @@ final class EnumFallbackRequest extends FluentFormRequest
     }
 }
 
+/**
+ * Fails in strict mode, which it reads from the data of the validator.
+ */
+final class ModeAwarePlayerEnumRule extends Enum
+{
+    public function passes($attribute, $value): bool
+    {
+        return parent::passes($attribute, $value) && ($this->validator?->getData()['mode'] ?? null) !== 'strict';
+    }
+}
+
 final class LenientPlayerEnumRule extends Enum
 {
     public function passes($attribute, $value): bool
@@ -343,6 +345,7 @@ function enumRuleVariants(): array
         'nullable' => [fn (): array => ['nullable', 'string', new Enum(PlayerActionType::class)], false],
         'sometimes' => [fn (): array => ['sometimes', 'string', new Enum(PlayerActionType::class)], false],
         'subclass' => [fn (): array => ['required', 'string', new LenientPlayerEnumRule(PlayerActionType::class)], false],
+        'subclass that reads the validator' => [fn (): array => ['required', 'string', new ModeAwarePlayerEnumRule(PlayerActionType::class)], false],
         'enum beside a rule object' => [fn (): array => ['required', 'string', new Enum(PlayerActionType::class), static function (string $attribute, mixed $value, Closure $fail): void {}], false],
     ];
 }
@@ -357,6 +360,8 @@ it('gives the result of Laravel for each enum rule variant', function (Closure $
     $items[] = ['note' => 'without action'];
 
     foreach ([['items' => $items], ...array_map(static fn (array $item): array => ['items' => [$item, ['action' => 'play', 'note' => 'n']]], $items)] as $data) {
+        // A rule that reads the validator fails in this mode.
+        $data['mode'] = 'strict';
         EnumFallbackRequest::$testRules = ['items' => 'array', 'items.*.action' => $rule(), 'items.*.note' => 'nullable|string'];
         $request = EnumFallbackRequest::createFrom(Request::create('/test', 'POST'));
         $request->replace($data);

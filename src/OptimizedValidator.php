@@ -24,8 +24,8 @@ use Stringable;
  * method dispatch, and error formatting entirely — yielding significant
  * speedups on large arrays (hundreds/thousands of items).
  *
- * Ineligible attributes (object rules, date comparisons, cross-field
- * references, etc.) fall through to parent::validateAttribute() transparently
+ * Ineligible attributes (most rule objects, field references, `size`,
+ * and so on) fall through to parent::validateAttribute() transparently
  * — and, via {@see MemoizingValidator}, their rule-string parsing is memoized
  * across the whole worker, so the residual slow path is cheaper too.
  */
@@ -45,10 +45,10 @@ class OptimizedValidator extends MemoizingValidator
     /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none or after the run */
     private array $rulesBeforeExclusion = [];
 
-    /** @var array<array-key, mixed>|null the rules when Laravel's loop started, before the fast checks removed some, null outside the loop */
-    private ?array $rulesOfLoop = null;
+    /** @var array<array-key, mixed>|null in Laravel's loop, the rules from before the fast checks, null outside the loop */
+    private ?array $rulesBeforeFastChecks = null;
 
-    /** @var array<array-key, mixed>|null {@see self::$rulesOfLoop} with the excluded rules, as code in the loop reads them */
+    /** @var array<array-key, mixed>|null {@see self::$rulesBeforeFastChecks} with the excluded rules, as code in the loop reads them */
     private ?array $rulesReadInLoop = null;
 
     /**
@@ -98,7 +98,7 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function getRules(): array
     {
-        if ($this->rulesOfLoop !== null) {
+        if ($this->rulesBeforeFastChecks !== null) {
             return $this->rulesReadInLoop();
         }
 
@@ -112,7 +112,7 @@ class OptimizedValidator extends MemoizingValidator
      */
     public function getRulesWithoutPlaceholders(): array
     {
-        if ($this->rulesOfLoop !== null) {
+        if ($this->rulesBeforeFastChecks !== null) {
             // Laravel's loop iterates its own copy of the rules.
             $rules = $this->rules;
             $this->rules = $this->rulesReadInLoop();
@@ -130,8 +130,8 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * In the loop, a rule of an attribute that left the loop's rules, as
-     * Laravel holds it there. hasRule() reads it through this method.
+     * In Laravel's loop, also the rule of an attribute that a fast check or an
+     * exclusion took out of the loop. hasRule() reads through this method.
      *
      * @param  string  $attribute
      * @param  string|array<array-key, mixed>  $rules
@@ -139,11 +139,10 @@ class OptimizedValidator extends MemoizingValidator
      */
     protected function getRule($attribute, $rules): ?array
     {
-        if ($this->rulesOfLoop === null || array_key_exists($attribute, $this->rules)) {
+        if ($this->rulesBeforeFastChecks === null || array_key_exists($attribute, $this->rules)) {
             return parent::getRule($attribute, $rules);
         }
 
-        // Laravel's loop iterates its own copy of the rules.
         $loopRules = $this->rules;
         $this->rules = $this->rulesReadInLoop();
 
@@ -155,15 +154,17 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * The rules that a rule or an extension reads through the validator in
-     * Laravel's loop. Laravel holds the rules of every attribute there, also
-     * of an excluded one, until its loop ends. Reading them changes nothing.
+     * The rules that code in Laravel's loop reads through the validator: the
+     * rules from before the fast checks, with the excluded ones. Laravel also
+     * holds an excluded attribute until its loop ends. It removes a child of
+     * an excluded attribute when its loop reaches the child, which these rules
+     * do not follow. Reading them changes nothing.
      *
      * @return array<array-key, mixed>
      */
     private function rulesReadInLoop(): array
     {
-        return $this->rulesReadInLoop ??= ExcludedRules::restore($this->rulesOfLoop ?? [], $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
+        return $this->rulesReadInLoop ??= ExcludedRules::restore($this->rulesBeforeFastChecks ?? [], $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
     }
 
     /**
@@ -289,7 +290,7 @@ class OptimizedValidator extends MemoizingValidator
             return $this->finalizeWithoutParent();
         }
 
-        $this->rulesOfLoop = $originalRules;
+        $this->rulesBeforeFastChecks = $originalRules;
 
         try {
             return $this->passesBeforeAfterHooks($removedRules, $originalRules);
@@ -388,7 +389,7 @@ class OptimizedValidator extends MemoizingValidator
 
     private function endLoop(): void
     {
-        $this->rulesOfLoop = null;
+        $this->rulesBeforeFastChecks = null;
         $this->rulesReadInLoop = null;
     }
 
@@ -644,12 +645,10 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * Build fast-check closures from compiled rule strings.
-     * Returns closures keyed by wildcard pattern that accept a single value.
-     *
-     * Only string-only rules are eligible, and required rule lists with
-     * Laravel's own `Enum` rule. Other object rules, date comparisons,
-     * cross-field references, distinct, size/between are skipped.
+     * Value checks keyed by rule key, a wildcard pattern or a flat key. A rule
+     * gets one when {@see plainRuleString()} accepts it and FastCheckCompiler
+     * compiles it, or when it is a required list of rule strings with
+     * Laravel's own `Enum` rule.
      *
      * @param  array<string, mixed>  $compiledRules  Compiled rules keyed by wildcard pattern
      * @return array<string, Closure(mixed): bool>

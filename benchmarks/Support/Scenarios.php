@@ -173,11 +173,7 @@ final class Scenarios
         return ['tags' => array_map(static fn (int $i): string => 'tag-' . $i, range(1, $count))];
     }
 
-    /**
-     * Ticket items with a string-backed and an int-backed enum field.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function ticketRules(): array
     {
         return [

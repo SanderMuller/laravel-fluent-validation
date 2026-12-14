@@ -1,7 +1,5 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Http\Request;
-use Illuminate\Routing\Redirector;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentRule;
@@ -43,10 +41,7 @@ function stringExcludeRequestOutcome(array $rules, array $data, bool $stopOnFirs
     RemainingRulesProbe::$seen = [];
     StringExcludeRequest::$testRules = [...$rules, 'probe' => ['required', new RemainingRulesProbe()]];
     StringExcludeRequest::$stopOnFirst = $stopOnFirstFailure;
-    $request = StringExcludeRequest::createFrom(Request::create('/test', 'POST'));
-    $request->replace([...$data, 'probe' => 'x']);
-    $request->setContainer(app());
-    $request->setRedirector(resolve(Redirector::class));
+    $request = bootFormRequest(new StringExcludeRequest(), [...$data, 'probe' => 'x']);
 
     expect((fn () => $this->getValidatorInstance())->call($request))->toBeInstanceOf(OptimizedValidator::class)->not->toBeInstanceOf(PrevalidatedValidator::class);
 
@@ -75,8 +70,6 @@ function stringExcludeNativeOutcome(array $rules, array $data, bool $stopOnFirst
 }
 
 /**
- * The rules of the item type, with the given rules after them.
- *
  * @param  array<array-key, mixed>  $rules
  * @return array<string, mixed>
  */
@@ -125,6 +118,8 @@ function stringExcludeParityRules(): array
         'quoted value' => [['items.*.price' => 'nullable|exclude_unless:items.*.type,"a"|numeric']],
         'boolean dependency' => [['items.*.flag' => 'boolean', 'items.*.price' => 'nullable|exclude_if:items.*.flag,true|numeric']],
         'fluent excludeIf' => [['items.*.price' => FluentRule::numeric()->excludeIf('items.*.type', 'b')->min(1)]],
+        'beside exclude_with' => [['items.*.price' => 'nullable|exclude_unless:items.*.type,a|exclude_with:items.*.flag|numeric']],
+        'beside exclude_without' => [['items.*.price' => 'nullable|exclude_unless:items.*.type,a|exclude_without:items.*.flag|numeric']],
     ];
 }
 

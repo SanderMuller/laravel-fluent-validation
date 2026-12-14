@@ -1,9 +1,8 @@
 <?php declare(strict_types=1);
 
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
-use Illuminate\Http\Request;
-use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +19,8 @@ use SanderMuller\FluentValidation\Tests\Fixtures\RemainingRulesProbe;
 // A rule that reads the rules through the validator during Laravel's loop
 // gets the rules that Laravel holds there, also in the optimized validator,
 // which takes fast-checked and excluded attributes out of the loop. The read
-// changes nothing: the data of an excluded attribute still goes.
+// changes nothing: the data of an excluded attribute still goes. A child of
+// an excluded attribute is the exception, see KnownDifferencesTest.
 // =========================================================================
 
 final class RulesReadingRule implements ValidationRule, ValidatorAwareRule
@@ -84,10 +84,7 @@ function rulesReadingRequestOutcome(array $rules, array $data, bool $stopOnFirst
     RulesReadingRule::$reads = [];
     RulesReadingRequest::$testRules = $rules;
     RulesReadingRequest::$stopOnFirst = $stopOnFirstFailure;
-    $request = RulesReadingRequest::createFrom(Request::create('/test', 'POST'));
-    $request->replace($data);
-    $request->setContainer(app());
-    $request->setRedirector(resolve(Redirector::class));
+    $request = bootFormRequest(new RulesReadingRequest(), $data);
 
     expect((fn () => $this->getValidatorInstance())->call($request))->toBeInstanceOf(OptimizedValidator::class)->not->toBeInstanceOf(PrevalidatedValidator::class);
 
@@ -192,3 +189,91 @@ it('gives an extension that reads the rules in the loop what Laravel gives it', 
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);
+
+final class AfterHookReadingRequest extends FluentFormRequest
+{
+    /** @var array<string, mixed> */
+    public static array $testRules = [];
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return self::$testRules;
+    }
+
+    /** @return list<Closure(Validator): void> */
+    public function after(): array
+    {
+        return [recordRulesAfterLoop(...)];
+    }
+}
+
+function recordRulesAfterLoop(Validator $validator): void
+{
+    RulesReadingRule::$reads[] = [
+        array_map(strval(...), array_keys($validator->getRules())),
+        array_map(strval(...), array_keys($validator->getRulesWithoutPlaceholders())),
+        ['items.1.price:Numeric' => $validator->hasRule('items.1.price', 'Numeric')],
+    ];
+}
+
+it('gives an after hook the rules that Laravel holds after its loop', function (array $data): void {
+    $rules = [
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.price' => 'nullable|exclude_unless:items.*.type,a|numeric',
+        'items.*.name' => 'required|string',
+    ];
+
+    RulesReadingRule::$reads = [];
+    AfterHookReadingRequest::$testRules = $rules;
+    $request = bootFormRequest(new AfterHookReadingRequest(), $data);
+
+    expect((fn () => $this->getValidatorInstance())->call($request))->toBeInstanceOf(OptimizedValidator::class)->not->toBeInstanceOf(PrevalidatedValidator::class);
+
+    try {
+        $request->validateResolved();
+        $outcome = ['validated' => $request->validated()];
+    } catch (ValidationException $validationException) {
+        $outcome = ['errors' => $validationException->errors()];
+    }
+
+    $outcome['reads'] = RulesReadingRule::$reads;
+
+    RulesReadingRule::$reads = [];
+    $native = validator($data, $rules)->after(recordRulesAfterLoop(...));
+    $nativeOutcome = $native->fails() ? ['errors' => $native->errors()->toArray()] : ['validated' => $native->validated()];
+    $nativeOutcome['reads'] = RulesReadingRule::$reads;
+
+    expect($outcome)->toBe($nativeOutcome);
+})->with([
+    'all items pass' => [['items' => [['type' => 'a', 'price' => 1, 'name' => 'n'], ['type' => 'b', 'price' => 'x', 'name' => 'n']]]],
+    'an item fails' => [['items' => [['type' => 'a', 'price' => 'x', 'name' => 'n'], ['type' => 'b', 'price' => 'x', 'name' => 'n']]]],
+]);
+
+it('gives a rule the rules of each run when the validator runs again', function (): void {
+    $rules = [
+        'items' => 'array',
+        'items.*.type' => 'required|string|in:a,b',
+        'items.*.price' => 'nullable|exclude_unless:items.*.type,a|numeric',
+        'probe' => ['required', new RulesReadingRule()],
+    ];
+    $data = ['items' => [['type' => 'a', 'price' => 1], ['type' => 'b', 'price' => 'x']], 'probe' => 'x', 'extra' => 'e'];
+    RulesReadingRule::$asks = [['extra', 'Required']];
+    $run = static function (ValidatorContract $validator): array {
+        RulesReadingRule::$reads = [];
+        $validator->fails();
+        $validator->sometimes('extra', 'required', static fn (): bool => true);
+        $validator->fails();
+
+        return RulesReadingRule::$reads;
+    };
+
+    $request = bootFormRequest(new RulesReadingRequest(), $data);
+    RulesReadingRequest::$testRules = $rules;
+    RulesReadingRequest::$stopOnFirst = false;
+    $validator = (fn () => $this->getValidatorInstance())->call($request);
+
+    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
+        ->and($run($validator))->toBe($run(validator($data, $rules)));
+});

@@ -10,8 +10,8 @@ use SanderMuller\FluentValidation\RuleSet;
 
 /**
  * A history of player actions with an enum action field. Most other fields
- * pair requiredIf with excludeUnless on that action, so RuleSet does not
- * validate the request first.
+ * pair requiredIf with excludeUnless on that action. Laravel's enum rule is
+ * validator-aware, so RuleSet does not validate the request first.
  */
 class PlayerHistoryFormRequest extends FormRequest
 {

@@ -59,9 +59,9 @@ final class CustomRuleFastCheck
     /**
      * A check of one value for a rule list of strings and Laravel's own
      * `Enum` rule, such as `['required', 'string', new Enum(Status::class)]`,
-     * for the fast checks of the optimized wildcard validator. Those get the
-     * value without its key, so a missing field and null look the same. The
-     * list must hold `required`, which fails both.
+     * for the fast checks of the optimized validator. The check gets the
+     * value without its key. It takes only a list with `required`, so a
+     * missing field and null both fail it and go to Laravel.
      *
      * @return (Closure(mixed): bool)|null
      */
@@ -84,7 +84,7 @@ final class CustomRuleFastCheck
             }
         }
 
-        $valueCheck = $enums === [] ? null : FastCheckCompiler::compile(implode('|', $strings));
+        $valueCheck = FastCheckCompiler::compile(implode('|', $strings));
 
         if (! $valueCheck instanceof Closure) {
             return null;

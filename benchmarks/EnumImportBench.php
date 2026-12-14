@@ -6,6 +6,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use SanderMuller\FluentValidation\RuleSet;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\RelativeTolerance;
 use Tally\Attribute\Warmup;
@@ -61,6 +62,7 @@ final class EnumImportBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('tickets-500', instructions: '8.651M', cycles: '9.582M', memory: '42.73KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
@@ -72,6 +74,7 @@ final class EnumImportBench
      */
     #[DataProvider('size')]
     #[RelativeTolerance(1.0)]
+    #[ExpectedFor('tickets-500', instructions: '1.595B', cycles: '1.803B', memory: '960.3KiB')]
     public function benchNative(int $count): void
     {
         Scenarios::validateNative($this->nativeRules, $this->data);
