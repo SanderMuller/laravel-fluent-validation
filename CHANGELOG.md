@@ -2,6 +2,21 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.55.3 - 2026-12-14
+
+<!-- verified-sha: 89a103a80dd51a16969d2fedecbf81378d9efaf6 -->
+
+## Fixed
+
+- Fixed a false error or a false pass for a rule that points at a field below an excluded field. Laravel removes the data of that field when it reaches it, and `FluentValidator` and `FluentFormRequest` now do the same. This affected `required_with`, `required_without`, `required_if`, `required_unless`, `exclude_unless`, and a rule that calls `getData()`.
+- A rule that reads the rules through the validator during validation no longer gets the child of an excluded field once Laravel has removed it. This closes the difference that 1.55.2 listed.
+- Fixed `RuleSet` for an item field that Laravel's own exclude rule removes, such as `exclude_with`, `exclude_without`, `exclude` or `Rule::excludeIf()`. The field now leaves `validate()` and `check()->validated()`. Before, a later item could also skip its rules for that field, so an invalid value passed.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.55.2...1.55.3
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.55.2 - 2026-12-14
 
 <!-- verified-sha: 1e5bbfadae4f1df1fc73f9cfe6300ca8013b5f3a -->
