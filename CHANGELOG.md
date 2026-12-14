@@ -2,6 +2,25 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.55.2 - 2026-12-14
+
+<!-- verified-sha: 1e5bbfadae4f1df1fc73f9cfe6300ca8013b5f3a -->
+
+## Fixed
+
+- Fixed slow validation of a form request that does not validate in `RuleSet` first. Its required `->enum()` fields now use the fast checks. A field with an `->excludeUnless()` or `->excludeIf()` rule now uses them when the condition keeps the field. In a local run on a request with 250 items, the time went from 46 ms to 7 ms.
+- Fixed excluded data in `validated()` when a rule or an extension called `getRules()` on the validator during validation.
+- A rule that reads the rules through the validator during validation now gets the rules of every field, also of a field that passed its fast check. `hasRule()` and `getRulesWithoutPlaceholders()` give the same results. One difference stays: a child of an excluded field is still in these rules, where Laravel removes it when it reaches the child.
+
+## Docs
+
+- The performance page now covers the enum fast check outside `RuleSet`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.55.1...1.55.2
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.55.1 - 2026-12-14
 
 <!-- verified-sha: b6647c6e87ac6db8a3f9e1bcab0e14ba4b779efa -->
