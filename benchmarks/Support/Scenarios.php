@@ -173,6 +173,32 @@ final class Scenarios
         return ['tags' => array_map(static fn (int $i): string => 'tag-' . $i, range(1, $count))];
     }
 
+    /**
+     * Ticket items with a string-backed and an int-backed enum field.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ticketRules(): array
+    {
+        return [
+            'tickets' => FluentRule::array()->required()->each([
+                'subject' => FluentRule::string()->required()->max(255),
+                'status' => FluentRule::string()->required()->enum(TicketStatus::class),
+                'priority' => FluentRule::integer()->required()->enum(TicketPriority::class),
+            ]),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function ticketData(int $count): array
+    {
+        return ['tickets' => array_map(static fn (int $i): array => [
+            'subject' => "Ticket {$i}",
+            'status' => ['open', 'pending', 'resolved', 'closed'][$i % 4],
+            'priority' => $i % 4 + 1,
+        ], range(1, $count))];
+    }
+
     private const INTERACTION_TYPES = ['button', 'hotspot', 'scroll_area', 'image', 'chapter', 'menu', 'frame', 'text', 'iframe'];
 
     /** @return array<string, mixed> */
