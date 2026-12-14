@@ -238,3 +238,47 @@ it('leaves an object in the input unchanged when it removes an excluded field', 
 
     expect($meta)->toEqual((object) ['size' => 'x']);
 });
+
+/**
+ * @param  array<array-key, mixed>  $itemRules
+ */
+function expectNativeValidatedItems(array $itemRules): void
+{
+    $rules = [];
+
+    foreach ($itemRules as $key => $rule) {
+        $rules[(string) $key] = $rule;
+    }
+
+    $data = ['items' => [
+        ['type' => 'a', 'flag' => 1, 'size' => 1, 'note' => 'x'],
+        ['type' => 'b', 'size' => 2, 'note' => 'y'],
+        ['type' => 'a', 'size' => 3, 'note' => 'z'],
+    ]];
+    $expected = Validator::make($data, $rules)->validated();
+
+    expect(RuleSet::from($rules)->validate($data))->toBe($expected)
+        ->and(RuleSet::from($rules)->check($data)->validated())->toBe($expected);
+}
+
+it('leaves out an item field that Laravel excludes itself', function (array $rules): void {
+    expectNativeValidatedItems($rules);
+})->with([
+    'exclude_with' => [['items' => 'array', 'items.*.flag' => 'nullable|integer', 'items.*.note' => 'exclude_with:items.*.flag|string']],
+    'exclude_with on a field without rules' => [['items' => 'array', 'items.*.note' => 'exclude_with:items.*.flag|string']],
+    'exclude_without' => [['items' => 'array', 'items.*.note' => 'exclude_without:items.*.flag|string']],
+    'tuple exclude_with' => [['items' => 'array', 'items.*.flag' => 'nullable|integer', 'items.*.note' => [['exclude_with', 'items.*.flag'], 'string']]],
+    'exclude' => [['items' => 'array', 'items.*.type' => 'string', 'items.*.note' => 'exclude|string']],
+    'next to a field with a fast check' => [['items' => 'array', 'items.*.size' => 'required|integer', 'items.*.note' => 'exclude_with:items.*.flag|string']],
+    'next to an exclude_unless field' => [['items' => 'array', 'items.*.type' => 'required|in:a,b', 'items.*.size' => 'exclude_unless:items.*.type,a|integer', 'items.*.note' => 'exclude_with:items.*.flag|string']],
+    'next to an exclude_if field' => [['items' => 'array', 'items.*.type' => 'required|string', 'items.*.size' => 'exclude_if:items.*.type,b|integer', 'items.*.note' => 'exclude_without:items.*.flag|string']],
+]);
+
+it('validates the next item after Laravel excluded a field of an item', function (): void {
+    $rules = ['items' => 'array', 'items.*.note' => 'exclude_with:items.*.flag|integer'];
+    $data = ['items' => [['flag' => 1, 'note' => 'x'], ['note' => 'y']]];
+    $native = Validator::make($data, $rules);
+
+    expect($native->fails())->toBeTrue()
+        ->and(RuleSet::from($rules)->check($data)->errors()->toArray())->toBe($native->errors()->toArray());
+});

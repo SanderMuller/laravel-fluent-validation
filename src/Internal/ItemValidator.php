@@ -8,7 +8,6 @@ use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\MemoizingValidator;
-use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\PresenceConditionalReducer;
 use SanderMuller\FluentValidation\ValueConditionalReducer;
 
@@ -16,7 +15,7 @@ use SanderMuller\FluentValidation\ValueConditionalReducer;
  * Executes the per-item validation loop for a wildcard group. Applies
  * fast-check closures first, falling back to Laravel validators for
  * slow rules. Owns the dispatch cache (reduce rules once per distinct
- * dispatch-value) and the per-rule-shape validator cache (reuse
+ * dispatch-value) and, through {@see CachedItemValidators}, the per-rule-shape validator cache (reuse
  * `Validator` instances across items with the same effective rule set).
  *
  * @internal
@@ -55,8 +54,6 @@ final readonly class ItemValidator
         $byDispatch = [];
         /** @var array<string, array<string, mixed>> $laravelRulesByDispatch */
         $laravelRulesByDispatch = [];
-        /** @var array<string, BaseValidator> $validatorCache */
-        $validatorCache = [];
         /** @var array<string, list<string>> $errors */
         $errors = [];
 
@@ -70,6 +67,7 @@ final readonly class ItemValidator
             $batchVerifier = $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar);
         }
 
+        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier);
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {
@@ -106,21 +104,9 @@ final readonly class ItemValidator
                         continue;
                     }
 
-                    $cacheKey = $this->compiler->ruleCacheKey($reducedSlowRules);
+                    $failed = $validators->validate($reducedSlowRules, $itemData, $index, $names, $excludedFields);
 
-                    if (! isset($validatorCache[$cacheKey])) {
-                        $validatorCache[$cacheKey] = self::makeMemoizingValidator($itemData, $reducedSlowRules, $itemMessages, $itemAttributes);
-
-                        if ($batchVerifier instanceof PrecomputedPresenceVerifier) {
-                            $validatorCache[$cacheKey]->setPresenceVerifier($batchVerifier);
-                        }
-                    } else {
-                        $validatorCache[$cacheKey]->setData($itemData);
-                    }
-
-                    $names->forItem($validatorCache[$cacheKey], $index, $itemData);
-
-                    if (! $validatorCache[$cacheKey]->passes() && $this->errors->collectErrors($validatorCache[$cacheKey], $parent, $index, $isScalar, $errors, $this->stopAt)) {
+                    if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
                         return $errors;
                     }
 
@@ -130,21 +116,9 @@ final readonly class ItemValidator
 
             $effectiveRules = ($plan->laravelFields)($effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $itemData);
             $effectiveRules = $this->rulesForLaravel($effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $laravelRulesByDispatch);
-            $cacheKey = $this->compiler->ruleCacheKey($effectiveRules);
+            $failed = $validators->validate($effectiveRules, $itemData, $index, $names, $excludedFields);
 
-            if (! isset($validatorCache[$cacheKey])) {
-                $validatorCache[$cacheKey] = self::makeMemoizingValidator($itemData, $effectiveRules, $itemMessages, $itemAttributes);
-
-                if ($batchVerifier instanceof PrecomputedPresenceVerifier) {
-                    $validatorCache[$cacheKey]->setPresenceVerifier($batchVerifier);
-                }
-            } else {
-                $validatorCache[$cacheKey]->setData($itemData);
-            }
-
-            $names->forItem($validatorCache[$cacheKey], $index, $itemData);
-
-            if (! $validatorCache[$cacheKey]->passes() && $this->errors->collectErrors($validatorCache[$cacheKey], $parent, $index, $isScalar, $errors, $this->stopAt)) {
+            if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
                 return $errors;
             }
         }
