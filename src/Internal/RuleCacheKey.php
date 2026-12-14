@@ -12,7 +12,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * second item to reuse the first's (immutable) `Validator` and apply the
  * wrong rule chain.
  *
- * @internal Implementation detail of `ItemValidator`.
+ * @internal Implementation detail of `ItemValidator` and `CachedItemValidators`.
  */
 final class RuleCacheKey
 {

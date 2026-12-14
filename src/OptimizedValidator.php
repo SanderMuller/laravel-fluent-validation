@@ -48,7 +48,7 @@ class OptimizedValidator extends MemoizingValidator
     /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none or after the run */
     private array $rulesBeforeExclusion = [];
 
-    /** @var list<string> the rules below an excluded attribute that the conditional phase of this run removed */
+    /** @var list<string> the attributes below an excluded attribute that the conditional phase of this run removed */
     private array $removedBelowExcluded = [];
 
     /** The rules that code in Laravel's loop reads, null outside the loop. */
@@ -279,8 +279,7 @@ class OptimizedValidator extends MemoizingValidator
             return $this->finalizeWithoutParent();
         }
 
-        $this->loopRules = new LoopRules($originalRules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->excludeAttributes);
-        $this->loopRules->withDescendants(LoopDescendants::forLoop(
+        $this->loopRules = new LoopRules($originalRules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->excludeAttributes, LoopDescendants::forLoop(
             $this->rules,
             $removedRules,
             [$this->rulesBeforeExclusion, $originalRules],
@@ -389,7 +388,8 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * Laravel calls this when its loop reaches an attribute. Laravel removes
+     * Laravel calls this when its loop reaches an attribute, for each rule of
+     * it, and again for each attribute after the loop. Laravel removes
      * the data of an attribute below an excluded one at that point, so the
      * validator removes the data of those that are not in the loop, and gives
      * code that reads the rules the rules at that point.
@@ -398,7 +398,7 @@ class OptimizedValidator extends MemoizingValidator
      */
     protected function shouldBeExcluded($attribute): bool
     {
-        $this->loopRules?->reach((string) $attribute);
+        $this->loopRules?->loopReached((string) $attribute);
 
         return parent::shouldBeExcluded($attribute);
     }

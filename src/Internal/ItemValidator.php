@@ -15,8 +15,8 @@ use SanderMuller\FluentValidation\ValueConditionalReducer;
  * Executes the per-item validation loop for a wildcard group. Applies
  * fast-check closures first, falling back to Laravel validators for
  * slow rules. Owns the dispatch cache (reduce rules once per distinct
- * dispatch-value) and, through {@see CachedItemValidators}, the per-rule-shape validator cache (reuse
- * `Validator` instances across items with the same effective rule set).
+ * dispatch-value). {@see CachedItemValidators} reuses a `Validator` across
+ * the items with the same effective rule set.
  *
  * @internal
  *

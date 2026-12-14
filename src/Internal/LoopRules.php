@@ -21,7 +21,7 @@ final class LoopRules
     /** @var list<string> */
     private array $keys = [];
 
-    /** The position of the first attribute the loop has not passed. */
+    /** The position of the first attribute that read() has not checked for removal. */
     private int $next = 0;
 
     /** @var array<string, true> */
@@ -30,10 +30,7 @@ final class LoopRules
     /** @var array<array-key, mixed>|null */
     private ?array $view = null;
 
-    /** The attribute that the loop reached last. */
-    private ?string $current = null;
-
-    private ?LoopDescendants $descendants = null;
+    private ?string $lastReached = null;
 
     /**
      * @param  array<array-key, mixed>  $rulesBeforeFastChecks
@@ -48,20 +45,17 @@ final class LoopRules
         private readonly array $excludedAttributes,
         private readonly array $data,
         private readonly array $excludedBeforeLoop,
+        private readonly ?LoopDescendants $descendants,
     ) {}
 
-    public function withDescendants(?LoopDescendants $descendants): void
-    {
-        $this->descendants = $descendants;
-    }
-
     /**
-     * Laravel's loop reached the attribute.
+     * Laravel calls this for each rule of an attribute, and again for each
+     * attribute after its loop.
      */
-    public function reach(string $attribute): void
+    public function loopReached(string $attribute): void
     {
-        if ($attribute !== $this->current) {
-            $this->current = $attribute;
+        if ($attribute !== $this->lastReached) {
+            $this->lastReached = $attribute;
             $this->descendants?->reach($attribute);
         }
     }
@@ -72,12 +66,11 @@ final class LoopRules
      */
     public function read(array $excludeAttributes): array
     {
-        $current = $this->current;
+        $current = $this->lastReached;
 
         $rules = $this->rules ??= $this->buildRules();
         $excluded = $excludeAttributes + array_fill_keys($this->excludedAttributes, true);
 
-        // Without an excluded attribute, the loop removes nothing.
         if ($excluded === []) {
             return $rules;
         }
@@ -111,9 +104,9 @@ final class LoopRules
     }
 
     /**
-     * Whether Laravel removes the attribute when its loop reaches it: an
-     * attribute above it was excluded before, or an attribute above it that
-     * the loop reached first is excluded.
+     * Whether Laravel removes the attribute when its loop reaches it: the
+     * attribute or an attribute above it was excluded before, or an attribute
+     * above it that the loop reached first is excluded.
      *
      * @param  array<array-key, mixed>  $excluded
      */

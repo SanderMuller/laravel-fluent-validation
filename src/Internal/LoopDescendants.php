@@ -35,8 +35,8 @@ final class LoopDescendants
     /**
      * @param  array<array-key, mixed>  $rules  the rules of the loop
      * @param  array<string, mixed>  $removedRules  the rules that passed a fast check
-     * @param  array{array<array-key, mixed>, array<array-key, mixed>}  $order  the rules before the exclusion and the rules when the loop starts, in validation order
-     * @param  array{list<string>, list<string>}  $excluded  the attributes an exclude rule removed before the loop, and the rules below them
+     * @param  array{array<array-key, mixed>, array<array-key, mixed>}  $order  the rules before the exclusion and the rules before the fast checks, in validation order
+     * @param  array{list<string>, list<string>}  $excluded  the attributes an exclude rule removed before the loop, and the attributes below them
      * @param  list<string>  $patterns  the patterns with a fast check
      * @param  array<array-key, mixed>  $implicitAttributes  the attributes of each wildcard pattern
      * @param  Closure(string): bool  $isExcluded
@@ -68,8 +68,8 @@ final class LoopDescendants
     }
 
     /**
-     * Removes the data of the attributes the loop passed when it reached
-     * the attribute.
+     * Removes the data of the excluded keys that the loop passed before it
+     * reached the attribute.
      */
     public function reach(string $attribute): void
     {
@@ -212,7 +212,8 @@ final class LoopDescendants
     }
 
     /**
-     * Whether a rule list holds an exclude rule, as a string or as a tuple.
+     * Laravel's loop holds parsed rules: a list of strings and tuples, with
+     * an ExcludeIf object already cast to a string.
      */
     private static function holdsExcludeRule(mixed $rules): bool
     {

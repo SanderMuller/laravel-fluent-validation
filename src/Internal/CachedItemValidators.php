@@ -19,8 +19,8 @@ final class CachedItemValidators
     /** @var array<string, BaseValidator> */
     private array $validators = [];
 
-    /** @var array<string, bool> whether the rule set of a validator holds an exclude rule */
-    private array $excludes = [];
+    /** @var array<string, bool> per cache key */
+    private array $holdsExcludeRule = [];
 
     /**
      * @param  array<string, string>  $messages
@@ -58,7 +58,7 @@ final class CachedItemValidators
         $names->forItem($validator, $index, $itemData);
         $passes = $validator->passes();
 
-        if ($this->excludes[$key] ??= $this->holdsExcludeRule($rules)) {
+        if ($this->holdsExcludeRule[$key] ??= $this->holdsExcludeRule($rules)) {
             $this->takeExcluded($validator, $index, $excludedFields);
         }
 
@@ -66,7 +66,8 @@ final class CachedItemValidators
     }
 
     /**
-     * Whether a rule of the item can make Laravel exclude a field.
+     * The item rules are not parsed yet: a pipe string, a list, or an
+     * ExcludeIf object.
      *
      * @param  array<string, mixed>  $rules
      */

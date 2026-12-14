@@ -272,6 +272,9 @@ it('leaves out an item field that Laravel excludes itself', function (array $rul
     'next to a field with a fast check' => [['items' => 'array', 'items.*.size' => 'required|integer', 'items.*.note' => 'exclude_with:items.*.flag|string']],
     'next to an exclude_unless field' => [['items' => 'array', 'items.*.type' => 'required|in:a,b', 'items.*.size' => 'exclude_unless:items.*.type,a|integer', 'items.*.note' => 'exclude_with:items.*.flag|string']],
     'next to an exclude_if field' => [['items' => 'array', 'items.*.type' => 'required|string', 'items.*.size' => 'exclude_if:items.*.type,b|integer', 'items.*.note' => 'exclude_without:items.*.flag|string']],
+    'next to an exclude_unless field that dispatches' => [['items' => 'array', 'items.*.type' => 'required|in:a,b', 'items.*.size' => 'exclude_unless:items.*.type,b|integer', 'items.*.note' => 'exclude_with:items.*.size|string']],
+    'an ExcludeIf object' => [['items' => 'array', 'items.*.note' => [Rule::excludeIf(true), 'string']]],
+    'an exclude rule name in capitals' => [['items' => 'array', 'items.*.flag' => 'nullable|integer', 'items.*.note' => 'Exclude_with:items.*.flag|string']],
 ]);
 
 it('validates the next item after Laravel excluded a field of an item', function (): void {
@@ -282,3 +285,16 @@ it('validates the next item after Laravel excluded a field of an item', function
     expect($native->fails())->toBeTrue()
         ->and(RuleSet::from($rules)->check($data)->errors()->toArray())->toBe($native->errors()->toArray());
 });
+
+it('leaves out a scalar item that Laravel excludes itself', function (mixed $rule): void {
+    $rules = ['tags' => 'array', 'tags.*' => $rule];
+    $data = ['tags' => ['a', 'b']];
+    $expected = Validator::make($data, $rules)->validated();
+
+    expect($expected)->toBe(['tags' => []])
+        ->and(RuleSet::from($rules)->validate($data))->toBe($expected)
+        ->and(RuleSet::from($rules)->check($data)->validated())->toBe($expected);
+})->with([
+    'exclude' => ['exclude|string'],
+    'an ExcludeIf object' => [[Rule::excludeIf(true), 'string']],
+]);

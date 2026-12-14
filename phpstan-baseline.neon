@@ -46,8 +46,8 @@ parameters:
 			path: src/FastCheck/PresenceConditionalCompiler.php
 
 		# ItemValidator::validate (moved from RuleSet::validateItems in Phase 2b).
-		# The nested fast-check → dispatch-cache → validator-cache loop carries
-		# the score; splitting those caches costs measurable performance.
+		# The per-item loop over the fast checks and the dispatch cache carries
+		# the score; the validator cache is in CachedItemValidators.
 		-
 			rawMessage: 'Cognitive complexity for "SanderMuller\FluentValidation\Internal\ItemValidator::validate()" is 36, keep it under 20'
 			identifier: complexity.functionLike

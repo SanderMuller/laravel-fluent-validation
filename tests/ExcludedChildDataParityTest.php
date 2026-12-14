@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
@@ -267,3 +268,20 @@ it('gives a dependent rule on a field below an excluded field the result of Lara
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);
+
+it('removes the data below an excluded field in a second run of FluentValidator', function (array $rules, array $data): void {
+    $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
+    $data = array_combine(array_map(strval(...), array_keys($data)), $data);
+
+    $runTwice = static function (Validator $validator): array {
+        DataReadingRule::$reads = [];
+        $first = [$validator->passes(), $validator->errors()->toArray()];
+        $second = [$validator->passes(), $validator->errors()->toArray()];
+
+        return [$first, $second, DataReadingRule::$reads];
+    };
+
+    $ours = $runTwice(new class ($data, $rules) extends FluentValidator {});
+
+    expect($ours)->toBe($runTwice(ValidatorFacade::make($data, $rules)));
+})->with(excludedChildDataShapes());
