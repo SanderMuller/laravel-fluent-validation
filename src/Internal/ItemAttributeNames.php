@@ -158,7 +158,9 @@ final class ItemAttributeNames
         // Laravel names a field that a wildcard reference names by its full
         // path, also when the item has no such key and no rule for it.
         foreach ($this->references as $field) {
-            $implicitAttributes[$field] ??= [$field];
+            foreach (str_contains($field, '*') ? self::resolvedPaths($field, $current) : [$field] as $path) {
+                $implicitAttributes[$path] ??= [$path];
+            }
         }
 
         $this->addPaths($implicitAttributes, $itemData, '');
@@ -183,6 +185,35 @@ final class ItemAttributeNames
         if ($this->attributesPerItem !== null) {
             $validator->customAttributes = $this->forIndex($this->attributesPerItem, (string) $index, exactFirst: true);
         }
+    }
+
+    /**
+     * The paths of a reference below a nested wildcard, such as `rows.0.type`
+     * for `rows.*.type`: Laravel takes the keys from the attribute with the rule.
+     *
+     * @param  array<array-key, list<int|string>>  $implicitAttributes  wildcard pattern => expanded attributes
+     * @return list<string>
+     */
+    private static function resolvedPaths(string $reference, array $implicitAttributes): array
+    {
+        $paths = [];
+        $wildcards = substr_count($reference, '*');
+
+        foreach ($implicitAttributes as $pattern => $attributes) {
+            $positions = array_keys(explode('.', (string) $pattern), '*', true);
+
+            if (count($positions) < $wildcards) {
+                continue;
+            }
+
+            foreach ($attributes as $attribute) {
+                $segments = explode('.', (string) $attribute);
+                $keys = array_map(static fn (int $position): string => $segments[$position] ?? '', $positions);
+                $paths[] = DependentParameterKeys::replaceAsterisks($reference, $keys);
+            }
+        }
+
+        return $paths;
     }
 
     /**

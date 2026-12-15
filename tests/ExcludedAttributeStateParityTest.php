@@ -2,6 +2,7 @@
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\FluentValidator;
@@ -41,7 +42,7 @@ function excludedAttributeState(BaseValidator $validator, array $order): array
 }
 
 /**
- * @return array<string, array{array<string, string>, array<string, mixed>}>
+ * @return array<string, array{array<string, mixed>, array<string, mixed>}>
  */
 function excludedAttributeCases(): array
 {
@@ -53,6 +54,10 @@ function excludedAttributeCases(): array
         'items pass after an exclude rule' => [
             ['items' => 'array', 'items.*.type' => 'required|string', 'items.*.extra' => 'exclude_unless:items.*.type,keep|required|integer'],
             ['items' => [['type' => 'keep', 'extra' => 1], ['type' => 'drop', 'extra' => 'x']]],
+        ],
+        'a conditional rule follows an exclude rule' => [
+            ['flag' => 'nullable', 'other' => ['exclude_if:flag,1', Rule::when(true, ['string'])], 'name' => 'string'],
+            ['flag' => 1, 'other' => 'x', 'name' => 'n'],
         ],
         'a field fails before an exclude rule' => [
             ['title' => 'required', 'other' => 'exclude_if:flag,1|string', 'flag' => 'nullable'],
@@ -80,7 +85,7 @@ function excludedAttributeCases(): array
 /**
  * The validator of each entry point of the package, after it ran.
  *
- * @param  array<string, string>  $rules
+ * @param  array<string, mixed>  $rules
  * @param  array<string, mixed>  $data
  */
 function excludedAttributeValidator(string $entryPoint, array $rules, array $data, bool $stopOnFirstFailure): BaseValidator
@@ -100,10 +105,10 @@ function excludedAttributeValidator(string $entryPoint, array $rules, array $dat
         $request = bootFormRequest(new class extends FormRequest {
             use HasFluentRules;
 
-            /** @var array<string, string> */
+            /** @var array<string, mixed> */
             public static array $testRules = [];
 
-            /** @return array<string, string> */
+            /** @return array<string, mixed> */
             public function rules(): array
             {
                 return self::$testRules;
@@ -189,7 +194,7 @@ function excludedAttributeChanges(string $case): array
  * The validator of an entry point that code changes before it runs, after
  * the run, with what the change returned.
  *
- * @param  array<string, string>  $rules
+ * @param  array<string, mixed>  $rules
  * @param  array<string, mixed>  $data
  * @param  Closure(BaseValidator): (array<array-key, mixed>|null)  $change
  * @return array{BaseValidator, array<array-key, mixed>|null}
@@ -207,7 +212,7 @@ function excludedAttributeChangedValidator(string $entryPoint, array $rules, arr
     $request = bootFormRequest(new class extends FormRequest {
         use HasFluentRules;
 
-        /** @var array<string, string> */
+        /** @var array<string, mixed> */
         public static array $testRules = [];
 
         /** @var Closure(BaseValidator): (array<array-key, mixed>|null) */
@@ -216,7 +221,7 @@ function excludedAttributeChangedValidator(string $entryPoint, array $rules, arr
         /** @var array<array-key, mixed>|null */
         public static ?array $result = null;
 
-        /** @return array<string, string> */
+        /** @return array<string, mixed> */
         public function rules(): array
         {
             return self::$testRules;
@@ -256,7 +261,7 @@ it('changes a validator before it runs as Laravel does', function (string $entry
 })->with([
     'FluentValidator',
     'form request',
-])->with(['a field passes after an exclude rule', 'items pass after an exclude rule'])->with([
+])->with(['a field passes after an exclude rule', 'items pass after an exclude rule', 'a conditional rule follows an exclude rule'])->with([
     'a rule on an excluded field',
     'new data',
     'a read of the rules',
@@ -282,7 +287,7 @@ it('changes a validator after it ran as Laravel does', function (string $entryPo
     'rule set',
     'FluentValidator',
     'form request',
-])->with(['a field passes after an exclude rule', 'items pass after an exclude rule'])->with([
+])->with(['a field passes after an exclude rule', 'items pass after an exclude rule', 'a conditional rule follows an exclude rule'])->with([
     'a rule on an excluded field',
     'new data',
     'a read of the rules',

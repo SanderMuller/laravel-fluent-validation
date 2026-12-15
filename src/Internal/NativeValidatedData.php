@@ -28,9 +28,9 @@ final class NativeValidatedData
 
     /**
      * The validated data, or null when the factory keeps unvalidated array
-     * keys, or a rule or data key takes a form this class does not read: an
-     * escaped dot, a dot in a data key below a wildcard, a conditional rule
-     * or nested rules.
+     * keys. Laravel shapes the data when a rule or data key takes a form this
+     * class does not read: an escaped dot, a dot in a data key below a
+     * wildcard, a conditional rule or nested rules.
      *
      * @param  array<string, mixed>  $rules  compiled, the rules Laravel ran
      * @param  array<string, mixed>  $data
@@ -45,15 +45,11 @@ final class NativeValidatedData
         }
 
         $tree = self::tree($rules);
-
-        if (! $tree instanceof RuleKeyNode) {
-            return null;
-        }
-
         // Laravel removes an excluded attribute and its rule first.
         $data = self::without(WildcardValidatedData::withoutExcluded($data, $excludedFields), $topLevelExcluded);
+        $pruned = $tree instanceof RuleKeyNode ? RuleKeyPruner::prune($tree, $data, ExcludedFieldTree::forData($topLevelExcluded, $excludedFields)) : null;
 
-        return RuleKeyPruner::prune($tree, $data, ExcludedFieldTree::forData($topLevelExcluded, $excludedFields));
+        return $pruned ?? WildcardValidatedData::shapedByLaravel($rules, $data);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use Closure;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Validation\CompilableRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Http\Request;
@@ -17,8 +18,8 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use LogicException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
+use SanderMuller\FluentValidation\Internal\CompiledWildcardRules;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
-use SanderMuller\FluentValidation\Internal\DottedItemKeys;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
 use SanderMuller\FluentValidation\Internal\FullPathRules;
@@ -27,8 +28,8 @@ use SanderMuller\FluentValidation\Internal\ItemGroupValidator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
-use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
+use SanderMuller\FluentValidation\Internal\ReadableRules;
 use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\RulesForData;
@@ -56,6 +57,7 @@ use Traversable;
  * @implements IteratorAggregate<string, mixed>
  *
  * @phpstan-import-type ExcludedItem from WildcardValidatedData
+ * @phpstan-import-type GroupPass from WildcardGroupPasses
  */
 final class RuleSet implements Arrayable, IteratorAggregate
 {
@@ -442,7 +444,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $prepared = $this->prepareForImplicitAttributes($data, $flatRules);
 
         return new PreparedRules(
-            rules: DependentParameterKeys::resolve($prepared->rules, $prepared->implicitAttributes),
+            rules: DependentParameterKeys::resolve($prepared->rules, $prepared->implicitAttributes, $data),
             messages: $prepared->messages,
             attributes: $prepared->attributes,
             implicitAttributes: $prepared->implicitAttributes,
@@ -659,7 +661,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
             return ResolverStateValidator::validate($this->flatten(), $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields)
-                ?? $this->validateStandard($data, $messages, $attributes, $wildcardGroups, withResolverClass: true);
+                ?? $this->validateStandard($data, $messages, $attributes, withResolverClass: true);
         }
 
         if ($wildcardGroups === []) {
@@ -674,10 +676,18 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $this->withOptions(Validator::make($data, $compiled, $messages, $attributes))->validate();
         }
 
-        $topCompiled = self::compile($topRules);
-
         if (WildcardShape::needsFullExpansion(array_map(strval(...), array_keys($topRules)), $wildcardKeys)) {
-            return $this->validateStandard($data, $messages, $attributes, $wildcardGroups);
+            return $this->validateStandard($data, $messages, $attributes);
+        }
+
+        $plainRules = ReadableRules::of(self::compile($this->flatten()), $data);
+        [$topCompiled, $compiledGroups] = $this->separateRules($plainRules);
+        $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $compiledGroups);
+        // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
+        $groupPasses = WildcardGroupPasses::forGroups($compiledGroups, $wildcardGroups, $topCompiled, $uncoveredGroups, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
+
+        if ($groupPasses === null) {
+            return $this->validateStandard($data, $messages, $attributes);
         }
 
         $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
@@ -689,18 +699,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
             [$topValidated, $topErrors, $topExcluded] = TopLevelValidation::run($data, $topCompiled, $messages, $attributes, $this->stopOnFirstFailure, $fail);
         }
 
-        $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $wildcardGroups);
-
-        $fallbackResult = null;
         $excludedFields = [];
-        // Laravel also drops the rules below an attribute an exclude rule removed.
-        $groups = TopLevelValidation::groupsToValidate($wildcardGroups, $topExcluded);
-        $allErrors = $this->validateWildcardGroups($groups, $data, $messages, $attributes, $fallbackResult, $uncoveredGroups, $excludedFields, $wildcardKeys, $topExcluded);
-
-        if ($fallbackResult !== null) {
-            return $fallbackResult;
-        }
-
+        $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
         $errors = WildcardErrorOrder::merge($topErrors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
         if ($errors !== []) {
@@ -709,7 +709,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         // The top-level validator returns a group's parent whole, so it
         // cannot leave out the keys no wildcard rule validates.
-        return NativeValidatedData::of($topCompiled + self::compile(TopLevelValidation::standardRules($this->flatten(), $wildcardGroups)), $data, $topExcluded, $excludedFields)
+        return NativeValidatedData::of($topCompiled + $plainRules, $data, $topExcluded, $excludedFields)
             ?? WildcardValidatedData::add(WildcardValidatedData::withoutExcluded($topValidated, $excludedFields), $uncoveredGroups, $data);
     }
 
@@ -816,57 +816,24 @@ final class RuleSet implements Arrayable, IteratorAggregate
     /**
      * Validate all wildcard groups per-item with fast-check optimization.
      *
-     * @param  array<string, array<string, mixed>>  $wildcardGroups
-    /**
-     * @param  array<string, array<string, mixed>>  $wildcardGroups
+     * @param  array<string, list<GroupPass>>  $groupPasses
      * @param  array<string, mixed>  $data
-     * @param  array<string, string>  $messages
-     * @param  array<string, string>  $attributes
-     * @param  array<string, mixed>|null  $fallbackResult  Set when full expansion fallback is used
-     * @param  array<string, array<string, mixed>>  $uncoveredGroups  {@see WildcardValidatedData::uncovered()}
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  {@see WildcardValidatedData::withoutExcluded()}
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
      * @param  list<string>  $topExcluded  the attributes the top-level validator excluded
      * @return array<string, list<string>>
-     *
-     * @throws ValidationException
      */
-    private function validateWildcardGroups(
-        array  $wildcardGroups,
-        array  $data,
-        array  $messages,
-        array  $attributes,
-        ?array &$fallbackResult = null,
-        array  $uncoveredGroups = [],
-        array  &$excludedFields = [],
-        array  $wildcardKeys = [],
-        array  $topExcluded = [],
-    ): array {
+    private function validateWildcardGroups(array $groupPasses, array $data, array &$excludedFields, array $wildcardKeys, array $topExcluded): array
+    {
         /** @var array<string, list<string>> $allErrors */
         $allErrors = [];
 
-        foreach ($wildcardGroups as $parent => $groupRules) {
-            $items = data_get($data, $parent, []);
-            if (! is_array($items)) {
-                continue;
-            }
-
-            $items = TopLevelValidation::withoutExcludedItems($items, $parent, $topExcluded);
+        // Laravel also drops the rules below an attribute an exclude rule removed.
+        foreach (TopLevelValidation::groupsToValidate($groupPasses, $topExcluded) as $parent => $passes) {
+            $items = TopLevelValidation::withoutExcludedItems((array) data_get($data, $parent), $parent, $topExcluded);
 
             if ($items === []) {
                 continue;
-            }
-
-            $passes = WildcardGroupPasses::for($groupRules, $parent, $messages, $attributes, $data, $this->stopOnFirstFailure, self::compile(...));
-
-            // Per-item validators can't strip cross-item unknown keys, read
-            // fields outside the item, skip the rules below an attribute a
-            // top-level exclude rule removed inside an item, or report the fields an exclude
-            // rule removed; fall back to the single fully-expanded validator then.
-            if ($passes === null || $this->dropUnknownFields || TopLevelValidation::excludesInsideItem($topExcluded, $parent) || OutsideItemReferences::exist($groupRules, $parent, $data) || WildcardValidatedData::excludesFields($uncoveredGroups, $parent) || DottedItemKeys::exist($items)) {
-                $fallbackResult = $this->validateStandard($data, $messages, $attributes, $wildcardGroups);
-
-                return [];
             }
 
             // Only the last pass can exclude a field, see WildcardGroupPasses.
@@ -911,15 +878,14 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @param  array<string, array<string, mixed>>  $wildcardGroups  the groups to validate
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validateStandard(array $data, array $messages, array $attributes, array $wildcardGroups, bool $withResolverClass = false): array
+    private function validateStandard(array $data, array $messages, array $attributes, bool $withResolverClass = false): array
     {
         /** @var array<string, mixed> */
-        return $this->standardValidator($data, $messages, $attributes, TopLevelValidation::standardRules($this->flatten(), $wildcardGroups), $withResolverClass)
+        return $this->standardValidator($data, $messages, $attributes, $this->flatten(), $withResolverClass)
             ->validate();
     }
 
@@ -988,7 +954,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 $implicitAttributes[$field] = $paths;
             }
 
-            ExpandedRuleMerger::mergeInto($rules, $paths, $rule);
+            if ($rule instanceof CompilableRules) {
+                CompiledWildcardRules::mergeInto($rules, $implicitAttributes, $field, $paths, $rule, $data);
+            } else {
+                ExpandedRuleMerger::mergeInto($rules, $paths, $rule);
+            }
         }
 
         return [$rules, $implicitAttributes];

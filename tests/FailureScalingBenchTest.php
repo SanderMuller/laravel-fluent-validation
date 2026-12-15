@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Validation\Rule;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\RuleSet;
@@ -139,6 +140,34 @@ it('benchmarks excluded attributes in a rule set that validates the expanded rul
         ->fails());
 
     fprintf(STDERR, "\n  rule set, excluded attributes: N=800 %.0fms | N=3200 %.0fms\n", $small, $large);
+
+    expect($large)->toBeLessThan($small * 8);
+})->group('benchmark');
+
+it('benchmarks in_array over a list in the data: the items do not read the list again', function (string $entryPoint): void {
+    $run = static function (int $n) use ($entryPoint): Closure {
+        $values = array_values(perItemKeys($n, '%d'));
+        $data = ['allowed' => $values, 'items' => array_map(static fn (string $value): array => ['pick' => $value], $values)];
+        $rules = ['allowed' => 'array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'required|in_array:allowed.*'];
+
+        return $entryPoint === 'rule set'
+            ? static fn (): bool => RuleSet::from($rules)->check($data)->passes()
+            : static fn (): bool => (new class ($data, $rules) extends FluentValidator {})->passes();
+    };
+
+    [$small, $large] = scalingMilliseconds($run);
+
+    fprintf(STDERR, "\n  in_array, %s: N=800 %.0fms | N=3200 %.0fms\n", $entryPoint, $small, $large);
+
+    expect($large)->toBeLessThan($small * 10);
+})->with(['rule set', 'fluent validator'])->group('benchmark');
+
+it('benchmarks Rule::forEach() in a rule set: linear in the number of items', function (): void {
+    [$small, $large] = scalingMilliseconds(static fn (int $n): Closure => static fn (): bool => RuleSet::from(['items.*' => Rule::forEach(static fn (): array => ['name' => 'required|string', 'qty' => 'integer'])])
+        ->check(['items' => array_fill(0, $n, ['name' => 'a', 'qty' => 1])])
+        ->passes());
+
+    fprintf(STDERR, "\n  rule set, Rule::forEach(): N=800 %.0fms | N=3200 %.0fms\n", $small, $large);
 
     expect($large)->toBeLessThan($small * 8);
 })->group('benchmark');

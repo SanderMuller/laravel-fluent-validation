@@ -188,6 +188,91 @@ it('deferred exclude_if does not leak the excluded field into validated()', func
         ->and($native)->toBe(['items' => [['flag' => true, 'label' => 'ok']]]); // name excluded, not leaked
 });
 
+it('compares a boolean field in an exclude rule as Laravel does', function (string $fieldRule, string $value, string $rule, bool $keeps): void {
+    $rules = [
+        'on' => $fieldRule,
+        'code' => str_replace('items.*.', '', $rule),
+        'items.*.on' => $fieldRule,
+        'items.*.code' => $rule,
+    ];
+    $item = ['on' => $value, 'code' => 'x'];
+    $expected = $keeps ? $item : ['on' => $value];
+    $data = [...$item, 'items' => [$item]];
+
+    expect(validator($data, $rules)->validated())->toEqual([...$expected, 'items' => [$expected]]);
+    assertEntryPointParity($rules, $data, passes: true);
+})->with([
+    '1 is true, so exclude_unless keeps the field' => ['boolean', '1', 'exclude_unless:items.*.on,true|string', true],
+    '1 is true, so exclude_if drops the field' => ['boolean', '1', 'exclude_if:items.*.on,true|string', false],
+    '1 is true, so exclude_if after another rule drops the field' => ['boolean', '1', 'string|exclude_if:items.*.on,true', false],
+    '0 is false, so exclude_if drops the field' => ['boolean', '0', 'exclude_if:items.*.on,false|string', false],
+    '0 is not true, so exclude_unless drops the field' => ['boolean', '0', 'exclude_unless:items.*.on,true|string', false],
+    '1 is not true without a boolean rule' => ['string', '1', 'exclude_unless:items.*.on,true|string', false],
+]);
+
+it('gives the errors that Laravel gives when a boolean field in an exclude rule holds an array', function (array $on, string $rule): void {
+    $rules = ['on' => 'boolean', 'code' => $rule, 'items.*.on' => 'boolean', 'items.*.code' => str_replace(':on', ':items.*.on', $rule)];
+    $item = ['on' => $on, 'code' => 1];
+    $data = [...$item, 'items' => [$item]];
+
+    expect(validator($data, $rules)->errors()->keys())->toBe(['on', 'code', 'items.0.on', 'items.0.code']);
+    assertEntryPointParity($rules, $data, passes: false);
+})->with([
+    'an empty array is false' => [[], 'exclude_unless:on,false|string'],
+    'a filled array is true' => [['x'], 'exclude_unless:on,true|string'],
+]);
+
+it('reads a field below an excluded field as Laravel does', function (string $order, string $sameRule, string $billingRule, ?string $billing, string $outcome): void {
+    $all = ['address' => 'exclude_if:item.pickup,1|array', 'address.same' => $sameRule, 'billing' => $billingRule];
+    $rules = ['items' => 'array'];
+
+    foreach (['', 'items.*.'] as $prefix) {
+        foreach (explode(', ', $order) as $field) {
+            $rules[$prefix . $field] = str_replace('item.', $prefix, $all[$field]);
+        }
+    }
+
+    $item = ['pickup' => '1', 'address' => ['same' => '1'], ...($billing === null ? [] : ['billing' => $billing])];
+    $data = [...$item, 'items' => [$item]];
+
+    if ($outcome !== 'fails') {
+        expect(data_get(validator($data, $rules)->validated(), 'items.0.billing'))->toBe($outcome === 'keeps' ? $billing : null);
+    }
+
+    assertEntryPointParity($rules, $data, passes: $outcome !== 'fails');
+})->with([
+    // Laravel removes the field below when it reaches its rule, and an earlier rule still reads it.
+    'required_if before the field' => ['address, billing, address.same', 'boolean', 'required_if:item.address.same,true', null, 'fails'],
+    'required_if before both' => ['billing, address, address.same', 'boolean', 'required_if:item.address.same,true', null, 'fails'],
+    'required_if after the field' => ['address, address.same, billing', 'boolean', 'required_if:item.address.same,true', null, 'passes'],
+    'exclude_unless before the field' => ['address, billing, address.same', 'boolean', 'exclude_unless:item.address.same,true|string', 'x', 'keeps'],
+    'exclude_unless after the field' => ['address, address.same, billing', 'boolean', 'exclude_unless:item.address.same,true|string', 'x', 'drops'],
+    'exclude_if before the field' => ['address, billing, address.same', 'boolean', 'exclude_if:item.address.same,true|string', 'x', 'drops'],
+    'exclude_if after the field' => ['address, address.same, billing', 'boolean', 'exclude_if:item.address.same,true|string', 'x', 'keeps'],
+    'exclude_if after a field without a boolean rule' => ['address, address.same, billing', 'string', 'exclude_if:item.address.same,1|string', 'x', 'keeps'],
+    'exclude_if after the field, where the address comes last' => ['address.same, billing, address', 'boolean', 'exclude_if:item.address.same,true|string', 'x', 'drops'],
+]);
+
+it('skips the rules below an excluded field as Laravel does', function (string $parentField, string $otherField, string $otherRule, bool $passes): void {
+    $parentRule = [$parentField => 'exclude_if:items.*.type,bag|array'];
+    $otherRules = [$otherField => $otherRule];
+    $meta = ['size' => 'x', 'box' => ['size' => 'x']];
+    // The second item keeps the field, so its rules run.
+    $data = ['items' => [['type' => 'bag', 'meta' => $meta, 'meta_size' => 'x', 'parts' => [$meta]], ['type' => 'box', 'meta' => [], 'meta_size' => 1]]];
+
+    assertEntryPointParity(['items' => 'array', ...$parentRule, ...$otherRules], $data, $passes);
+    assertEntryPointParity(['items' => 'array', ...$otherRules, ...$parentRule], $data, passes: false);
+})->with([
+    'a field' => ['items.*.meta', 'items.*.meta.size', 'integer', true],
+    'a required field' => ['items.*.meta', 'items.*.meta.missing', 'required_if:items.*.type,bag', true],
+    'a field with an exclude rule of its own' => ['items.*.meta', 'items.*.meta.size', 'exclude_if:items.*.type,box|integer', true],
+    'a field two levels below' => ['items.*.meta', 'items.*.meta.box.size', 'integer', true],
+    'a wildcard field' => ['items.*.meta', 'items.*.meta.*', 'integer', true],
+    'a field of nested items' => ['items.*.parts.*', 'items.*.parts.*.size', 'integer', true],
+    'a field of one nested item' => ['items.*.parts.*', 'items.*.parts.0.size', 'integer', true],
+    'another field with the same start' => ['items.*.meta', 'items.*.meta_size', 'integer', false],
+]);
+
 it('FluentValidator validates a mixed multi-item array like native', function (): void {
     $data = ['interactions' => [
         ['type' => 'pause', 'start_time' => 1.0],                                  // ok

@@ -2,7 +2,6 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 
@@ -58,32 +57,11 @@ final class CachedItemValidators
         $names->forItem($validator, $index, $itemData);
         $passes = $validator->passes();
 
-        if ($this->holdsExcludeRule[$key] ??= $this->holdsExcludeRule($rules)) {
+        if ($this->holdsExcludeRule[$key] ??= ExcludeRuleFinder::canExclude($rules)) {
             $this->takeExcluded($validator, $index, $excludedFields);
         }
 
         return $passes ? null : $validator;
-    }
-
-    /**
-     * The item rules are not parsed yet: a pipe string, a list, or an
-     * ExcludeIf object.
-     *
-     * @param  array<string, mixed>  $rules
-     */
-    private function holdsExcludeRule(array $rules): bool
-    {
-        foreach ($rules as $rule) {
-            foreach (is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : [$rule]) as $part) {
-                $name = is_array($part) ? ($part[0] ?? null) : $part;
-
-                if ($name instanceof ExcludeIf || (is_string($name) && str_starts_with(strtolower($name), 'exclude'))) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**

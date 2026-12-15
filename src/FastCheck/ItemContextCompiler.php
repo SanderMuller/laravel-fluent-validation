@@ -49,7 +49,7 @@ final class ItemContextCompiler
 
         $config = self::parseWithItemContext($ruleString);
 
-        return $config !== null ? DateReference::guard($config, self::buildItemAwareClosure($config)) : null;
+        return $config !== null ? self::buildItemAwareClosure($config) : null;
     }
 
     /**
@@ -130,8 +130,8 @@ final class ItemContextCompiler
         // date_format + date field-ref is a Laravel-only code path.
         // checkDateTimeOrder parses BOTH sides with the attribute's format
         // AND returns true when the referenced value is null/missing.
-        // Our strtotime-based resolver can't match either behavior, so
-        // bail and let Laravel handle it.
+        // The closure can't match either behavior, so bail and let Laravel
+        // handle it.
         $hasDateFieldRef = $config['afterField'] !== null
             || $config['beforeField'] !== null
             || $config['afterOrEqualField'] !== null
@@ -179,9 +179,9 @@ final class ItemContextCompiler
      */
     private static function parseDateParamWithFieldRef(array $config, string $key, string $param): ?array
     {
-        $timestamp = strtotime($param);
+        $timestamp = strtotime($param) === false ? null : LaravelInput::timestamp($param);
 
-        if ($timestamp !== false) {
+        if ($timestamp !== null) {
             return [...$config, $key => $timestamp];
         }
 
@@ -340,51 +340,17 @@ final class ItemContextCompiler
                 return false;
             }
 
-            $ts = strtotime($value);
+            $ts = LaravelInput::timestamp($value);
 
-            if ($ts === false) {
+            if ($ts === null) {
                 return false;
             }
 
-            // Laravel parity: when the referenced field doesn't resolve to a
-            // valid timestamp, its value is loosely compared as 0 (null coerces
-            // to 0 in numeric comparisons).
-            if ($afterField !== null) {
-                $ref = self::resolveRefTimestamp($item, $afterField);
-                if ($ts <= $ref) {
-                    return false;
-                }
-            }
-
-            if ($afterOrEqualField !== null) {
-                $ref = self::resolveRefTimestamp($item, $afterOrEqualField);
-                if ($ts < $ref) {
-                    return false;
-                }
-            }
-
-            if ($beforeField !== null) {
-                $ref = self::resolveRefTimestamp($item, $beforeField);
-                if ($ts >= $ref) {
-                    return false;
-                }
-            }
-
-            if ($beforeOrEqualField !== null) {
-                $ref = self::resolveRefTimestamp($item, $beforeOrEqualField);
-                if ($ts > $ref) {
-                    return false;
-                }
-            }
-
-            if ($dateEqualsField !== null) {
-                $ref = self::resolveRefTimestamp($item, $dateEqualsField);
-                if ($ref === 0 || date('Y-m-d', $ts) !== date('Y-m-d', $ref)) {
-                    return false;
-                }
-            }
-
-            return true;
+            return ($afterField === null || self::dateHolds($ts, '>', $item[$afterField] ?? null))
+                && ($afterOrEqualField === null || self::dateHolds($ts, '>=', $item[$afterOrEqualField] ?? null))
+                && ($beforeField === null || self::dateHolds($ts, '<', $item[$beforeField] ?? null))
+                && ($beforeOrEqualField === null || self::dateHolds($ts, '<=', $item[$beforeOrEqualField] ?? null))
+                && ($dateEqualsField === null || self::dateHolds($ts, '=', $item[$dateEqualsField] ?? null));
         };
     }
 
@@ -422,22 +388,20 @@ final class ItemContextCompiler
     }
 
     /**
-     * Resolve an item's date field to a timestamp. Unresolvable values (null,
-     * missing, empty, non-string, unparseable) coerce to 0 — matches Laravel's
-     * loose-comparison behavior when a referenced field doesn't parse.
-     *
-     * @param  array<array-key, mixed>  $item
+     * Whether the comparison with a referenced date holds, as in Laravel's
+     * compare(). A reference that is no date compares as null: any date but
+     * 1970-01-01 is after it, and none is before it.
      */
-    private static function resolveRefTimestamp(array $item, string $field): int
+    private static function dateHolds(int $timestamp, string $operator, mixed $reference): bool
     {
-        $raw = $item[$field] ?? null;
+        $date = is_string($reference) || is_int($reference) || is_float($reference) ? LaravelInput::timestamp($reference) : null;
 
-        if ($raw === null || $raw === '' || ! is_string($raw)) {
-            return 0;
-        }
-
-        $ts = strtotime($raw);
-
-        return $ts === false ? 0 : $ts;
+        return match ($operator) {
+            '>' => $timestamp > $date,
+            '>=' => $timestamp >= $date,
+            '<' => $timestamp < $date,
+            '<=' => $timestamp <= $date,
+            default => $timestamp === $date,
+        };
     }
 }

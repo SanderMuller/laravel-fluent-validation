@@ -62,29 +62,19 @@ final class PathFastCheck
     /**
      * Check `$child` in each element of `$parent`, as for `options.*.label` or
      * `answers.*.action.type`. A parent that is not an array has no elements.
-     * An item-aware check gets the element as its item. A dotted child with a
-     * sibling reference has no clear item context, so it returns null and
-     * Laravel checks it.
+     * {@see NestedFieldCheck} checks a rule that names other fields.
      *
-     * @param  (Closure(mixed): bool)|null  $valueCheck
-     * @param  (Closure(mixed, array<string, mixed>): bool)|null  $itemAwareCheck
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @param  Closure(mixed): bool  $valueCheck
+     * @param  bool  $isOptional  whether an element without a plain `$child` passes, as with `sometimes`
+     * @return Closure(array<string, mixed>): bool
      */
-    public static function eachItem(string $parent, string $child, ?Closure $valueCheck, ?Closure $itemAwareCheck): ?Closure
+    public static function eachItem(string $parent, string $child, Closure $valueCheck, bool $isOptional = false): Closure
     {
-        if ($itemAwareCheck instanceof Closure) {
-            return str_contains($child, '.') ? null : self::eachItemAware($parent, $child, $itemAwareCheck);
-        }
-
-        if (! $valueCheck instanceof Closure) {
-            return null;
-        }
-
         if (str_contains($child, '.')) {
             return self::eachItemPath($parent, explode('.', $child), $valueCheck);
         }
 
-        return static function (array $data) use ($parent, $child, $valueCheck): bool {
+        return static function (array $data) use ($parent, $child, $valueCheck, $isOptional): bool {
             $items = $data[$parent] ?? null;
 
             if (! is_array($items)) {
@@ -92,7 +82,15 @@ final class PathFastCheck
             }
 
             foreach ($items as $item) {
-                if (! is_array($item) || ! $valueCheck($item[$child] ?? null)) {
+                if (! is_array($item)) {
+                    return false;
+                }
+
+                if ($isOptional && ! array_key_exists($child, $item)) {
+                    continue;
+                }
+
+                if (! $valueCheck($item[$child] ?? null)) {
                     return false;
                 }
             }
@@ -134,30 +132,6 @@ final class PathFastCheck
                     if (! $valueCheck($item[$child] ?? null)) {
                         return false;
                     }
-                }
-            }
-
-            return true;
-        };
-    }
-
-    /**
-     * @param  Closure(mixed, array<string, mixed>): bool  $itemAwareCheck
-     * @return Closure(array<string, mixed>): bool
-     */
-    private static function eachItemAware(string $parent, string $child, Closure $itemAwareCheck): Closure
-    {
-        return static function (array $data) use ($parent, $child, $itemAwareCheck): bool {
-            $items = $data[$parent] ?? null;
-
-            if (! is_array($items)) {
-                return true;
-            }
-
-            foreach ($items as $item) {
-                /** @var array<string, mixed> $item */
-                if (! is_array($item) || ! $itemAwareCheck($item[$child] ?? null, $item)) {
-                    return false;
                 }
             }
 

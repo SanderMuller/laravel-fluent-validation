@@ -221,6 +221,16 @@ function excludedUnderParentRuleCases(): array
             ['items' => [['type' => 'bag', 'meta' => ['size' => 'x']], ['type' => 'box', 'meta' => ['size' => 2]]]],
             ['items' => [['type' => 'bag', 'meta' => []], ['type' => 'box', 'meta' => ['size' => 2]]]],
         ],
+        'the only validated field, in a nested list' => [
+            ['items' => 'array', 'items.*.parts.*.size' => 'exclude_if:items.*.type,bag|integer'],
+            ['items' => [['type' => 'bag', 'parts' => [['size' => 'x', 'name' => 'a']]]]],
+            ['items' => [['type' => 'bag', 'parts' => [['name' => 'a']]]]],
+        ],
+        'the only validated fields, one of them of a fixed nested item' => [
+            ['items' => 'array', 'items.*.parts.*.size' => 'exclude_if:items.*.type,bag|integer', 'items.*.parts.0.weight' => 'exclude_if:items.*.type,bag|integer'],
+            ['items' => [['type' => 'bag', 'parts' => [['size' => 'x', 'weight' => 'y', 'name' => 'a']]]]],
+            ['items' => [['type' => 'bag', 'parts' => [['name' => 'a']]]]],
+        ],
     ];
 }
 
@@ -274,7 +284,20 @@ it('leaves out an item field that Laravel excludes itself', function (array $rul
     'next to an exclude_if field' => [['items' => 'array', 'items.*.type' => 'required|string', 'items.*.size' => 'exclude_if:items.*.type,b|integer', 'items.*.note' => 'exclude_without:items.*.flag|string']],
     'next to an exclude_unless field that dispatches' => [['items' => 'array', 'items.*.type' => 'required|in:a,b', 'items.*.size' => 'exclude_unless:items.*.type,b|integer', 'items.*.note' => 'exclude_with:items.*.size|string']],
     'an ExcludeIf object' => [['items' => 'array', 'items.*.note' => [Rule::excludeIf(true), 'string']]],
+    'a conditional rule that adds exclude' => [['items' => 'array', 'items.*.note' => [Rule::when(true, 'exclude'), 'string']]],
     'an exclude rule name in capitals' => [['items' => 'array', 'items.*.flag' => 'nullable|integer', 'items.*.note' => 'Exclude_with:items.*.flag|string']],
+]);
+
+it('keeps a boolean field that its exclude rule does not exclude', function (string $otherRule, mixed $other): void {
+    $rules = ['items' => 'array', 'items.*.active' => 'exclude_if:items.*.type,b|boolean', 'items.*.other' => $otherRule];
+    $data = ['items' => [['type' => 'a', 'active' => '1', 'other' => $other], ['type' => 'b', 'active' => '1', 'other' => $other]]];
+
+    expect(Validator::make($data, $rules)->validated())->toBe(['items' => [['active' => '1', 'other' => $other], ['other' => $other]]]);
+    assertEntryPointParity($rules, $data, passes: true);
+})->with([
+    'next to a rule without a fast check' => ['timezone', 'Europe/Amsterdam'],
+    'next to a value that only Laravel can check' => ['date|after:2020-01-01', new DateTimeImmutable('2024-01-01')],
+    'next to a rule that reads the field' => ['required_if:items.*.active,true|timezone', 'Europe/Amsterdam'],
 ]);
 
 it('validates the next item after Laravel excluded a field of an item', function (): void {
@@ -297,4 +320,29 @@ it('leaves out a scalar item that Laravel excludes itself', function (mixed $rul
 })->with([
     'exclude' => ['exclude|string'],
     'an ExcludeIf object' => [[Rule::excludeIf(true), 'string']],
+]);
+
+it('leaves out a field that excludeUnless() excludes', function (array $ruleList): void {
+    $rules = [];
+
+    foreach ($ruleList as $key => $rule) {
+        $rules[(string) $key] = $rule;
+    }
+
+    $data = ['tags' => ['a'], 'items' => [['type' => 'a', 'size' => 1, 'lines' => [['id' => 1, 'note' => 'x']]], ['type' => 'b']]];
+    $expected = Validator::make($data, RuleSet::compile(RuleSet::from($rules)->flattenRules()))->validated();
+    $request = createFormRequest($rules, $data);
+    $request->validateResolved();
+
+    expect(RuleSet::from($rules)->validate($data))->toBe($expected)
+        ->and(RuleSet::from($rules)->check($data)->validated())->toBe($expected)
+        ->and($request->validated())->toBe($expected);
+})->with([
+    'a field of each()' => [['items' => FluentRule::array()->each(['type' => FluentRule::string(), 'size' => FluentRule::integer()->excludeUnless(false)])]],
+    'a closure' => [['items' => FluentRule::array()->each(['type' => FluentRule::string(), 'size' => FluentRule::integer()->excludeUnless(static fn (): bool => false)])]],
+    'a true condition, which keeps the field' => [['items' => FluentRule::array()->each(['type' => FluentRule::string(), 'size' => FluentRule::integer()->excludeUnless(true)])]],
+    'a group without a rule for its parent' => [['items.*.type' => FluentRule::string(), 'items.*.size' => FluentRule::integer()->excludeUnless(false)]],
+    'the item itself' => [['items' => 'array', 'items.*' => FluentRule::array()->excludeUnless(false), 'items.*.type' => 'integer']],
+    'a scalar item' => [['tags' => 'array', 'tags.*' => FluentRule::string()->excludeUnless(false)]],
+    'a nested item' => [['items' => 'array', 'items.*.lines' => 'array', 'items.*.lines.*.id' => 'integer', 'items.*.lines.*.note' => FluentRule::string()->excludeUnless(false)]],
 ]);

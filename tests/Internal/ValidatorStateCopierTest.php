@@ -70,7 +70,7 @@ it('knows how the package treats each property of the Laravel validator', functi
         // The package gives the translator of the base validator to its own validators.
         'translator',
         // The validator sets these from its arguments or as it validates.
-        'data', 'messages', 'failedRules', 'excludeAttributes', 'currentRule', 'implicitAttributeKeys', 'distinctValues', 'distinctValueGroups',
+        'data', 'messages', 'failedRules', 'excludeAttributes', 'currentRule', 'implicitAttributeKeys', 'distinctValues', 'distinctValueGroups', 'inArrayValueGroups',
         // RuleSet and form requests set their own value, as Laravel's FormRequest does.
         'stopOnFirstFailure',
         // The class declares these rule lists, and the factory does not change them.

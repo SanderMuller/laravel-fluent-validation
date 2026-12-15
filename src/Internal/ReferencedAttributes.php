@@ -23,9 +23,10 @@ final class ReferencedAttributes
      *
      * @param  array<string, mixed>  $rules  expanded rules
      * @param  array<string, list<string>>  $implicitAttributes  pattern => expanded attributes
+     * @param  array<string, mixed>  $data
      * @return array<string, list<string>|false>
      */
-    public static function withDependents(array $rules, array $implicitAttributes): array
+    public static function withDependents(array $rules, array $implicitAttributes, array $data): array
     {
         $patternOf = [];
         $sources = [];
@@ -54,7 +55,8 @@ final class ReferencedAttributes
                 continue;
             }
 
-            foreach ($fieldLocalRules->references($rules[$source]) as $field) {
+            // A rule object can name a field too, such as Rule::acceptedIf('flag', true).
+            foreach ($fieldLocalRules->references(ReadableRules::of([$source => $rules[$source]], $data, readsCustomObjects: false)[$source]) as $field) {
                 // A wildcard reference names a pattern; Laravel resolves it per attribute.
                 $attributes = $implicitAttributes[$field] ?? (isset($patternOf[$field]) ? $implicitAttributes[$patternOf[$field]] : [$field]);
 

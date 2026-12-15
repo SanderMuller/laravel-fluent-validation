@@ -61,6 +61,40 @@ it('validates distinct values and the names of nested wildcard attributes like L
     'fluent validator',
 ]);
 
+it('reads the values of an in_array rule when Laravel does, also when an exclusion removes them between two rules', function (string $entryPoint): void {
+    // Laravel 13.x keeps the values that the first in_array rule read. Before that, each rule read the data again.
+    $rules = [
+        'off' => 'boolean',
+        'first' => 'in_array:allowed.*',
+        'allowed' => 'exclude_if:off,true|array',
+        'allowed.*' => 'string',
+        'items' => 'array',
+        'items.*.pick' => 'in_array:allowed.*',
+    ];
+    $data = ['off' => true, 'first' => 'a', 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a'], ['pick' => 'z']]];
+    $keepsValues = property_exists(BaseValidator::class, 'inArrayValueGroups');
+
+    $laravel = laravelPropertiesErrors('laravel', $rules, $data);
+
+    expect(array_keys($laravel))->toBe($keepsValues ? ['items.1.pick'] : ['items.0.pick', 'items.1.pick'])
+        ->and(laravelPropertiesErrors($entryPoint, $rules, $data))->toBe($laravel);
+})->with([
+    'rule set',
+    'form request',
+    'fluent validator',
+]);
+
+it('compares the types of an in_array value as Laravel does', function (string $entryPoint): void {
+    $rules = ['allowed' => 'array', 'items' => 'array', 'items.*' => 'in_array:allowed.*'];
+    $data = ['allowed' => [1, '2', null, true, 1.5], 'items' => [1, '1', 2, '2', '', 0, '1.5', 'x']];
+
+    expect(laravelPropertiesErrors($entryPoint, $rules, $data))->toBe(laravelPropertiesErrors('laravel', $rules, $data));
+})->with([
+    'rule set',
+    'form request',
+    'fluent validator',
+]);
+
 it('fakes the DNS lookups of the email and active_url rules as Laravel does', function (string $entryPoint): void {
     if (! (new ReflectionClass(BaseValidator::class))->hasMethod('fakeDnsLookups')) {
         $this->markTestSkipped('Laravel fakes DNS lookups since 13.x.');

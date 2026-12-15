@@ -272,7 +272,8 @@ final readonly class ItemGroupValidator
 
     /**
      * The item paths that hold the nested items of an exclude condition below
-     * a nested wildcard; null when such a path cannot be read.
+     * a nested wildcard, and of the field with that condition: the two can be
+     * in different lists. Null when such a path cannot be read.
      *
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @return array<string, true>|null
@@ -281,19 +282,21 @@ final readonly class ItemGroupValidator
     {
         $parents = [];
 
-        foreach ($conditionalFields as $conditions) {
+        foreach ($conditionalFields as $field => $conditions) {
             foreach ($conditions as $condition) {
                 if (! str_contains($condition['field'], '*')) {
                     continue;
                 }
 
-                $wildcard = strpos($condition['field'], '.*');
+                foreach (array_filter([$condition['field'], (string) $field], static fn (string $path): bool => str_contains($path, '*')) as $path) {
+                    $wildcard = strpos($path, '.*');
 
-                if ($wildcard === false || str_contains($condition['field'], '\\')) {
-                    return null;
+                    if ($wildcard === false || str_contains($path, '\\')) {
+                        return null;
+                    }
+
+                    $parents[substr($path, 0, $wildcard)] = true;
                 }
-
-                $parents[substr($condition['field'], 0, $wildcard)] = true;
             }
         }
 

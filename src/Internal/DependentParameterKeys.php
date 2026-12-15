@@ -22,9 +22,10 @@ final class DependentParameterKeys
     /**
      * @param  array<string, mixed>  $rules  compiled rules, keyed by expanded attribute
      * @param  array<string, list<string>>  $implicitAttributes  wildcard pattern => expanded attributes
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public static function resolve(array $rules, array $implicitAttributes): array
+    public static function resolve(array $rules, array $implicitAttributes, array $data): array
     {
         if ($implicitAttributes === []) {
             return $rules;
@@ -50,7 +51,13 @@ final class DependentParameterKeys
                 }
 
                 $dependentRules ??= array_flip(WildcardReferenceRewriter::dependentRules());
-                $rules[$attribute] = self::resolveRule($rule, array_values(array_slice($keys, 1)), $dependentRules);
+                // A rule object can hold the wildcard too, such as Rule::requiredWith('items.*.type').
+                $plain = ReadableRules::of([$attribute => $rule], $data)[$attribute];
+                $resolvedRule = self::resolveRule($plain, array_values(array_slice($keys, 1)), $dependentRules);
+
+                if ($resolvedRule !== $plain) {
+                    $rules[$attribute] = $resolvedRule;
+                }
             }
         }
 
@@ -134,7 +141,7 @@ final class DependentParameterKeys
      *
      * @param  list<string>  $keys
      */
-    private static function replaceAsterisks(string $parameter, array $keys): string
+    public static function replaceAsterisks(string $parameter, array $keys): string
     {
         $offset = 0;
 

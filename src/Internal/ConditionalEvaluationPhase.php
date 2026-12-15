@@ -22,17 +22,26 @@ final class ConditionalEvaluationPhase
     /** @var array<string, mixed> */
     private array $valueCache = [];
 
+    private readonly ExcludeRuleParents $excludeRuleParents;
+
     /**
      * @param  string|null  $dotPlaceholder  what the validator writes for an escaped dot (`\.`) in an attribute
+     * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
      */
-    public function __construct(private readonly ?string $dotPlaceholder = null) {}
+    public function __construct(private readonly ?string $dotPlaceholder = null, private readonly array $rules = [])
+    {
+        $this->excludeRuleParents = new ExcludeRuleParents($rules);
+    }
 
-    public static function for(Validator $validator): self
+    /**
+     * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
+     */
+    public static function for(Validator $validator, array $rules): self
     {
         // The validator writes the same placeholder for a dot in a data key.
         $placeholder = array_key_first($validator->parseData(['.' => null]));
 
-        return new self(is_string($placeholder) ? $placeholder : null);
+        return new self(is_string($placeholder) ? $placeholder : null, $rules);
     }
 
     /**
@@ -107,6 +116,14 @@ final class ConditionalEvaluationPhase
                 }
             }
 
+            // Laravel can remove a field below an excluded attribute before it
+            // reads the field here.
+            if ($this->excludeRuleParents->areAbove($field)) {
+                $deferred = true;
+
+                continue;
+            }
+
             if (! array_key_exists($field, $this->valueCache)) {
                 $this->valueCache[$field] = $getValue($field);
             }
@@ -126,7 +143,7 @@ final class ConditionalEvaluationPhase
             // Match Laravel's dependent-value coercion (null/bool/loose scalar)
             // via the shared matcher, against the value resolved through the
             // validator's getValue() closure.
-            $match = ConditionalValueMatcher::matchesValue($value, $tuple['values']);
+            $match = ConditionalValueMatcher::matchesValue($value, $tuple['values'], ConditionalValueMatcher::hasBooleanRule($field, [$field => $this->rules[$field] ?? null]));
             $excludes = $tuple['action'] === 'exclude_unless' ? ! $match : $match;
 
             if ($excludes) {
@@ -209,8 +226,12 @@ final class ConditionalEvaluationPhase
      * → "interactions.5.type", and "items.*.type" against "items.foo.rows.0.x"
      * → "items.foo.type" (associative keys handled, not just numeric indices).
      *
-     * A `*` whose position has no corresponding attribute segment is left in
-     * place, so callers can detect the unresolved wildcard and defer.
+     * Laravel replaces the first `*` with the first wildcard key of the
+     * attribute, and so on. The positions give the same keys only while the
+     * two paths are the same, so a later `*`, such as the second one of
+     * "items.*.group.rows.*.type" against "items.0.subs.1.code", is left in
+     * place. So is a `*` whose position has no corresponding attribute
+     * segment. Callers detect the unresolved wildcard and defer.
      *
      * Pure — exposed `static` so tests can pin it without instantiating.
      */
@@ -228,6 +249,8 @@ final class ConditionalEvaluationPhase
         foreach ($fieldSegments as $i => $segment) {
             if ($segment === '*') {
                 $fieldSegments[$i] = $attributeSegments[$i] ?? '*';
+            } elseif (($attributeSegments[$i] ?? null) !== $segment) {
+                break;
             }
         }
 

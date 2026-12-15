@@ -95,23 +95,6 @@ final class TopLevelValidation
     }
 
     /**
-     * The flattened rules for a fully expanded validator: the top-level rules
-     * and the wildcard rules of the given groups, in rule order.
-     *
-     * @param  array<string, mixed>  $flatRules
-     * @param  array<string, array<string, mixed>>  $wildcardGroups
-     * @return array<string, mixed>
-     */
-    public static function standardRules(array $flatRules, array $wildcardGroups): array
-    {
-        return array_filter(
-            $flatRules,
-            static fn (string $field): bool => ! str_contains($field, '*') || isset($wildcardGroups[substr($field, 0, (int) strpos($field, '.*'))]),
-            ARRAY_FILTER_USE_KEY,
-        );
-    }
-
-    /**
      * The items without those a top-level exclude rule removed, such as
      * `items.0`. Laravel skips the rules below an excluded attribute.
      *
@@ -133,15 +116,16 @@ final class TopLevelValidation
     }
 
     /**
-     * Did a top-level exclude rule remove an attribute inside an item, such
-     * as `items.0.tags.1`? The per-item validator cannot skip its rules.
+     * Can a top-level exclude rule remove an attribute inside an item, such
+     * as `items.0.tags.1`? The per-item validator cannot skip its rules. A
+     * rule that is not a string can hold an object that excludes.
      *
-     * @param  list<string>  $excluded  the attributes the top-level validator excluded
+     * @param  array<string, mixed>  $topRules  compiled
      */
-    public static function excludesInsideItem(array $excluded, string $parent): bool
+    public static function mayExcludeInsideItem(array $topRules, string $parent): bool
     {
-        foreach ($excluded as $attribute) {
-            if (str_starts_with($attribute, $parent . '.') && str_contains(substr($attribute, strlen($parent) + 1), '.')) {
+        foreach ($topRules as $attribute => $rule) {
+            if (str_starts_with($attribute, $parent . '.') && str_contains(substr($attribute, strlen($parent) + 1), '.') && (! is_string($rule) || ExcludeRuleFinder::canExclude([$rule]))) {
                 return true;
             }
         }
@@ -153,9 +137,11 @@ final class TopLevelValidation
      * The groups to validate per item. Laravel skips the rules below an
      * attribute that an exclude rule removed, so a group under one is left out.
      *
-     * @param  array<string, array<string, mixed>>  $wildcardGroups
+     * @template TGroup
+     *
+     * @param  array<string, TGroup>  $wildcardGroups
      * @param  list<string>  $excluded  the attributes the top-level validator excluded
-     * @return array<string, array<string, mixed>>
+     * @return array<string, TGroup>
      */
     public static function groupsToValidate(array $wildcardGroups, array $excluded): array
     {

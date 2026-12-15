@@ -81,11 +81,19 @@ final readonly class ExcludedFieldTree
     }
 
     /**
-     * The excluded fields below a key: true when the key itself is excluded.
+     * The excluded fields below a key of the data: true when the key itself
+     * is excluded.
      */
     public function below(int|string $key): self|true|null
     {
-        return isset($this->keys[$key]) ? true : $this->children[$key] ?? null;
+        if (isset($this->keys[$key]) || isset($this->keys['*'])) {
+            return true;
+        }
+
+        $named = $this->children[$key] ?? null;
+        $every = $this->children['*'] ?? null;
+
+        return $named instanceof self && $every instanceof self ? $named->with($every) : $named ?? $every;
     }
 
     public function with(self $other): self

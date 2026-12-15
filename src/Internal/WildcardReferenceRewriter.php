@@ -91,7 +91,7 @@ final class WildcardReferenceRewriter
      * Parts that are not rewritten implode back to the exact input, so a
      * regex token like `regex:/^(a|b)$/` keeps its pipe.
      */
-    private function rewriteString(string $rule): string
+    public function rewriteString(string $rule): string
     {
         if (! str_contains($rule, $this->prefix)) {
             return $rule;

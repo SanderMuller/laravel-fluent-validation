@@ -110,8 +110,10 @@ final readonly class FieldLocalRules
     public function references(mixed $rule): array
     {
         $fields = [];
+        // One part at a time after a null, so an object in a rule list hides only itself.
+        $parts = self::parts($rule) ?? array_merge(...array_map(static fn (mixed $part): array => self::parts([$part]) ?? [], is_array($rule) ? array_values($rule) : []));
 
-        foreach (self::parts($rule) ?? [] as [$name, $parameters]) {
+        foreach ($parts as [$name, $parameters]) {
             if (isset($this->dependentRules[$name])) {
                 $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
                 $fields = [...$fields, ...array_slice($parameters, 0, $count)];

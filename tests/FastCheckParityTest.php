@@ -1,7 +1,9 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\FastCheckCompiler;
+use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
@@ -162,6 +164,7 @@ function itemAwareDateParityGrid(): iterable
         'both-valid-after' => ['value' => '2030-06-05', 'start_date' => '2030-06-01'],
         'both-valid-before' => ['value' => '2030-05-15', 'start_date' => '2030-06-01'],
         'both-valid-equal' => ['value' => '2030-06-01', 'start_date' => '2030-06-01'],
+        'same-day-other-time' => ['value' => '2030-06-01 10:00', 'start_date' => '2030-06-01'],
         'value-invalid-date' => ['value' => 'not-a-date', 'start_date' => '2030-06-01'],
         'ref-invalid-date' => ['value' => '2030-06-01', 'start_date' => 'not-a-date'],
         'value-null' => ['value' => null, 'start_date' => '2030-06-01'],
@@ -746,6 +749,16 @@ it('applies every repeated rule and Laravel size order like Laravel', function (
     'string and integer, between, in range' => ['string|integer|between:1,10', '5'],
 ]);
 
+it('compares date_equals with the exact time, as Laravel does', function (string $rule, string $value, bool $passes): void {
+    assertEntryPointParity(['day' => $rule, 'items.*.day' => $rule], ['day' => $value, 'items' => [['day' => $value]]], $passes);
+})->with([
+    'a time on the day' => ['date_equals:2024-01-01', '2024-01-01 10:00', false],
+    'a time on the day, with a date rule' => ['date|date_equals:2024-01-01', '2024-01-01 10:00', false],
+    'the day in another notation' => ['date|date_equals:2024-01-01', '1 January 2024', true],
+    'the day for a rule with a time' => ['date|date_equals:2024-01-01 10:00', '2024-01-01', false],
+    'the time of the rule' => ['date|date_equals:2024-01-01 10:00', '2024-01-01 10:00:00', true],
+]);
+
 it('fast-checks date and digits input like Laravel', function (string $rule, mixed $value, bool $fastPasses): void {
     $closure = FastCheckCompiler::compile($rule);
 
@@ -912,4 +925,86 @@ it('reports blank required values and not_in null per item like Laravel', functi
 })->with([
     'required, blank string' => ['required|string', '   '],
     'not_in empty string, null' => ['not_in:""', null],
+]);
+
+it('reports a null byte in a date_format value, as Laravel does', function (): void {
+    $rules = ['day' => 'date_format:Y-m-d', 'items.*.day' => 'date_format:Y-m-d'];
+
+    assertEntryPointParity($rules, ['day' => "2024-01-01\0", 'items' => [['day' => "a\0b"]]], false);
+});
+
+it('rejects an infinite number for alpha, as Laravel does', function (string $rule): void {
+    // JSON turns a number that is too large, such as 1e999, into INF.
+    assertEntryPointParity(['name' => $rule, 'items.*.name' => $rule], ['name' => INF, 'items' => [['name' => INF]]], false);
+})->with(['alpha', 'alpha:ascii']);
+
+it('applies date next to date_format, as Laravel does', function (): void {
+    $rules = ['time' => 'date|date_format:H:i', 'items.*.time' => 'date|date_format:H:i'];
+
+    assertEntryPointParity($rules, ['time' => '10:00', 'items' => [['time' => '10:00']]], false);
+});
+
+it('measures a boolean with an integer size rule like Laravel', function (string $rule, bool $passes): void {
+    assertEntryPointParity(['count' => $rule, 'items.*.count' => $rule], ['count' => true, 'items' => [['count' => true]]], $passes);
+})->with([
+    'min above its length' => ['integer|min:2', false],
+    'between above its length' => ['integer|between:2,5', false],
+    'max below its length' => ['integer|max:0', false],
+    'min of its length' => ['integer|min:1', true],
+]);
+
+it('compares a relative date with the test clock, as Laravel does', function (string $now, string $rule, string $value, bool $passes): void {
+    Carbon::setTestNow($now);
+
+    assertEntryPointParity(['day' => $rule, 'items.*.day' => $rule], ['day' => $value, 'items' => [['day' => $value]]], $passes);
+})->with([
+    'past clock, before now, value after the clock' => ['2020-06-15 12:00', 'date|before:now', '2020-06-20', false],
+    'past clock, before now, value before the clock' => ['2020-06-15 12:00', 'date|before:now', '2020-06-10', true],
+    'past clock, after today, value after the clock' => ['2020-06-15 12:00', 'date|after:today', '2020-06-20', true],
+    'past clock, date_equals today' => ['2020-06-15 12:00', 'date|date_equals:today', '2020-06-15', true],
+    'past clock, a relative value' => ['2020-06-15 12:00', 'after:2024-01-01', 'tomorrow', false],
+    'far clock, after now, value before the clock' => ['2131-06-15 12:00', 'date|after:now', '2100-01-01', false],
+]);
+
+it('compares a relative date with the test clock when a fluent rule validates itself', function (): void {
+    Carbon::setTestNow('2020-06-15 12:00');
+
+    $errors = static fn (string $day): array => validator(['day' => $day], ['day' => FluentRule::date()->past()])->errors()->keys();
+
+    expect($errors('2020-06-20'))->toBe(['day'])
+        ->and($errors('2020-06-10'))->toBe([]);
+});
+
+it('reads a moved test clock on the next run of the same rule set', function (): void {
+    $ruleSet = RuleSet::from(['day' => 'date|before:now', 'items.*.day' => 'date|before:now']);
+    $data = ['day' => '2020-06-20', 'items' => [['day' => '2020-06-20']]];
+
+    Carbon::setTestNow('2020-06-25');
+    $later = $ruleSet->check($data)->errors()->keys();
+
+    Carbon::setTestNow('2020-06-15');
+
+    expect($later)->toBe([])
+        ->and($ruleSet->check($data)->errors()->keys())->toBe(['day', 'items.0.day']);
+});
+
+it('reads a date that strtotime() and Carbon read in a different way like Laravel', function (string $rule, string $value): void {
+    assertEntryPointParity(['day' => $rule, 'items.*.day' => $rule], ['day' => $value, 'items' => [['day' => $value]]], false);
+})->with([
+    'a decimal number' => ['after:2024-01-01', '1.50'],
+    'a negative number' => ['after_or_equal:2024-01-01', '-1'],
+    'a number with a plus sign' => ['after:2024-01-01', '+1'],
+    'a time zone only' => ['before:now', 'Europe/Amsterdam'],
+    'a number in the rule' => ['before:1.0', '2000-01-01'],
+]);
+
+it('reads a referenced date like Laravel', function (string $rule, string $value, mixed $other): void {
+    $rules = ['day' => $rule . ':other', 'other' => 'nullable', 'items.*.day' => $rule . ':items.*.other', 'items.*.other' => 'nullable'];
+
+    assertEntryPointParity($rules, ['day' => $value, 'other' => $other, 'items' => [['day' => $value, 'other' => $other]]], false);
+})->with([
+    'a decimal number' => ['before', '2000-01-01', '1.0'],
+    'a string that only Carbon reads' => ['after', '2000-01-01', 'just now'],
+    'null, and a date before 1970' => ['before', '1960-05-05', null],
+    'no date, and a date before 1970' => ['before', '1960-05-05', 'unreadable'],
 ]);

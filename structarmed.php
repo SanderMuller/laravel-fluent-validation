@@ -33,6 +33,8 @@ return Architecture::define()
         'src/Internal/ConditionalValueMatcher.php',
         'src/Internal/ConditionalVerdict.php',
         'src/Internal/ExcludeConditionExtractor.php',
+        'src/Internal/ExcludeRuleFinder.php',
+        'src/Internal/ExcludeRuleParents.php',
         'src/PresenceConditionalReducer.php',
         'src/ValueConditionalReducer.php',
     ])
@@ -54,6 +56,8 @@ return Architecture::define()
             'src/Internal/CustomRuleFastCheck.php',
             'src/Internal/DateLikePaths.php',
             'src/Internal/ExcludeConditionExtractor.php',
+            'src/Internal/ExcludeRuleFinder.php',
+            'src/Internal/ExcludeRuleParents.php',
             'src/Internal/ExcludedData.php',
             'src/Internal/ExcludedRules.php',
             'src/Internal/LoopRules.php',

@@ -32,6 +32,18 @@ abstract class AbstractConditionalReducer
     abstract protected static function parse(string $rule): ?array;
 
     /**
+     * The result of {@see parse()}. A field below a nested wildcard, such as
+     * `rows.*.type`, has a value per nested item, so one answer for the whole
+     * item is wrong. Laravel decides such a rule per attribute.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    protected static function parsed(string $ruleName, string $rawParam): ?array
+    {
+        return str_contains($rawParam, '*') ? null : [$ruleName, $rawParam];
+    }
+
+    /**
      * @return list<string>
      */
     abstract protected static function dependencyFields(string $rawParam): array;

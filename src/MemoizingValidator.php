@@ -3,9 +3,11 @@
 namespace SanderMuller\FluentValidation;
 
 use Closure;
+use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Translation\Translator;
+use Illuminate\Validation\ValidationData;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
@@ -109,6 +111,16 @@ class MemoizingValidator extends Validator
 
     /** @var array{messages?: LocalArrayCandidates, attributes?: LocalArrayCandidates} */
     private array $localCandidates = [];
+
+    /**
+     * The values that each `in_array` rule reads, by the field it names.
+     *
+     * @var array<string, array<array-key, mixed>>
+     */
+    private array $inArrayValues = [];
+
+    /** @var array<array-key, mixed> the data the values come from */
+    private array $inArrayData = [];
 
     /**
      * Clear the static parse cache. Used by tests that need a known cache
@@ -394,6 +406,46 @@ class MemoizingValidator extends Validator
     }
 
     /**
+     * Laravel reads the values of the other field again for each attribute,
+     * which costs O(n) for each attribute. This keeps the values until the
+     * data changes. Newer versions of Laravel 13 keep them for the whole run.
+     *
+     * @param  string  $attribute
+     * @param  mixed  $value
+     * @param  array<int, int|string>  $parameters
+     */
+    public function validateInArray($attribute, $value, $parameters): bool
+    {
+        if (! isset($parameters[0]) || property_exists(Validator::class, 'inArrayValueGroups')) {
+            return parent::validateInArray($attribute, $value, $parameters);
+        }
+
+        if ($this->inArrayData !== $this->data) {
+            $this->inArrayData = $this->data;
+            $this->inArrayValues = [];
+        }
+
+        $field = (string) $parameters[0];
+
+        // Laravel 12 and the first versions of Laravel 13 also accept `1` for `'1'`, so Laravel decides a value that is not in the list.
+        return in_array($value, $this->inArrayValues[$field] ??= $this->valuesOf($field), true)
+            || parent::validateInArray($attribute, $value, $parameters);
+    }
+
+    /**
+     * The values of a field that can hold a `*`, as Laravel's in_array rule
+     * reads them.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function valuesOf(string $field): array
+    {
+        $data = ValidationData::extractDataFromPath(ValidationData::getLeadingExplicitAttributePath($field), $this->data);
+
+        return Arr::where(Arr::dot($data), static fn (mixed $value, int|string $key): bool => Str::is($field, (string) $key));
+    }
+
+    /**
      * Laravel looks up the caller's name for a wildcard item's field by the
      * field's full path, and a rule object's label as an exact name.
      *
@@ -503,13 +555,13 @@ class MemoizingValidator extends Validator
         foreach ($attributeRules as $rule) {
             if (is_string($rule)) {
                 $parsed = $this->memoizedParse($rule);
-            } elseif (is_array($rule)) {
-                // Array-form rules (e.g. ['Exists', ...]) parse to a string
-                // name and can match a probe, so parse them live (no stable
-                // string key to memoize on).
-                $parsed = ValidationRuleParser::parse($rule);
+            } elseif (is_array($rule) || $rule instanceof ParameterizedRule) {
+                // Array-form rules (e.g. ['Exists', ...]) and objects such as
+                // Rule::requiredWith() parse to a string name and can match a
+                // probe, so parse them live (no stable string key to memoize on).
+                $parsed = ValidationRuleParser::parse(is_array($rule) ? $rule : $rule->toArray());
             } else {
-                // Rule / CompilableRules objects parse to [$object, []] — the
+                // Other Rule / CompilableRules objects parse to [$object, []] — the
                 // name is the object, which can never equal a string rule-name
                 // probe. Skipping is byte-identical to the parent, which would
                 // parse then fail the in_array check below.

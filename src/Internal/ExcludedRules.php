@@ -25,8 +25,9 @@ final class ExcludedRules
             return $rules;
         }
 
+        $excluded = array_intersect_key($rulesBeforeExclusion, array_flip($excludedAttributes));
         $excluded = (new ValidationRuleParser($data))
-            ->explode(array_intersect_key($rulesBeforeExclusion, array_flip($excludedAttributes)))
+            ->explode(ValidationRuleParser::filterConditionalRules($excluded, $data))
             ->rules;
         $excluded = is_array($excluded) ? $excluded : [];
 

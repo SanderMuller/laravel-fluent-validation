@@ -5,9 +5,12 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentSchema;
+use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\HasFluentRules;
+use SanderMuller\FluentValidation\RuleSet;
 use SanderMuller\FluentValidation\Tests\TestCase;
 
 uses(TestCase::class)->in(__DIR__);
@@ -44,6 +47,86 @@ function createFormRequest(array $rules, array $data): FormRequest
         {
             return self::$testRules;
         }
+    };
+
+    $formRequest::$testRules = $rules;
+
+    return bootFormRequest($formRequest, $data);
+}
+
+/**
+ * The validated data, or else the errors.
+ *
+ * @param  Closure(): array<array-key, mixed>  $validate
+ * @return array<array-key, mixed>
+ */
+function validationOutcome(Closure $validate): array
+{
+    try {
+        return $validate();
+    } catch (ValidationException $validationException) {
+        return $validationException->errors();
+    }
+}
+
+/**
+ * Laravel's validator, a rule set, a form request with and without a hook, and
+ * a FluentValidator give the same errors, or else the same validated data.
+ *
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ */
+function assertEntryPointParity(array $rules, array $data, bool $passes): void
+{
+    // One run only: Laravel keeps the attributes it excluded, so a second run can give another result.
+    $native = validator($data, $rules);
+    $nativePasses = $native->passes();
+    $expected = $nativePasses ? $native->validated() : $native->errors()->toArray();
+
+    expect($nativePasses)->toBe($passes)
+        ->and(validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data)))->toBe($expected)
+        ->and(validationOutcome(static function () use ($rules, $data): array {
+            $request = createFormRequest($rules, $data);
+            $request->validateResolved();
+
+            return (array) $request->validated();
+        }))->toBe($expected)
+        ->and(validationOutcome(static function () use ($rules, $data): array {
+            $request = createFormRequestWithHook($rules, $data);
+            $request->validateResolved();
+
+            return (array) $request->validated();
+        }))->toBe($expected)
+        ->and(validationOutcome(static function () use ($rules, $data): array {
+            $validator = new class ($data, $rules) extends FluentValidator {};
+            $validator->excludeUnvalidatedArrayKeys = true;
+
+            return $validator->validate();
+        }))->toBe($expected);
+}
+
+/**
+ * createFormRequest() with a withValidator() method. A hook gets the
+ * validator, so the request takes the full path and not RuleSet's engine.
+ *
+ * @param array<string, mixed> $rules
+ * @param array<array-key, mixed> $data
+ */
+function createFormRequestWithHook(array $rules, array $data): FormRequest
+{
+    $formRequest = new class extends FormRequest {
+        use HasFluentRules;
+
+        /** @var array<string, mixed> */
+        public static array $testRules = [];
+
+        /** @return array<string, mixed> */
+        public function rules(): array
+        {
+            return self::$testRules;
+        }
+
+        public function withValidator(Validator $validator): void {}
     };
 
     $formRequest::$testRules = $rules;

@@ -31,9 +31,9 @@ final class RuleCacheKey
 
     /**
      * Fingerprint for non-string rules (ValidationRule objects, tuple arrays).
-     * Arrays are walked one level so `['required_if', 'flag', 'admin']`-style
-     * tuples fingerprint on their string slots; object entries fall back to
-     * `spl_object_id` so two distinct instances don't collide.
+     * Arrays are walked in full, so `['required_if', 'flag', 'admin']`-style
+     * tuples in a rule list fingerprint on their string slots; object entries
+     * fall back to `spl_object_id` so two distinct instances don't collide.
      */
     private static function nonStringFingerprint(mixed $rule): string
     {
@@ -42,7 +42,7 @@ final class RuleCacheKey
             foreach ($rule as $item) {
                 $parts[] = is_string($item)
                     ? $item
-                    : (is_object($item) ? '#' . spl_object_id($item) : gettype($item));
+                    : self::nonStringFingerprint($item);
             }
 
             return '[' . implode(',', $parts) . ']';

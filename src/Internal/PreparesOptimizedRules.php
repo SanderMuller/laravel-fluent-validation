@@ -43,6 +43,7 @@ trait PreparesOptimizedRules
         $conditions = [];
         $excluded = [];
         $matches = [];
+        $excludeRuleParents = new ExcludeRuleParents($rules);
 
         foreach ($rules as $attribute => $ruleSet) {
             // Recognise both the array-tuple and the string/pipe-joined forms of
@@ -55,15 +56,12 @@ trait PreparesOptimizedRules
                 $conditions = ExcludeConditionExtractor::extractLeading($ruleSet);
             }
 
-            if ($conditions !== [] && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $matches)) {
+            if ($conditions !== [] && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $excludeRuleParents, $matches)) {
                 $excluded[$attribute] = true;
             }
         }
 
-        // Laravel removes the rules of an excluded attribute after its loop,
-        // so a dependent rule still reads them, such as the `boolean` that
-        // `required_if` reads. Those attributes stay with Laravel.
-        $excluded = array_diff_key($excluded, $referenced);
+        $excluded = ExcludeRuleParents::withoutReferenced($excluded, $referenced);
 
         if ($excluded === []) {
             return $rules;
@@ -83,14 +81,15 @@ trait PreparesOptimizedRules
      * @param  array<string, mixed>  $rules
      * @param  array<string, bool>  $matches  the match of each field and value list, shared between the attributes
      */
-    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, array &$matches): bool
+    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, ExcludeRuleParents $excludeRuleParents, array &$matches): bool
     {
         foreach ($conditions as $condition) {
             $conditionField = ConditionalEvaluationPhase::resolveWildcard($attribute, $condition['field']);
 
             // Unresolved wildcard (the dep position has no matching segment) —
             // leave the rule for the validator to resolve rather than guess.
-            if (str_contains($conditionField, '*')) {
+            // Laravel can remove a field below an excluded attribute first.
+            if (str_contains($conditionField, '*') || $excludeRuleParents->areAbove($conditionField)) {
                 continue;
             }
 

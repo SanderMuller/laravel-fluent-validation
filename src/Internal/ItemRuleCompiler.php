@@ -68,7 +68,8 @@ final class ItemRuleCompiler
         foreach ($conditionalFields as $field => $conditions) {
             if (self::fieldIsExcluded($conditions, $itemData, $allRules)) {
                 unset($itemRules[$field]);
-            } else {
+                $itemRules = self::withoutRulesBelow($itemRules, $allRules, (string) $field);
+            } elseif (array_key_exists($field, $itemRules)) {
                 // Kept — strip the exclude tuple so only the actual validation
                 // rules remain. This enables fast-checking.
                 $itemRules[$field] = ExcludeRuleStripper::strip($itemRules[$field]);
@@ -80,6 +81,29 @@ final class ItemRuleCompiler
         foreach ($reducible as $field => $rule) {
             $rule = PresenceConditionalReducer::apply($rule, (string) $field, $itemData, $itemMessages, $keepActiveConditionals);
             $itemRules[$field] = ValueConditionalReducer::apply($rule, (string) $field, $itemData, $itemMessages, $allRules, $keepActiveConditionals);
+        }
+
+        return $itemRules;
+    }
+
+    /**
+     * Laravel skips a rule below an excluded field, unless it comes before the
+     * exclude rule.
+     *
+     * @param  array<string, mixed>  $itemRules
+     * @param  array<string, mixed>  $allRules  in validation order
+     * @return array<string, mixed>
+     */
+    private static function withoutRulesBelow(array $itemRules, array $allRules, string $excluded): array
+    {
+        $reached = false;
+
+        foreach (array_keys($allRules) as $field) {
+            if ($reached && str_starts_with((string) $field, $excluded . '.')) {
+                unset($itemRules[$field]);
+            }
+
+            $reached = $reached || (string) $field === $excluded;
         }
 
         return $itemRules;
@@ -231,42 +255,12 @@ final class ItemRuleCompiler
             // A numeric rule key such as `0` is an integer array key.
             $field = (string) $field;
 
-            if (! is_string($rule)) {
-                $slowRules[$field] = $rule;
+            $check = is_string($rule) ? $this->fieldCheck($field, $rule, $compiledRules) : null;
 
-                continue;
-            }
-
-            $valueCheck = FastCheckCompiler::compile($rule);
-            $itemAwareCheck = $valueCheck instanceof Closure ? null : $this->compileItemAwareCheck($field, $rule);
-
-            if (! $valueCheck instanceof Closure && ! $itemAwareCheck instanceof Closure) {
-                $slowRules[$field] = $rule;
-
-                continue;
-            }
-
-            // Nested wildcard field (e.g., options.*.label): expand and check each item
-            if (str_contains($field, '*.')) {
-                [$parentField, $childField] = explode('.*.', $field, 2);
-                $check = PathFastCheck::eachItem($parentField, $childField, $valueCheck, $itemAwareCheck);
-
-                if (! $check instanceof Closure) {
-                    $slowRules[$field] = $rule;
-
-                    continue;
-                }
-
+            if ($check instanceof Closure) {
                 $checks[$field] = $check;
-            } elseif ($field === '*' || str_contains($field, '.')) {
-                $checks[$field] = PathFastCheck::build($field === '*' ? ['_v'] : explode('.', $field), $valueCheck, $itemAwareCheck);
-            } elseif ($itemAwareCheck instanceof Closure) {
-                $checks[$field] = static function (array $data) use ($field, $itemAwareCheck): bool {
-                    /** @var array<string, mixed> $data — caller guarantees string-keyed. */
-                    return $itemAwareCheck($data[$field] ?? null, $data);
-                };
             } else {
-                $checks[$field] = static fn (array $data): bool => $valueCheck($data[$field] ?? null);
+                $slowRules[$field] = $rule;
             }
         }
 
@@ -274,18 +268,88 @@ final class ItemRuleCompiler
         return [$checks, array_intersect_key($compiledRules, FieldLocalRules::withReadReferences($slowRules, $compiledRules))];
     }
 
+    /**
+     * The fast check of one field of the item, or null when Laravel checks it.
+     *
+     * @param  array<string, mixed>  $compiledRules
+     * @return (Closure(array<string, mixed>): bool)|null
+     */
+    private function fieldCheck(string $field, string $rule, array $compiledRules): ?Closure
+    {
+        if (str_contains($rule, 'sometimes')) {
+            $parts = explode('|', $rule);
+            $otherParts = array_diff($parts, ['sometimes']);
+
+            if ($otherParts !== $parts) {
+                return $this->optionalFieldCheck($field, implode('|', $otherParts), $compiledRules);
+            }
+        }
+
+        $valueCheck = FastCheckCompiler::compile($rule);
+
+        // Nested wildcard field (e.g., options.*.label): expand and check each item
+        if (str_contains($field, '*.')) {
+            [$parentField, $childField] = explode('.*.', $field, 2);
+
+            return $valueCheck instanceof Closure
+                ? PathFastCheck::eachItem($parentField, $childField, $valueCheck)
+                : NestedFieldCheck::for($parentField, $childField, $rule, $compiledRules);
+        }
+
+        $itemAwareCheck = $valueCheck instanceof Closure ? null : $this->compileItemAwareCheck($field, $rule);
+
+        if (! $valueCheck instanceof Closure && ! $itemAwareCheck instanceof Closure) {
+            return null;
+        }
+
+        if ($field === '*' || str_contains($field, '.')) {
+            return PathFastCheck::build($field === '*' ? ['_v'] : explode('.', $field), $valueCheck, $itemAwareCheck);
+        }
+
+        if ($itemAwareCheck instanceof Closure) {
+            return static function (array $data) use ($field, $itemAwareCheck): bool {
+                /** @var array<string, mixed> $data — caller guarantees string-keyed. */
+                return $itemAwareCheck($data[$field] ?? null, $data);
+            };
+        }
+
+        return static fn (array $data): bool => $valueCheck($data[$field] ?? null);
+    }
+
+    /**
+     * The check of a field with `sometimes`: an absent field passes, as
+     * Laravel runs no rule on it, and a present one needs the check of the
+     * other rules. Null for a path that is deeper than one field.
+     *
+     * @param  string  $rule  without `sometimes`
+     * @param  array<string, mixed>  $compiledRules
+     * @return (Closure(array<string, mixed>): bool)|null
+     */
+    private function optionalFieldCheck(string $field, string $rule, array $compiledRules): ?Closure
+    {
+        if ($rule === '') {
+            return static fn (array $data): bool => true;
+        }
+
+        if (preg_match('/\A([^.*]+)\.\*\.([^.*\\\\]+)\z/', $field, $path) === 1) {
+            $valueCheck = FastCheckCompiler::compile($rule);
+
+            return $valueCheck instanceof Closure ? PathFastCheck::eachItem($path[1], $path[2], $valueCheck, isOptional: true) : null;
+        }
+
+        $check = strpbrk($field, '.*') === false ? $this->fieldCheck($field, $rule, $compiledRules) : null;
+
+        return $check instanceof Closure
+            ? static fn (array $data): bool => ! array_key_exists($field, $data) || $check($data)
+            : null;
+    }
+
     /** @return (Closure(mixed, array<string, mixed>): bool)|null */
     private function compileItemAwareCheck(string $field, string $rule): ?Closure
     {
-        // Pass the within-item attribute name so `confirmed` can
-        // rewrite to `same:${attr}_confirmation`. For `items.*.password`
-        // the attribute is `password`; for flat `password` it's the
-        // key itself.
-        $attributeName = str_contains($field, '*.')
-            ? explode('.*.', $field, 2)[1]
-            : $field;
-
-        return FastCheckCompiler::compileWithItemContext($rule, $attributeName)
+        // Pass the attribute name so `confirmed` can rewrite to
+        // `same:${attr}_confirmation`.
+        return FastCheckCompiler::compileWithItemContext($rule, $field)
             ?? FastCheckCompiler::compileWithPresenceConditionals($rule);
     }
 

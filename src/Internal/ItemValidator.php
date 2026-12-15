@@ -98,7 +98,7 @@ final readonly class ItemValidator
                 }
 
                 if ($fastPass) {
-                    $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $laravelRulesByDispatch);
+                    $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $laravelRulesByDispatch);
 
                     if ($reducedSlowRules === []) {
                         continue;
@@ -114,8 +114,8 @@ final readonly class ItemValidator
                 }
             }
 
-            $effectiveRules = ($plan->laravelFields)($effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $itemData);
-            $effectiveRules = $this->rulesForLaravel($effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $laravelRulesByDispatch);
+            $laravelRules = ($plan->laravelFields)($effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $itemData);
+            $effectiveRules = $this->rulesForLaravel($laravelRules, $effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $laravelRulesByDispatch);
             $failed = $validators->validate($effectiveRules, $itemData, $index, $names, $excludedFields);
 
             if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
@@ -131,7 +131,8 @@ final readonly class ItemValidator
      * active presence or value conditional as written, so Laravel writes its
      * own message ("required when type is image") instead of plain "required".
      *
-     * @param  array<string, mixed>  $rules  reduced rules for the item
+     * @param  array<string, mixed>  $rules  the reduced rules that Laravel must run
+     * @param  array<string, mixed>  $reducedRules  all reduced rules for the item, without the excluded fields
      * @param  array<string, mixed>  $itemRules
      * @param  array<string, mixed>  $itemData
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
@@ -140,15 +141,16 @@ final readonly class ItemValidator
      * @param  array<string, array<string, mixed>>  $byDispatch
      * @return array<string, mixed>
      */
-    private function rulesForLaravel(array $rules, array $itemRules, array $itemData, array $conditionalFields, array $itemMessages, array $siblingFields, ?string $dispatchValue, array &$byDispatch): array
+    private function rulesForLaravel(array $rules, array $reducedRules, array $itemRules, array $itemData, array $conditionalFields, array $itemMessages, array $siblingFields, ?string $dispatchValue, array &$byDispatch): array
     {
         if (array_intersect_key($rules, $siblingFields) !== []) {
             $rules = $this->withActiveConditionals($rules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $byDispatch);
         }
 
         // Laravel removes an excluded field only after its rule loop, so a rule
-        // that reads the field still sees its `boolean` rule.
-        return $rules === [] ? [] : $rules + ItemRuleCompiler::excludedBooleanRules(array_diff_key($conditionalFields, $rules), $itemRules);
+        // that reads the field still sees its `boolean` rule. A kept field that
+        // passed its fast check is not in the rules either, but is not excluded.
+        return $rules === [] ? [] : $rules + ItemRuleCompiler::excludedBooleanRules(array_diff_key($conditionalFields, $reducedRules), $itemRules);
     }
 
     /**

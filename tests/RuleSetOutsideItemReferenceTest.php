@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\Internal\OutsideItemReferences;
@@ -119,6 +120,85 @@ it('reports the same errors as native for references inside each()', function (a
         ['items' => FluentRule::array()->required()->each(['id' => FluentRule::string()->required(), 'parent' => FluentRule::string()->nullable()->rule('in_array:items.*.id')])],
         ['items' => 'required|array', 'items.*.id' => 'required|string', 'items.*.parent' => 'nullable|string|in_array:items.*.id'],
         ['items' => [['id' => 'a', 'parent' => null], ['id' => 'b', 'parent' => 'a'], ['id' => 'c', 'parent' => 'zz']]],
+    ],
+]);
+
+it('reads a list that an exclude rule removed as native does in an item rule', function (array $rules, array $data): void {
+    $rules = stringKeyed($rules);
+    $data = stringKeyed($data);
+    $native = validator($data, $rules);
+    $result = RuleSet::from($rules)->check($data);
+
+    expect($result->errors()->toArray())->toBe($native->errors()->toArray());
+
+    if ($native->passes()) {
+        expect($result->validated())->toBe($native->validated());
+    }
+})->with([
+    'in_array of the excluded list' => [
+        ['off' => 'boolean', 'allowed' => 'exclude_if:off,true|array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'in_array:allowed.*'],
+        ['off' => true, 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a'], ['pick' => 'z']]],
+    ],
+    'required_with of a value in the excluded list' => [
+        ['off' => 'boolean', 'allowed' => 'exclude_if:off,true|array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'required_with:allowed.0'],
+        ['off' => true, 'allowed' => ['a'], 'items' => [['name' => 'x'], ['pick' => 'z']]],
+    ],
+    'a list below the excluded field' => [
+        ['off' => 'boolean', 'settings' => 'exclude_if:off,true|array', 'settings.allowed.*.id' => 'string', 'items' => 'array', 'items.*.pick' => 'in_array:settings.allowed.*.id'],
+        ['off' => true, 'settings' => ['allowed' => [['id' => 'a']]], 'items' => [['pick' => 'a']]],
+    ],
+    'the item rule before the rule of the list' => [
+        ['off' => 'boolean', 'items' => 'array', 'items.*.pick' => 'in_array:allowed.*', 'allowed' => 'exclude_if:off,true|array', 'allowed.*' => 'string'],
+        ['off' => true, 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a'], ['pick' => 'z']]],
+    ],
+    'a list that stays' => [
+        ['off' => 'boolean', 'allowed' => 'exclude_if:off,true|array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'in_array:allowed.*'],
+        ['off' => false, 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a']]],
+    ],
+]);
+
+it('runs each rule as often as native when a group needs full expansion', function (array $rules, array $data): void {
+    $rules = stringKeyed($rules);
+    $data = stringKeyed($data);
+    /** @var list<string> $calls */
+    $calls = [];
+    $counting = static function (string $attribute) use (&$calls): void {
+        $calls[] = $attribute;
+    };
+    $rules = ['title' => ['required', $counting], 'lines' => 'array', 'lines.*.sku' => ['required', $counting], ...$rules];
+    $data += ['title' => 't', 'lines' => [['sku' => 'a'], ['sku' => 'b']]];
+
+    validator($data, $rules)->validate();
+    $native = $calls;
+    $calls = [];
+    RuleSet::from($rules)->validate($data);
+
+    expect($native)->toBe(['title', 'lines.0.sku', 'lines.1.sku'])
+        ->and($calls)->toBe($native);
+})->with([
+    'a reference outside the item' => [
+        ['allowed' => 'array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'in_array:allowed.*'],
+        ['allowed' => ['a'], 'items' => [['pick' => 'a']]],
+    ],
+    'a rule that compares the items' => [
+        ['items' => 'array', 'items.*.id' => 'distinct'],
+        ['items' => [['id' => 1], ['id' => 2]]],
+    ],
+    'an exclude rule in a group without a rule for its parent' => [
+        ['items.*.type' => 'string', 'items.*.x' => 'exclude_if:items.*.type,a|string'],
+        ['items' => [['type' => 'a', 'x' => 'y']]],
+    ],
+    'an item key with a dot' => [
+        ['items' => 'array', 'items.*.id' => 'integer'],
+        ['items' => ['a.b' => ['id' => 1]]],
+    ],
+    'a top-level exclude rule inside an item' => [
+        ['items' => 'array', 'items.0.tags.1' => 'exclude_if:title,t|array', 'items.*.tags.*.z' => 'integer'],
+        ['items' => [['tags' => [['z' => 1], ['z' => 'not an integer']]]]],
+    ],
+    'a top-level exclude rule object inside an item' => [
+        ['items' => 'array', 'items.0.tags.1' => [Rule::excludeIf(true), 'array'], 'items.*.tags.*.z' => 'integer'],
+        ['items' => [['tags' => [['z' => 1], ['z' => 'not an integer']]]]],
     ],
 ]);
 

@@ -60,7 +60,7 @@ final class PresenceConditionalReducer extends AbstractConditionalReducer
         foreach (self::RULE_NAMES as $name) {
             $prefix = $name . ':';
             if (str_starts_with($rule, $prefix)) {
-                return [$name, substr($rule, strlen($prefix))];
+                return self::parsed($name, substr($rule, strlen($prefix)));
             }
         }
 

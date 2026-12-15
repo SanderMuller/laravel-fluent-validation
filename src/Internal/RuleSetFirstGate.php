@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use DateTime;
+use Illuminate\Contracts\Validation\CompilableRules;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
@@ -29,12 +30,12 @@ use Stringable;
  * - A rule object that reads the data or the validator can see other data in
  *   RuleSet's per-item validator.
  * - A database rule would run its query twice when the request fails: once
- *   in RuleSet and once on the full path.
+ *   in RuleSet and once on the full path. So would the closure of
+ *   `Rule::forEach()`, which can also return each rule above.
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
  *   the top-level field in Laravel. RuleSet reads it the same way in a string
  *   rule, except in a date rule, where a `date_format` can make it a literal
- *   date. A tuple or a rule object takes the full path: RuleSet does not see
- *   the name in a rule object, and the gate does not tell the two apart.
+ *   date. A tuple or a rule object takes the full path.
  *
  * @internal Implementation detail of `HasFluentRules`.
  */
@@ -54,7 +55,7 @@ final class RuleSetFirstGate
     ];
 
     /**
-     * @param  array<array-key, mixed>  $compiledRules
+     * @param  array<array-key, mixed>  $compiledRules  without `Rule::when()`, see {@see ReadableRules::withoutConditions()}
      */
     public static function allows(array $compiledRules): bool
     {
@@ -85,7 +86,7 @@ final class RuleSetFirstGate
         $other = false;
 
         foreach (self::parts($rule) as $part) {
-            if ($part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof Exists || $part instanceof Unique) {
+            if ($part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
                 return false;
             }
 

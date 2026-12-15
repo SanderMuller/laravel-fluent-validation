@@ -12,6 +12,7 @@ use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
+use SanderMuller\FluentValidation\Internal\ReadableRules;
 use SanderMuller\FluentValidation\Internal\ReferencedAttributes;
 use SanderMuller\FluentValidation\Internal\RuleSetFirstGate;
 use SanderMuller\FluentValidation\Internal\RulesForData;
@@ -274,7 +275,7 @@ trait HasFluentRules
         // Pre-exclude rules whose exclude_unless/exclude_if conditions
         // don't match the actual data. This happens BEFORE the validator
         // constructor, so excluded rules are never parsed.
-        $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes);
+        $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
         $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
 
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
@@ -348,7 +349,7 @@ trait HasFluentRules
 
         $compiled = RuleSet::compile($flatRules);
 
-        if (! RuleSetFirstGate::allows($compiled)) {
+        if (! RuleSetFirstGate::allows(ReadableRules::withoutConditions($compiled, $data))) {
             return null;
         }
 

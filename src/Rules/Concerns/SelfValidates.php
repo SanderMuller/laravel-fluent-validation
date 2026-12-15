@@ -5,6 +5,8 @@ namespace SanderMuller\FluentValidation\Rules\Concerns;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
@@ -13,6 +15,7 @@ use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
+use ReflectionMethod;
 use ReflectionProperty;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\FastCheckCompiler;
@@ -35,7 +38,7 @@ trait SelfValidates
 
     private ?\Illuminate\Validation\Validator $fastChecksFor = null;
 
-    /** @var array{factoryReplaceable?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<string, mixed>): bool)|false} */
+    /** @var array{factoryReplaceable?: bool, implicit?: bool, implicitWhenAbsent?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<string, mixed>): bool)|false} */
     private array $fastChecks = [];
 
     /** @var list<string> */
@@ -44,16 +47,15 @@ trait SelfValidates
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $key = $this->keyInData($attribute);
+        $nestedRules = $this->buildNestedRules($key);
 
-        if (! $this->hasPresenceModifier() && ! Arr::has($this->data, $key)) {
+        if (! Arr::has($this->data, $key) && ! $this->runsOnAbsentField() && ! $this->hasFixedChild($nestedRules, $key)) {
             return;
         }
 
         if ($this->shouldExclude($attribute)) {
             return;
         }
-
-        $nestedRules = $this->buildNestedRules($key);
 
         // A null value with `nullable` skips validation — but only when there
         // are no nested (`each()` / `children()`) rules. With nested rules,
@@ -111,13 +113,13 @@ trait SelfValidates
             return false;
         }
 
-        $check = $this->fastChecks['value'] ??= FastCheckCompiler::compile($compiled) ?? false;
+        $check = $this->fastChecks['value'] ??= FastCheckCompiler::compile(self::withoutSometimes($compiled)) ?? false;
 
         if ($check !== false) {
             return $check($value);
         }
 
-        $fields = $this->fastChecks['fields'] ??= $this->referencedFields($compiled);
+        $fields = $this->fastChecks['fields'] ??= $this->referencedFields(self::withoutSometimes($compiled));
 
         if ($fields === false) {
             return false;
@@ -132,6 +134,15 @@ trait SelfValidates
         $values = $this->referencedValues($fields[1], $attribute);
 
         return $values !== null && $check($value, $values);
+    }
+
+    /**
+     * Laravel runs no rule on an absent field with `sometimes`, and such a
+     * field does not need a check here. A present field ignores `sometimes`.
+     */
+    private static function withoutSometimes(string $compiled): string
+    {
+        return implode('|', array_diff(explode('|', $compiled), ['sometimes']));
     }
 
     /**
@@ -743,65 +754,43 @@ trait SelfValidates
     private function isNullable(mixed $value): bool
     {
         return is_null($value)
-            && ! $this->hasPresenceForcingModifier()
-            && in_array('nullable', $this->constraints, true);
+            && in_array('nullable', $this->constraints, true)
+            && ! $this->hasImplicitRule();
     }
 
     /**
-     * Exact rule names (the part before any `:`) whose rules must be evaluated
-     * against a null/absent value rather than skipped by `nullable`. Matched
-     * exactly — not by prefix — so a non-presence rule that merely shares a
-     * stem (most notably `required_array_keys`) never counts, and no entry is
-     * silently subsumed by another (`required_with` vs `required_without`).
+     * Whether Laravel runs one of the field's own rules when the field is
+     * absent: an exclude rule, or an implicit rule without `sometimes`.
+     * `filled` always passes then, so it does not count.
      */
-    private const PRESENCE_FORCING_RULES = [
-        'required', 'filled', 'present', 'missing',
-        'required_if', 'required_unless',
-        'required_with', 'required_with_all',
-        'required_without', 'required_without_all',
-        'required_if_accepted', 'required_if_declined',
-        'present_if', 'present_unless', 'present_with', 'present_with_all',
-        'missing_if', 'missing_unless', 'missing_with', 'missing_with_all',
-    ];
-
-    /**
-     * Whether the chain carries a modifier that forces evaluation of a
-     * null/absent value, in which case `nullable` must NOT short-circuit
-     * validation. Covers every presence family that diverges from a plain
-     * `nullable` skip:
-     *
-     *   - required — literal `required`, the string conditionals
-     *     (`required_if`/`required_unless`/`required_with`/`required_without`
-     *     and their `_all` / `_if_accepted` / `_if_declined` variants), and the
-     *     object conditionals `RequiredIf` / `RequiredUnless` (bool/closure).
-     *   - `filled`  — implicit in Laravel; rejects a present-null value.
-     *   - `present` / `present_*` — require the key to be in the input.
-     *   - `missing` / `missing_*` — require the key to be absent (so a
-     *     present-null value must fail).
-     *
-     * When present, the inner Laravel validator evaluates the modifier
-     * together with `nullable` exactly as native Laravel does. `prohibited*`
-     * is intentionally excluded: it is satisfied by an empty/null value, so the
-     * `nullable` short-circuit already yields the native result.
-     *
-     * Without this guard, any of these modifiers combined with `nullable()`
-     * silently dropped its constraint for a null/missing field, because only
-     * the literal `'required'` string was once checked here while the rest live
-     * as `*_` constraint strings or as `RequiredIf`/`RequiredUnless` objects in
-     * `$this->rules`.
-     */
-    private function hasPresenceForcingModifier(): bool
+    private function runsOnAbsentField(): bool
     {
         foreach ($this->constraints as $constraint) {
-            $name = explode(':', (string) $constraint, 2)[0];
-
-            if (in_array($name, self::PRESENCE_FORCING_RULES, true)) {
+            if (str_starts_with((string) $constraint, 'exclude')) {
                 return true;
             }
         }
 
         foreach ($this->rules as $rule) {
-            if ($rule instanceof RequiredIf || $rule instanceof RequiredUnless) {
+            if ($rule instanceof ExcludeIf || $rule instanceof ExcludeUnless) {
+                return true;
+            }
+        }
+
+        return ! in_array('sometimes', $this->constraints, true) && $this->hasImplicitRule(isAbsent: true);
+    }
+
+    /**
+     * Whether a nested rule key is a fixed path, as `children()` makes it.
+     * Laravel runs its rules when the parent is absent. A `*` from `each()`
+     * then expands to nothing.
+     *
+     * @param  array<string, mixed>  $nestedRules
+     */
+    private function hasFixedChild(array $nestedRules, string $key): bool
+    {
+        foreach (array_keys($nestedRules) as $nestedKey) {
+            if (! str_contains(substr($nestedKey, strlen($key)), '*')) {
                 return true;
             }
         }
@@ -809,45 +798,38 @@ trait SelfValidates
         return false;
     }
 
-    protected function hasPresenceModifier(): bool
+    /**
+     * Whether a rule can be implicit. Laravel runs an implicit rule, such as
+     * `required` or `accepted`, on an absent field and on a null value, also
+     * with `nullable`. The inner validator then gives the native result.
+     */
+    private function hasImplicitRule(bool $isAbsent = false): bool
     {
-        if (array_intersect($this->constraints, ['required', 'sometimes', 'nullable', 'present']) !== []) {
-            return true;
-        }
+        $this->startFastChecksForThisRun();
 
-        if ($this->hasPresenceConstraint()) {
-            return true;
-        }
-
-        return $this->hasPresenceRule();
+        return $this->fastChecks[$isAbsent ? 'implicitWhenAbsent' : 'implicit'] ??= $this->findsImplicitRule($isAbsent ? ['filled'] : []);
     }
 
-    private function hasPresenceConstraint(): bool
+    /** @param  list<string>  $ignored  constraints that do not count */
+    private function findsImplicitRule(array $ignored): bool
     {
-        foreach ($this->constraints as $constraint) {
-            if (str_starts_with((string) $constraint, 'required_')
-                || str_starts_with((string) $constraint, 'present_')
-                || str_starts_with((string) $constraint, 'exclude')
-                || str_starts_with((string) $constraint, 'prohibited')
-                || str_starts_with((string) $constraint, 'missing')
-            ) {
+        // The validator also knows the rules of Validator::extendImplicit().
+        $validator = $this->validator ?? Validator::make([], []);
+        $isImplicit = new ReflectionMethod(\Illuminate\Validation\Validator::class, 'isImplicit');
+
+        foreach (array_diff($this->constraints, $ignored) as $constraint) {
+            if ($isImplicit->invoke($validator, Str::studly(trim(explode(':', (string) $constraint, 2)[0]))) === true) {
                 return true;
             }
         }
 
-        return false;
-    }
-
-    private function hasPresenceRule(): bool
-    {
         foreach ($this->rules as $rule) {
-            if ($rule instanceof RequiredIf
-                || $rule instanceof RequiredUnless
-                || $rule instanceof ProhibitedIf
-                || $rule instanceof ProhibitedUnless
-                || $rule instanceof ExcludeIf
-                || $rule instanceof ExcludeUnless
-            ) {
+            // ConditionalRules, from whenInput(), can add any rule.
+            if ($rule instanceof RequiredIf || $rule instanceof RequiredUnless || $rule instanceof ConditionalRules || ($rule->implicit ?? false) === true) {
+                return true;
+            }
+
+            if (! $rule instanceof Stringable && $isImplicit->invoke($validator, $rule) === true) {
                 return true;
             }
         }

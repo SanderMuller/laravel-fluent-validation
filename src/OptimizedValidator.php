@@ -13,6 +13,7 @@ use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
 use SanderMuller\FluentValidation\Internal\ExcludeConditionExtractor;
 use SanderMuller\FluentValidation\Internal\ExcludedData;
 use SanderMuller\FluentValidation\Internal\ExcludedRules;
+use SanderMuller\FluentValidation\Internal\ExcludeRuleParents;
 use SanderMuller\FluentValidation\Internal\LoopDescendants;
 use SanderMuller\FluentValidation\Internal\LoopRules;
 use SanderMuller\FluentValidation\Internal\ValidatedRuleKeys;
@@ -446,7 +447,7 @@ class OptimizedValidator extends MemoizingValidator
      */
     private function runConditionalPhase(array &$removedRules, array $originalRules): void
     {
-        $phase = ConditionalEvaluationPhase::for($this);
+        $phase = ConditionalEvaluationPhase::for($this, $this->rulesBeforeExclusion + $originalRules);
         // Closure (not [$this, 'getValue']) because parent::getValue() is
         // protected — only invokable from inside this class scope.
         $getValue = fn (string $field): mixed => $this->getValue($field);
@@ -461,10 +462,9 @@ class OptimizedValidator extends MemoizingValidator
 
             if ($verdict === ConditionalVerdict::Exclude) {
                 // Laravel runs the rules before an exclude rule, so it keeps those.
-                // A dependent rule reads the rules of a referenced attribute until
-                // Laravel removes them after its loop. With stopOnFirstFailure,
-                // Laravel can stop before it reaches the exclude rule.
-                if (! $this->stopOnFirstFailure && ! isset($this->referencedAttributes[$attribute]) && ! ExcludeConditionExtractor::followsOtherRule($rules)) {
+                // With stopOnFirstFailure, Laravel can stop before it reaches the
+                // exclude rule.
+                if (! $this->stopOnFirstFailure && ! ExcludeConditionExtractor::followsOtherRule($rules)) {
                     $excluded[$attribute] = true;
                 }
 
@@ -487,7 +487,7 @@ class OptimizedValidator extends MemoizingValidator
             }
         }
 
-        $this->removeExcluded($excluded, $removedRules, $originalRules);
+        $this->removeExcluded(ExcludeRuleParents::withoutReferenced($excluded, $this->referencedAttributes), $removedRules, $originalRules);
     }
 
     /**

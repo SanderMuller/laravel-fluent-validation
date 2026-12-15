@@ -154,7 +154,7 @@ it('pairs each referenced attribute with the attributes that name it', function 
     $rules = ['items.0.a' => 'numeric', 'items.1.a' => 'numeric', 'items.0.b' => 'numeric|gte:items.*.a', 'items.1.b' => 'numeric|gte:items.*.a', 'top' => 'numeric', 'items.0.c' => 'numeric|gte:top', 'items.1.c' => 'numeric|gte:top'];
     $implicit = ['items.*.a' => ['items.0.a', 'items.1.a'], 'items.*.b' => ['items.0.b', 'items.1.b'], 'items.*.c' => ['items.0.c', 'items.1.c']];
 
-    expect(ReferencedAttributes::withDependents($rules, $implicit))->toBe([
+    expect(ReferencedAttributes::withDependents($rules, $implicit, []))->toBe([
         'items.0.a' => ['items.0.b'],
         'items.1.a' => ['items.1.b'],
         'top' => ['items.0.c', 'items.1.c'],
@@ -165,7 +165,7 @@ it('marks the dependents unknown when Laravel would not resolve a reference per 
     $rules = ['flat' => 'numeric|gte:items.*.a', 'items.0.a' => 'numeric', 'items.0.l.0' => 'numeric|gte:items.*.l.*.x', 'items.0.l.0.x' => 'numeric', 'items.0.y' => 'numeric|gte:items.*.l.*.x'];
     $implicit = ['items.*.a' => ['items.0.a'], 'items.*.l.*' => ['items.0.l.0'], 'items.*.l.*.x' => ['items.0.l.0.x'], 'items.*.y' => ['items.0.y']];
 
-    expect(ReferencedAttributes::withDependents($rules, $implicit))->toBe(['items.0.l.0.x' => false, 'items.0.a' => false]);
+    expect(ReferencedAttributes::withDependents($rules, $implicit, []))->toBe(['items.0.l.0.x' => false, 'items.0.a' => false]);
 });
 
 it('removes a referenced attribute only when no attribute left in the rules reads it', function (): void {

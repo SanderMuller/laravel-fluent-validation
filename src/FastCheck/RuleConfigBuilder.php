@@ -3,7 +3,6 @@
 namespace SanderMuller\FluentValidation\FastCheck;
 
 use Closure;
-use DateTime;
 
 /**
  * Single source of truth for fast-check rule parsing and value-closure
@@ -148,7 +147,6 @@ final class RuleConfigBuilder
         $nullable = (bool) $c['nullable'];
         $accepted = (bool) $c['accepted'];
         $declined = (bool) $c['declined'];
-        $isString = (bool) $c['string'];
         $isNumeric = (bool) $c['numeric'];
         $isInteger = (bool) $c['integer'];
         $isArray = (bool) $c['array'];
@@ -173,7 +171,7 @@ final class RuleConfigBuilder
 
         return SizeFastPath::wrap($c, static function (mixed $value) use (
             $required, $nullable, $hasImplicit,
-            $isString, $isNumeric, $isInteger, $isArray,
+            $isNumeric, $isInteger, $isArray,
             $min, $max, $hasSize,
             $in, $notIn, $regex, $notRegex, $hasInRegex,
             $checks
@@ -204,22 +202,21 @@ final class RuleConfigBuilder
                     // is_numeric narrows to int|float|numeric-string; +0
                     // promotes string to int/float uniformly.
                     $size = is_string($value) ? $value + 0 : $value;
-                } elseif ($isString && is_string($value)) {
-                    $size = mb_strlen($value);
-                } elseif ($isArray && is_array($value)) {
+                } elseif (is_scalar($value)) {
+                    // Also true, which passes `integer`.
+                    $size = mb_strlen((string) $value);
+                } elseif (is_array($value)) {
                     $size = count($value);
                 } else {
-                    $size = null;
+                    return false;
                 }
 
-                if ($size !== null) {
-                    if ($min !== null && $size < $min) {
-                        return false;
-                    }
+                if ($min !== null && $size < $min) {
+                    return false;
+                }
 
-                    if ($max !== null && $size > $max) {
-                        return false;
-                    }
+                if ($max !== null && $size > $max) {
+                    return false;
                 }
             }
 
@@ -266,7 +263,7 @@ final class RuleConfigBuilder
 
     /**
      * Parse a date comparison rule. Only compiles when the parameter is a
-     * date literal (resolvable by strtotime), not a field reference.
+     * date literal, not a field reference.
      *
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>|null
@@ -275,9 +272,9 @@ final class RuleConfigBuilder
     {
         // Field references (e.g., "start_date") can't be resolved at compile time.
         // Only date literals ("2030-01-01", "today", "now", "+1 week") are supported.
-        $timestamp = strtotime($param);
+        $timestamp = strtotime($param) === false ? null : LaravelInput::timestamp($param);
 
-        if ($timestamp === false) {
+        if ($timestamp === null) {
             return null;
         }
 
@@ -354,7 +351,7 @@ final class RuleConfigBuilder
         }
 
         if (($c['alpha'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => (is_string($v) || is_int($v) || is_float($v)) && (bool) preg_match('/\A[a-zA-Z]+\z/u', (string) $v);
+            $checks[] = static fn (mixed $v): bool => is_string($v) && (bool) preg_match('/\A[a-zA-Z]+\z/u', $v);
         }
 
         if (($c['alphaDash'] ?? false) === true) {
@@ -367,7 +364,7 @@ final class RuleConfigBuilder
     }
 
     /**
-     * Append date-check closure when any date-literal rule is set.
+     * Append one closure each for `date_format`, `date` and the date literals.
      *
      * @param  array<string, mixed>  $c
      * @param list<Closure(mixed): bool> $checks
@@ -387,52 +384,25 @@ final class RuleConfigBuilder
         $beforeOrEqual = $c['beforeOrEqual'] ?? null;
         /** @var ?int $dateEquals */
         $dateEquals = $c['dateEquals'] ?? null;
-        $dateEqualsStr = $dateEquals !== null ? date('Y-m-d', $dateEquals) : null;
 
-        $hasDateChecks = $isDate || $dateFormat !== null || $after !== null
-            || $afterOrEqual !== null || $before !== null || $beforeOrEqual !== null
-            || $dateEquals !== null;
+        if ($dateFormat !== null) {
+            $checks[] = static fn (mixed $v): bool => is_string($v) && LaravelInput::hasDateFormat($v, $dateFormat);
+        }
 
-        if ($hasDateChecks) {
-            $checks[] = static function (mixed $v) use ($isDate, $dateFormat, $after, $afterOrEqual, $before, $beforeOrEqual, $dateEqualsStr): bool {
-                if (! is_string($v)) {
-                    return false;
-                }
+        if ($isDate) {
+            $checks[] = static fn (mixed $v): bool => is_string($v) && LaravelInput::isCalendarDate($v);
+        }
 
-                if ($dateFormat !== null) {
-                    $d = DateTime::createFromFormat('!' . $dateFormat, $v);
+        if ($after !== null || $afterOrEqual !== null || $before !== null || $beforeOrEqual !== null || $dateEquals !== null) {
+            $checks[] = static function (mixed $v) use ($after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals): bool {
+                $ts = is_string($v) ? LaravelInput::timestamp($v) : null;
 
-                    return $d !== false && $d->format($dateFormat) === $v;
-                }
-
-                $ts = LaravelInput::timestamp($v, $isDate);
-
-                if ($ts === false) {
-                    return ! $isDate && $after === null && $afterOrEqual === null
-                        && $before === null && $beforeOrEqual === null && $dateEqualsStr === null;
-                }
-
-                if ($after !== null && $ts <= $after) {
-                    return false;
-                }
-
-                if ($afterOrEqual !== null && $ts < $afterOrEqual) {
-                    return false;
-                }
-
-                if ($before !== null && $ts >= $before) {
-                    return false;
-                }
-
-                if ($beforeOrEqual !== null && $ts > $beforeOrEqual) {
-                    return false;
-                }
-
-                if ($dateEqualsStr !== null && date('Y-m-d', $ts) !== $dateEqualsStr) {
-                    return false;
-                }
-
-                return true;
+                return $ts !== null
+                    && ($after === null || $ts > $after)
+                    && ($afterOrEqual === null || $ts >= $afterOrEqual)
+                    && ($before === null || $ts < $before)
+                    && ($beforeOrEqual === null || $ts <= $beforeOrEqual)
+                    && ($dateEquals === null || $ts === $dateEquals);
             };
         }
     }

@@ -291,7 +291,7 @@ final class PrevalidatedValidator extends OptimizedValidator
         $passedRules = $this->passedRules;
         $this->passedRules = null;
 
-        if ($passedRules !== null && WildcardValidatedData::excludes($passedRules)) {
+        if ($passedRules !== null && ExcludeRuleFinder::canExclude($passedRules)) {
             $this->runExcludeRules();
         }
     }

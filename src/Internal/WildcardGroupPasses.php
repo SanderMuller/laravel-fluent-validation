@@ -2,17 +2,58 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Closure;
+use Illuminate\Contracts\Validation\CompilableRules;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationRuleParser;
 
 /**
- * Builds the per-item validation passes of one wildcard group.
+ * Builds the per-item validation passes of the wildcard groups.
  *
  * @internal Implementation detail of `RuleSet`.
+ *
+ * @phpstan-type GroupPass array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}
  */
 final class WildcardGroupPasses
 {
+    /**
+     * The per-item passes of each group that has items, or null when a group
+     * needs full expansion.
+     *
+     * @param  array<string, array<string, mixed>>  $wildcardGroups  {@see ReadableRules}
+     * @param  array<string, array<string, mixed>>  $sourceGroups  the groups before the compile step, with the labels and messages of fluent rules
+     * @param  array<string, mixed>  $topRules  {@see ReadableRules}
+     * @param  array<string, array<string, mixed>>  $uncoveredGroups  {@see WildcardValidatedData::uncovered()}
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @return array<string, list<GroupPass>>|null
+     */
+    public static function forGroups(array $wildcardGroups, array $sourceGroups, array $topRules, array $uncoveredGroups, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $dropUnknownFields): ?array
+    {
+        $groupPasses = [];
+
+        foreach ($wildcardGroups as $parent => $groupRules) {
+            $items = data_get($data, $parent);
+
+            if (! is_array($items) || $items === []) {
+                continue;
+            }
+
+            // Per-item validators can't strip cross-item unknown keys.
+            $passes = $dropUnknownFields || self::needsMoreThanItem($groupRules, $parent, $items, $data, $topRules, $uncoveredGroups)
+                ? null
+                : self::for($groupRules, $sourceGroups[$parent], $parent, $messages, $attributes, $data, $stopOnFirstFailure);
+
+            if ($passes === null) {
+                return null;
+            }
+
+            $groupPasses[$parent] = $passes;
+        }
+
+        return $groupPasses;
+    }
+
     /**
      * The per-item passes of a group, or null when the group needs full
      * expansion. A rule on `items.*` validates the item itself, so a group
@@ -22,34 +63,34 @@ final class WildcardGroupPasses
      * needs full expansion.
      *
      * @param  array<string, mixed>  $groupRules
+     * @param  array<string, mixed>  $sourceRules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  array<string, mixed>  $data
-     * @param  Closure(array<string, mixed>): array<string, mixed>  $compile  `RuleSet::compile()`
-     * @return list<array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}>|null
+     * @return list<GroupPass>|null
      */
-    public static function for(array $groupRules, string $parent, array $messages, array $attributes, array $data, bool $stopOnFirstFailure, Closure $compile): ?array
+    private static function for(array $groupRules, array $sourceRules, string $parent, array $messages, array $attributes, array $data, bool $stopOnFirstFailure): ?array
     {
         $passes = [];
 
         if (! isset($groupRules['*']) || count($groupRules) === 1) {
-            $passes[] = self::groupPass($groupRules, $parent, $messages, $attributes, $compile);
+            $passes[] = self::groupPass($groupRules, $sourceRules, $parent, $messages, $attributes);
         } else {
             $itemRule = ['*' => $groupRules['*']];
 
-            if ($stopOnFirstFailure || WildcardValidatedData::excludes($itemRule) || OutsideItemReferences::fromItemRule($itemRule, $data)) {
+            if ($stopOnFirstFailure || ExcludeRuleFinder::canExclude($itemRule) || OutsideItemReferences::fromItemRule($itemRule, $data)) {
                 return null;
             }
 
             $fieldRules = array_diff_key($groupRules, $itemRule);
-            $fieldMessages = ItemAttributeNames::fieldPassMessages($messages, $parent, array_map(strval(...), array_keys($fieldRules)), self::ruleNames($itemRule['*'], $compile));
+            $fieldMessages = ItemAttributeNames::fieldPassMessages($messages, $parent, array_map(strval(...), array_keys($fieldRules)), self::ruleNames($itemRule['*']));
 
             if ($fieldMessages === null) {
                 return null;
             }
 
-            $passes[] = self::groupPass($itemRule, $parent, $messages, $attributes, $compile);
-            $passes[] = self::groupPass($fieldRules, $parent, $fieldMessages, $attributes, $compile, $messages);
+            $passes[] = self::groupPass($itemRule, $sourceRules, $parent, $messages, $attributes);
+            $passes[] = self::groupPass($fieldRules, $sourceRules, $parent, $fieldMessages, $attributes, $messages);
         }
 
         foreach ($passes as [$itemRules]) {
@@ -62,20 +103,39 @@ final class WildcardGroupPasses
     }
 
     /**
-     * The snake-case names of the string rules in a rule, as message keys
-     * name them.
+     * Does a group need more than the data of one item? Per-item validators
+     * cannot read fields outside the item, skip the rules below an attribute
+     * that a top-level exclude rule removes inside an item, or report the
+     * fields an exclude rule removed. They also read an item key with a dot
+     * in another way than Laravel.
      *
-     * @param  Closure(array<string, mixed>): array<string, mixed>  $compile
+     * @param  array<string, mixed>  $groupRules
+     * @param  array<array-key, mixed>  $items
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $topRules  compiled
+     * @param  array<string, array<string, mixed>>  $uncoveredGroups  {@see WildcardValidatedData::uncovered()}
+     */
+    private static function needsMoreThanItem(array $groupRules, string $parent, array $items, array $data, array $topRules, array $uncoveredGroups): bool
+    {
+        return WildcardValidatedData::excludesFields($uncoveredGroups, $parent)
+            || TopLevelValidation::mayExcludeInsideItem($topRules, $parent)
+            || DottedItemKeys::exist($items)
+            || OutsideItemReferences::exist($groupRules, $parent, $data);
+    }
+
+    /**
+     * The snake-case names of the string and tuple rules in a rule, as
+     * message keys name them.
+     *
      * @return list<string>
      */
-    private static function ruleNames(mixed $rule, Closure $compile): array
+    private static function ruleNames(mixed $rule): array
     {
-        $compiled = $compile(['*' => $rule])['*'] ?? [];
-        $parts = is_string($compiled) ? explode('|', $compiled) : (is_array($compiled) ? $compiled : []);
+        $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : []);
         $names = [];
 
         foreach ($parts as $part) {
-            if (is_string($part)) {
+            if (is_string($part) || is_array($part)) {
                 $name = ValidationRuleParser::parse($part)[0];
                 $names[] = is_string($name) ? Str::snake($name) : '';
             }
@@ -86,24 +146,20 @@ final class WildcardGroupPasses
 
     /**
      * @param  array<string, mixed>  $groupRules
+     * @param  array<string, mixed>  $sourceRules  the rules of the group before the compile step
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @param  Closure(array<string, mixed>): array<string, mixed>  $compile
      * @param  array<string, string>|null  $callerMessages  the messages before the field pass left some out
-     * @return array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}
+     * @return GroupPass
      */
-    private static function groupPass(array $groupRules, string $parent, array $messages, array $attributes, Closure $compile, ?array $callerMessages = null): array
+    private static function groupPass(array $groupRules, array $sourceRules, string $parent, array $messages, array $attributes, ?array $callerMessages = null): array
     {
         $isScalar = array_keys($groupRules) === ['*'];
 
-        // Extract metadata from the pre-rewrite rules: rewriteRulesForPerItem
-        // may flatten object-form rules (FluentRule/FieldRule) into native
-        // arrays to reach the conditional deps buried inside them, which
-        // would otherwise drop the object's labels and per-rule messages.
-        // Field keys are identical before and after the rewrite, so the
-        // extracted metadata stays correctly keyed.
-        $metadataRules = $isScalar ? ['_v' => $groupRules['*']] : $groupRules;
-        [$rawItemRules, $references] = $isScalar ? self::rewriteRulesForPerItem($metadataRules, $parent, '_v.') : self::rewriteRulesForPerItem($groupRules, $parent);
+        // Compiled rules have no labels or per-rule messages, so the metadata
+        // comes from the source rules, which have the same field keys.
+        $metadataRules = $isScalar ? ['_v' => $sourceRules['*']] : array_intersect_key($sourceRules, $groupRules);
+        [$itemRules, $references] = $isScalar ? self::rewriteRulesForPerItem(['_v' => $groupRules['*']], $parent, '_v.') : self::rewriteRulesForPerItem($groupRules, $parent);
         $itemNames = [...array_map(strval(...), array_keys($metadataRules)), ...$references];
 
         [$ruleMessages, $ruleAttributes] = RuleMetadata::extract($metadataRules);
@@ -111,7 +167,7 @@ final class WildcardGroupPasses
         $itemMessages = ItemAttributeNames::relativeToItem($messages, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($messages, $itemNames, $parent, areMessages: true) + $ruleMessages;
         $itemAttributes = ItemAttributeNames::relativeToItem($attributes, $parent, $isScalar) + ItemNames::withoutTopLevelKeys($attributes, $itemNames, $parent, areMessages: false) + $ruleAttributes;
 
-        return [$compile($rawItemRules), $itemMessages, $itemAttributes, $isScalar, $references, $sources];
+        return [$itemRules, $itemMessages, $itemAttributes, $isScalar, $references, $sources];
     }
 
     /**
@@ -131,15 +187,6 @@ final class WildcardGroupPasses
         $rewritten = [];
 
         foreach ($groupRules as $field => $rule) {
-            // FluentRule/FieldRule objects compile to either a pipe-joined string
-            // or an array of native rules/objects. A conditional dep like
-            // requiredUnless('items.*.type', …) keeps its `items.*.` prefix until
-            // this point, so strip it here or the per-item reducer's data_get on
-            // the relative item never resolves it.
-            if (is_object($rule) && method_exists($rule, 'compiledRules')) {
-                $rule = $rule->compiledRules();
-            }
-
             $rewritten[$field] = $rewriter->rewrite($rule);
         }
 
@@ -153,11 +200,28 @@ final class WildcardGroupPasses
         // Nested wildcards (chapters.*.title) are fine — the per-item validator
         // handles them within each item's scope. So is an exclude rule, unless a
         // rule that can fail comes before it: only Laravel runs those in order.
+        // The closure of Rule::forEach() reads the full path and data.
         foreach ($compiledRules as $compiledRule) {
+            if ($compiledRule instanceof CompilableRules) {
+                return true;
+            }
+
             $strings = is_array($compiledRule) ? array_filter($compiledRule, is_string(...)) : [];
             $ruleString = is_string($compiledRule) ? $compiledRule : implode('|', $strings);
 
-            if (str_contains($ruleString, 'distinct') || (self::mayExcludeLater($compiledRule, $strings, $ruleString) && ExcludeConditionExtractor::followsOtherRule($compiledRule))) {
+            if (str_contains($ruleString, 'distinct') || self::holdsDistinctTuple($compiledRule) || (self::mayExcludeLater($compiledRule, $strings, $ruleString) && ExcludeConditionExtractor::followsOtherRule($compiledRule))) {
+                return true;
+            }
+        }
+
+        return ExcludedParentReads::existIn($compiledRules);
+    }
+
+    /** Does the rule hold `distinct` in the tuple form, such as `['distinct', 'strict']`? */
+    private static function holdsDistinctTuple(mixed $compiledRule): bool
+    {
+        foreach (is_array($compiledRule) ? $compiledRule : [] as $part) {
+            if (is_array($part) && is_string($part[0] ?? null) && strtolower(trim($part[0])) === 'distinct') {
                 return true;
             }
         }
@@ -168,7 +232,8 @@ final class WildcardGroupPasses
     /**
      * A quick test before {@see ExcludeConditionExtractor::followsOtherRule()}:
      * can an exclude rule come after the first rule? A rule that is not a
-     * string is an exclude tuple or an object.
+     * string is a tuple or an object. The strings leave out its place, so an
+     * exclude rule in them can come after it.
      *
      * @param  array<array-key, mixed>  $strings  the string rules of an array rule
      */
@@ -184,6 +249,6 @@ final class WildcardGroupPasses
 
         $others = count($compiledRule) - count($strings);
 
-        return $others > 1 || ($others === 1 && is_string(reset($compiledRule)));
+        return $others > 1 || ($others === 1 && (is_string(reset($compiledRule)) || str_contains($ruleString, 'exclude_')));
     }
 }

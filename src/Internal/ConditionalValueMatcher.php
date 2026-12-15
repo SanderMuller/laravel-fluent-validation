@@ -53,11 +53,13 @@ final class ConditionalValueMatcher
         // numeric-string `"1"` matches int `1`). `phpstan-strict-rules`
         // disallows loose `in_array`, so hand-roll the scalar loose match
         // via string coercion — covers the scalar grid Laravel's loose
-        // comparison hits in practice. Non-scalar `$other` falls back to
-        // strict match (atypical for value-conditional deps).
-        return (is_bool($other) || is_null($other) || ! is_scalar($other))
-            ? in_array($other, $values, true)
-            : self::scalarLooseIn($other, $values);
+        // comparison hits in practice. A non-scalar `$other` never equals a
+        // string, and compares with a bool by truthiness.
+        return match (true) {
+            $other === null, is_bool($other) => in_array($other, $values, true),
+            is_scalar($other) => self::scalarLooseIn($other, $values),
+            default => in_array((bool) $other, $values, true),
+        };
     }
 
     /**

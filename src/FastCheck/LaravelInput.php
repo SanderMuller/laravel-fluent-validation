@@ -2,8 +2,12 @@
 
 namespace SanderMuller\FluentValidation\FastCheck;
 
+use DateTime;
+use Exception;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Validator as BaseValidator;
 use ReflectionClass;
+use ValueError;
 
 /**
  * Input checks that copy Laravel's ValidatesAttributes, for the fast-check
@@ -26,22 +30,53 @@ final class LaravelInput
     }
 
     /**
-     * The timestamp for a date check, or false. With the `date` rule Laravel
-     * also requires a real calendar date: strtotime() reads 'b' or 'now' as
-     * a time, but date_parse() finds no year, month and day in them.
+     * The timestamp that Laravel compares for a date, or null when it finds no
+     * date. Laravel parses the value with Carbon, which reads a relative date
+     * with its test clock, `1.50` as a timestamp and a lone time zone as now.
+     * strtotime() is faster and gives the same answer for a full date.
      */
-    public static function timestamp(string $value, bool $isDate): int|false
+    public static function timestamp(string|int|float $value): ?int
     {
-        $timestamp = strtotime($value);
+        if (is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}/', $value) === 1) {
+            $timestamp = strtotime($value);
 
-        if ($timestamp === false || ! $isDate) {
-            return $timestamp;
+            if ($timestamp !== false) {
+                return $timestamp;
+            }
         }
 
+        try {
+            return @Date::parse($value)->getTimestamp();
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    /**
+     * Laravel's `date` needs a string that strtotime() reads, with a real
+     * year, month and day: strtotime() reads 'b' or 'now' as a time.
+     */
+    public static function isCalendarDate(string $value): bool
+    {
         $date = date_parse($value);
 
-        return is_int($date['year']) && is_int($date['month']) && is_int($date['day'])
-            && checkdate($date['month'], $date['day'], $date['year']) ? $timestamp : false;
+        return $date['error_count'] === 0
+            && is_int($date['year']) && is_int($date['month']) && is_int($date['day'])
+            && checkdate($date['month'], $date['day'], $date['year']);
+    }
+
+    /**
+     * createFromFormat() throws for a null byte; Laravel fails the value.
+     */
+    public static function hasDateFormat(string $value, string $format): bool
+    {
+        try {
+            $date = DateTime::createFromFormat('!' . $format, $value);
+        } catch (ValueError) {
+            return false;
+        }
+
+        return $date !== false && $date->format($format) === $value;
     }
 
     /**

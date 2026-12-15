@@ -871,12 +871,11 @@ it('FluentRule::accepted()->required()->acceptedIf() preserves required', functi
         ->and($v->errors()->first('tos'))->toContain('required');
 });
 
-it('FluentRule::accepted()->nullable() allows null without accepted check', function (): void {
-    $v = makeValidator(
-        ['tos' => null],
-        ['tos' => FluentRule::accepted()->nullable()]
-    );
-    expect($v->passes())->toBeTrue();
+it('FluentRule::accepted()->nullable() rejects null, as nullable|accepted does in Laravel', function (): void {
+    $data = ['tos' => null];
+
+    expect(makeValidator($data, ['tos' => 'nullable|accepted'])->passes())->toBeFalse()
+        ->and(makeValidator($data, ['tos' => FluentRule::accepted()->nullable()])->passes())->toBeFalse();
 });
 
 it('FluentRule::accepted() is case-sensitive (rejects YES / ON / TRUE)', function (): void {

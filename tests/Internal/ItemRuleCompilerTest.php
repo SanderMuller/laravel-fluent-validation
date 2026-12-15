@@ -139,3 +139,54 @@ it('buildFastChecks separates fast-checkable fields from slow rules', function (
         ->and($slowRules)->not->toHaveKey('name')
         ->and($slowRules)->not->toHaveKey('email');
 });
+
+it('fast-checks a nested field whose rule names fields of the item or fields next to it, but not both', function (string $rule, bool $isFast): void {
+    [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks(['rows.*.end' => $rule]);
+
+    expect(array_keys($checks))->toBe($isFast ? ['rows.*.end'] : [])
+        ->and(array_keys($slowRules))->toBe($isFast ? [] : ['rows.*.end']);
+})->with([
+    'a field of the item' => ['required|date|after:start', true],
+    'a field next to it' => ['required|date|after:rows.*.start', true],
+    'a condition on a field next to it' => ['nullable|string|required_if:rows.*.type,a|required_with:rows.*.start', true],
+    'its confirmation' => ['required|string|confirmed', true],
+    'fields of both' => ['same:kind|different:rows.*.start', false],
+    'a condition with a rule that Laravel runs' => ['required_if:rows.*.type,a|uploaded', false],
+]);
+
+/**
+ * @param  list<array<string, mixed>>  $passing
+ * @param  list<array<string, mixed>>  $failing
+ */
+function assertFastCheck(string $field, string $rule, array $passing, array $failing): void
+{
+    [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([$field => $rule]);
+
+    expect(array_keys($checks))->toBe([$field])
+        ->and($slowRules)->toBe([])
+        ->and(array_map($checks[$field], $passing))->toBe(array_fill(0, count($passing), true))
+        ->and(array_map($checks[$field], $failing))->toBe(array_fill(0, count($failing), false));
+}
+
+it('fast-checks a field with sometimes, which passes when the item does not have it', function (string $field, string $rule, array $passing, array $failing): void {
+    /** @var list<array<string, mixed>> $passing */
+    /** @var list<array<string, mixed>> $failing */
+    assertFastCheck($field, $rule, $passing, $failing);
+})->with([
+    'a value rule' => ['name', 'sometimes|required|string|max:3', [[], ['name' => 'abc']], [['name' => null], ['name' => ''], ['name' => 'abcd']]],
+    'sometimes in another place' => ['name', 'string|sometimes', [[], ['name' => 'a']], [['name' => null]]],
+    'a rule that names another field' => ['end', 'sometimes|date|after:start', [[], ['start' => '2024-01-01', 'end' => '2024-01-02']], [['start' => '2024-01-02', 'end' => '2024-01-01']]],
+    'no other rule' => ['name', 'sometimes', [[], ['name' => null]], []],
+    'a field of a nested item' => ['rows.*.name', 'sometimes|string', [[], ['rows' => [[], ['name' => 'a']]]], [['rows' => [['name' => null]]], ['rows' => ['x']]]],
+]);
+
+it('leaves a field with sometimes to Laravel when the check cannot tell whether the item has it', function (string $field, string $rule): void {
+    [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([$field => $rule]);
+
+    expect($checks)->toBe([])
+        ->and($slowRules)->toBe([$field => $rule]);
+})->with([
+    'a nested path' => ['meta.name', 'sometimes|string'],
+    'a rule of a nested item that names another field' => ['rows.*.end', 'sometimes|date|after:rows.*.start'],
+    'a rule that Laravel runs' => ['file', 'sometimes|uploaded'],
+]);
