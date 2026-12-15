@@ -4,7 +4,7 @@ namespace SanderMuller\FluentValidation\Internal;
 
 /**
  * Finds the rules of an item that read a field below another field with an
- * exclude rule.
+ * exclude rule, or that the item's validator runs on the wrong side of it.
  *
  * @internal Implementation detail of `WildcardGroupPasses`.
  */
@@ -24,6 +24,12 @@ final class ExcludedParentReads
 
         if ($parents === []) {
             return false;
+        }
+
+        foreach (array_keys($parents) as $parent) {
+            if (self::comesAfterWildcardBelow($itemRules, (string) $parent)) {
+                return true;
+            }
         }
 
         $fieldLocalRules = null;
@@ -48,6 +54,52 @@ final class ExcludedParentReads
         }
 
         return false;
+    }
+
+    /**
+     * Does a wildcard field below the parent come before it, such as `meta.*`
+     * before `meta`? Laravel runs the rules of `items.*.meta.*` first then,
+     * so they still see the field. In an item's validator `meta` is no
+     * wildcard field, and Laravel runs those before the wildcard fields. An
+     * exclude rule that {@see ItemRuleCompiler} decides keeps the rule order.
+     *
+     * @param  array<string, mixed>  $itemRules
+     */
+    private static function comesAfterWildcardBelow(array $itemRules, string $parent): bool
+    {
+        if (str_contains($parent, '*')) {
+            return false;
+        }
+
+        foreach (array_keys($itemRules) as $field) {
+            $field = (string) $field;
+
+            if ($field === $parent) {
+                return false;
+            }
+
+            if (str_starts_with($field, $parent . '.') && str_contains($field, '*')) {
+                return self::leavesExcludeToLaravel($parent, $itemRules);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Does Laravel run an exclude rule of the field? {@see ItemRuleCompiler}
+     * decides `exclude_if` and `exclude_unless` itself, but it gives an
+     * excluded field with a `boolean` rule to Laravel again.
+     *
+     * @param  array<string, mixed>  $itemRules
+     */
+    private static function leavesExcludeToLaravel(string $field, array $itemRules): bool
+    {
+        $rule = $itemRules[$field];
+        $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : [$rule]);
+
+        return ConditionalValueMatcher::hasBooleanRule($field, $itemRules)
+            || ExcludeRuleFinder::canExclude([array_filter($parts, static fn (mixed $part): bool => ! ExcludeConditionExtractor::isSingleExcludeRule($part))]);
     }
 
     /** Can the rule name a field below another field? This test leaves out most rules without a parse. */

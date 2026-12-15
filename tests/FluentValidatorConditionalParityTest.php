@@ -1,7 +1,9 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\Internal\ExcludedParentReads;
 
 // =========================================================================
 // FluentValidator now extends OptimizedValidator and runs the same
@@ -281,6 +283,40 @@ it('skips the rules below an excluded field as Laravel does', function (string $
     'a field of one nested item' => ['items.*.parts.*', 'items.*.parts.0.size', 'integer', true],
     'another field with the same start' => ['items.*.meta', 'items.*.meta_size', 'integer', false],
 ]);
+
+it('runs a wildcard rule listed before the exclude rule of the field above it as Laravel does', function (array $excludeRules, string $child = 'items.*.meta.*'): void {
+    $parentRule = ['items.*.meta' => [...$excludeRules, 'array']];
+    $childRule = [$child => 'integer'];
+    $data = ['items' => [['type' => 'bag', 'meta' => ['box' => ['size' => 'x']]], ['type' => 'box']]];
+
+    assertEntryPointParity(['items' => 'array', ...$parentRule, ...$childRule], $data, passes: true);
+    assertEntryPointParity(['items' => 'array', ...$childRule, ...$parentRule], $data, passes: false);
+})->with([
+    'exclude' => [['exclude']],
+    'exclude_with' => [['exclude_with:items.*.type']],
+    'exclude_with in a tuple' => [[['exclude_with', 'items.*.type']]],
+    'exclude_without' => [['exclude_without:items.*.missing']],
+    'an exclude rule object' => [[Rule::excludeIf(true)]],
+    'exclude_if in camel case' => [['excludeIf:items.*.type,bag']],
+    'exclude_with after an exclude_if that does not match' => [['exclude_if:items.*.type,box', 'exclude_with:items.*.meta']],
+    'exclude_if' => [['exclude_if:items.*.type,bag']],
+    'exclude_if on a field with a boolean rule' => [['exclude_if:items.*.type,bag', 'boolean']],
+    'exclude_with and a field of nested items' => [['exclude_with:items.*.type'], 'items.*.meta.*.size'],
+]);
+
+it('keeps the per-item path when the item validator runs the rules around an excluded field in rule order', function (string $first, string $second): void {
+    $rules = ['meta' => 'exclude_with:type|array', 'parts.*' => 'exclude_with:type|array'];
+
+    expect(ExcludedParentReads::existIn([$first => $rules[$first] ?? 'integer', $second => $rules[$second] ?? 'integer']))->toBeFalse();
+})->with([
+    'the field before the wildcard field' => ['meta', 'meta.*'],
+    'a named field before the field above it' => ['meta.size', 'meta'],
+    'two wildcard fields' => ['parts.*.size', 'parts.*'],
+]);
+
+it('keeps the per-item path for an exclude_if listed after a wildcard field below it, which the item validator does not run', function (): void {
+    expect(ExcludedParentReads::existIn(['meta.*' => 'integer', 'meta' => 'exclude_if:type,bag|array']))->toBeFalse();
+});
 
 it('FluentValidator validates a mixed multi-item array like native', function (): void {
     $data = ['interactions' => [
