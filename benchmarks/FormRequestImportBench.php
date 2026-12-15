@@ -52,7 +52,7 @@ final class FormRequestImportBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-500', instructions: '12.97M', cycles: '14.23M', memory: '48.26KiB')]
+    #[ExpectedFor('items-500', instructions: '12.53M', cycles: '13.66M', memory: '45.19KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();

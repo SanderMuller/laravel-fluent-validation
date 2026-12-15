@@ -62,7 +62,7 @@ final class TagListBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('tags-1000', instructions: '1.659M', cycles: '1.768M', memory: '38.55KiB')]
+    #[ExpectedFor('tags-1000', instructions: '1.628M', cycles: '1.725M', memory: '7.781KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);

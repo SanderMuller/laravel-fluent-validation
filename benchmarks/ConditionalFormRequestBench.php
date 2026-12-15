@@ -53,7 +53,7 @@ final class ConditionalFormRequestBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-100', instructions: '16.02M', cycles: '17.97M', memory: '175.9KiB')]
+    #[ExpectedFor('items-100', instructions: '14.13M', cycles: '15.72M', memory: '176.4KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();
