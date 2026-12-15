@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 use SanderMuller\FluentValidation\FluentRule;
@@ -954,7 +954,7 @@ it('measures a boolean with an integer size rule like Laravel', function (string
 ]);
 
 it('compares a relative date with the test clock, as Laravel does', function (string $now, string $rule, string $value, bool $passes): void {
-    Carbon::setTestNow($now);
+    Date::setTestNow($now);
 
     assertEntryPointParity(['day' => $rule, 'items.*.day' => $rule], ['day' => $value, 'items' => [['day' => $value]]], $passes);
 })->with([
@@ -967,24 +967,26 @@ it('compares a relative date with the test clock, as Laravel does', function (st
 ]);
 
 it('compares a relative date with the test clock when a fluent rule validates itself', function (): void {
-    Carbon::setTestNow('2020-06-15 12:00');
+    Date::setTestNow('2020-06-15 12:00');
 
     $errors = static fn (string $day): array => validator(['day' => $day], ['day' => FluentRule::date()->past()])->errors()->keys();
 
     expect($errors('2020-06-20'))->toBe(['day'])
-        ->and($errors('2020-06-10'))->toBe([]);
+        ->and($errors('2020-06-10'))
+        ->toBeEmpty();
 });
 
 it('reads a moved test clock on the next run of the same rule set', function (): void {
     $ruleSet = RuleSet::from(['day' => 'date|before:now', 'items.*.day' => 'date|before:now']);
     $data = ['day' => '2020-06-20', 'items' => [['day' => '2020-06-20']]];
 
-    Carbon::setTestNow('2020-06-25');
+    Date::setTestNow('2020-06-25');
     $later = $ruleSet->check($data)->errors()->keys();
 
-    Carbon::setTestNow('2020-06-15');
+    Date::setTestNow('2020-06-15');
 
-    expect($later)->toBe([])
+    expect($later)
+        ->toBeEmpty()
         ->and($ruleSet->check($data)->errors()->keys())->toBe(['day', 'items.0.day']);
 });
 

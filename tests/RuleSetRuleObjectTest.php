@@ -104,7 +104,7 @@ it('compares the items for distinct in a tuple or a rule object', function (Clos
     expect($result->errors()->keys())->toBe(['items.0.code', 'items.1.code']);
 })->with([
     'a tuple' => [static fn (): array => ['distinct']],
-    ...(interface_exists(ParameterizedRule::class) ? ['Rule::distinct()' => [static fn (): object => Rule::distinct()]] : []),
+    ...(interface_exists(ParameterizedRule::class) ? ['Rule::distinct()' => [Rule::distinct(...)]] : []),
 ]);
 
 /**

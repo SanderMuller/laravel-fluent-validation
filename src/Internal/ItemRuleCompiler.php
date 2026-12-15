@@ -64,11 +64,12 @@ final class ItemRuleCompiler
         // Laravel removes an excluded field only after it has run every rule,
         // so a `boolean` rule on an excluded field still converts the values.
         $allRules = $itemRules;
+        $excluded = [];
 
         foreach ($conditionalFields as $field => $conditions) {
             if (self::fieldIsExcluded($conditions, $itemData, $allRules)) {
                 unset($itemRules[$field]);
-                $itemRules = self::withoutRulesBelow($itemRules, $allRules, (string) $field);
+                $excluded[$field] = true;
             } elseif (array_key_exists($field, $itemRules)) {
                 // Kept — strip the exclude tuple so only the actual validation
                 // rules remain. This enables fast-checking.
@@ -76,6 +77,7 @@ final class ItemRuleCompiler
             }
         }
 
+        $itemRules = $this->withoutRulesBelow($itemRules, $allRules, $excluded);
         $reducible = $siblingFields === null ? $itemRules : array_intersect_key($itemRules, $siblingFields);
 
         foreach ($reducible as $field => $rule) {
@@ -92,18 +94,31 @@ final class ItemRuleCompiler
      *
      * @param  array<string, mixed>  $itemRules
      * @param  array<string, mixed>  $allRules  in validation order
+     * @param  array<array-key, true>  $excluded  the excluded fields
      * @return array<string, mixed>
      */
-    private static function withoutRulesBelow(array $itemRules, array $allRules, string $excluded): array
+    private function withoutRulesBelow(array $itemRules, array $allRules, array $excluded): array
     {
-        $reached = false;
+        $reached = [];
 
-        foreach (array_keys($allRules) as $field) {
-            if ($reached && str_starts_with((string) $field, $excluded . '.')) {
-                unset($itemRules[$field]);
+        foreach ($excluded === [] ? [] : $allRules as $field => $_) {
+            if (isset($excluded[$field])) {
+                $reached[$field] = true;
             }
 
-            $reached = $reached || (string) $field === $excluded;
+            if ($reached === [] || ! array_key_exists($field, $itemRules)) {
+                continue;
+            }
+
+            for ($path = strval($field); ($dot = strrpos($path, '.')) !== false;) {
+                $path = substr($path, 0, $dot);
+
+                if (isset($reached[$path])) {
+                    unset($itemRules[$field]);
+
+                    break;
+                }
+            }
         }
 
         return $itemRules;

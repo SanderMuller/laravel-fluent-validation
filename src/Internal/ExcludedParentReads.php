@@ -26,16 +26,21 @@ final class ExcludedParentReads
             return false;
         }
 
-        $fieldLocalRules = new FieldLocalRules();
+        $fieldLocalRules = null;
 
         foreach ($itemRules as $field => $rule) {
             $field = (string) $field;
-            $others = array_filter($parents, static fn (string $parent): bool => $field !== $parent && ! str_starts_with($field, $parent . '.'));
-            $reads = $others === [] ? [] : [$field, ...$fieldLocalRules->references($rule)];
+            $reads = self::namesNestedField($rule) ? ($fieldLocalRules ??= new FieldLocalRules())->references($rule) : [];
 
-            foreach ($others as $parent) {
-                foreach ($reads as $read) {
-                    if (self::isBelow($read, $parent)) {
+            if (str_contains($field, '.')) {
+                $reads[] = $field;
+            }
+
+            foreach ($reads as $read) {
+                $segments = explode('.', $read);
+
+                foreach ($parents as $parent => $parentSegments) {
+                    if ($field !== (string) $parent && ! str_starts_with($field, $parent . '.') && self::isBelow($segments, $parentSegments)) {
                         return true;
                     }
                 }
@@ -45,26 +50,49 @@ final class ExcludedParentReads
         return false;
     }
 
+    /** Can the rule name a field below another field? This test leaves out most rules without a parse. */
+    private static function namesNestedField(mixed $rule): bool
+    {
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            if (is_array($part) ? self::namesNestedField($part) : is_string($part) && str_contains($part, '.')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
-     * The fields with an exclude rule and another field below them.
+     * The path segments of each field with an exclude rule and another field
+     * below it.
      *
      * @param  array<string, mixed>  $itemRules
-     * @return list<string>
+     * @return array<array-key, list<string>>
      */
     private static function parentsWithRulesBelow(array $itemRules): array
     {
-        $nested = array_filter(array_map(strval(...), array_keys($itemRules)), static fn (string $field): bool => str_contains($field, '.'));
+        $nested = [];
+
+        // By first segment, so that most fields have no nested field to compare with.
+        foreach (array_keys($itemRules) as $field) {
+            $segments = explode('.', (string) $field);
+
+            if (count($segments) > 1) {
+                $nested[$segments[0]][] = $segments;
+            }
+        }
+
         $parents = [];
 
         foreach ($nested === [] ? [] : $itemRules as $parent => $rule) {
-            // The quick test leaves out most rules without a parse.
-            if ((is_string($rule) && stripos($rule, 'exclude') === false) || ! ExcludeRuleFinder::canExclude([$rule])) {
-                continue;
-            }
+            $segments = explode('.', (string) $parent);
+            $candidates = $segments[0] === '*' ? array_merge(...array_values($nested)) : [...$nested[$segments[0]] ?? [], ...$nested['*'] ?? []];
 
-            foreach ($nested as $field) {
-                if (self::isBelow($field, (string) $parent)) {
-                    $parents[] = (string) $parent;
+            foreach ($candidates as $field) {
+                if (self::isBelow($field, $segments)) {
+                    if (ExcludeRuleFinder::canExclude([$rule])) {
+                        $parents[$parent] = $segments;
+                    }
 
                     break;
                 }
@@ -74,18 +102,20 @@ final class ExcludedParentReads
         return $parents;
     }
 
-    /** Can the field be below the parent, with a `*` for any key? */
-    private static function isBelow(string $field, string $parent): bool
+    /**
+     * Can the field be below the parent, with a `*` for any key?
+     *
+     * @param  list<string>  $field
+     * @param  list<string>  $parent
+     */
+    private static function isBelow(array $field, array $parent): bool
     {
-        $fieldSegments = explode('.', $field);
-        $parentSegments = explode('.', $parent);
-
-        if (count($fieldSegments) <= count($parentSegments)) {
+        if (count($field) <= count($parent)) {
             return false;
         }
 
-        foreach ($parentSegments as $i => $segment) {
-            if ($segment !== $fieldSegments[$i] && $segment !== '*' && $fieldSegments[$i] !== '*') {
+        foreach ($parent as $i => $segment) {
+            if ($segment !== $field[$i] && $segment !== '*' && $field[$i] !== '*') {
                 return false;
             }
         }

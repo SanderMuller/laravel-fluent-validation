@@ -253,6 +253,15 @@ it('reads a field below an excluded field as Laravel does', function (string $or
     'exclude_if after the field, where the address comes last' => ['address.same, billing, address', 'boolean', 'exclude_if:item.address.same,true|string', 'x', 'drops'],
 ]);
 
+it('reads an item field with a number as its name next to an excluded field as Laravel does', function (mixed $value, bool $passes): void {
+    $rules = ['items' => 'array', 'items.*.box' => 'exclude_if:items.*.type,a|array', 'items.*.box.size' => 'integer', 'items.*.0' => 'string'];
+
+    assertEntryPointParity($rules, ['items' => [['type' => 'a', 'box' => ['size' => 'x'], 0 => $value]]], $passes);
+})->with([
+    'valid' => ['b', true],
+    'invalid' => [5, false],
+]);
+
 it('skips the rules below an excluded field as Laravel does', function (string $parentField, string $otherField, string $otherRule, bool $passes): void {
     $parentRule = [$parentField => 'exclude_if:items.*.type,bag|array'];
     $otherRules = [$otherField => $otherRule];

@@ -11,6 +11,8 @@ namespace SanderMuller\FluentValidation\Internal;
  */
 final readonly class ExcludedFieldTree
 {
+    private bool $hasWildcard;
+
     /**
      * @param  array<array-key, true>  $keys
      * @param  array<array-key, self>  $children
@@ -18,7 +20,9 @@ final readonly class ExcludedFieldTree
     private function __construct(
         public array $keys,
         public array $children,
-    ) {}
+    ) {
+        $this->hasWildcard = isset($keys['*']) || isset($children['*']);
+    }
 
     /**
      * @param  list<non-empty-list<string>>  $paths  the path segments of each excluded field
@@ -86,6 +90,10 @@ final readonly class ExcludedFieldTree
      */
     public function below(int|string $key): self|true|null
     {
+        if (! $this->hasWildcard) {
+            return isset($this->keys[$key]) ? true : $this->children[$key] ?? null;
+        }
+
         if (isset($this->keys[$key]) || isset($this->keys['*'])) {
             return true;
         }

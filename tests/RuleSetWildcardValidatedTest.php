@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use SanderMuller\FluentValidation\FluentRule;
@@ -296,7 +297,7 @@ it('keeps a boolean field that its exclude rule does not exclude', function (str
     assertEntryPointParity($rules, $data, passes: true);
 })->with([
     'next to a rule without a fast check' => ['timezone', 'Europe/Amsterdam'],
-    'next to a value that only Laravel can check' => ['date|after:2020-01-01', new DateTimeImmutable('2024-01-01')],
+    'next to a value that only Laravel can check' => ['date|after:2020-01-01', CarbonImmutable::parse('2024-01-01')],
     'next to a rule that reads the field' => ['required_if:items.*.active,true|timezone', 'Europe/Amsterdam'],
 ]);
 

@@ -158,7 +158,7 @@ final class ItemAttributeNames
         // Laravel names a field that a wildcard reference names by its full
         // path, also when the item has no such key and no rule for it.
         foreach ($this->references as $field) {
-            foreach (str_contains($field, '*') ? self::resolvedPaths($field, $current) : [$field] as $path) {
+            foreach (str_contains($field, '*') ? $this->resolvedPaths($field, $current) : [$field] as $path) {
                 $implicitAttributes[$path] ??= [$path];
             }
         }
@@ -194,7 +194,7 @@ final class ItemAttributeNames
      * @param  array<array-key, list<int|string>>  $implicitAttributes  wildcard pattern => expanded attributes
      * @return list<string>
      */
-    private static function resolvedPaths(string $reference, array $implicitAttributes): array
+    private function resolvedPaths(string $reference, array $implicitAttributes): array
     {
         $paths = [];
         $wildcards = substr_count($reference, '*');

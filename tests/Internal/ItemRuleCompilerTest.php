@@ -163,7 +163,8 @@ function assertFastCheck(string $field, string $rule, array $passing, array $fai
     [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([$field => $rule]);
 
     expect(array_keys($checks))->toBe([$field])
-        ->and($slowRules)->toBe([])
+        ->and($slowRules)
+        ->toBeEmpty()
         ->and(array_map($checks[$field], $passing))->toBe(array_fill(0, count($passing), true))
         ->and(array_map($checks[$field], $failing))->toBe(array_fill(0, count($failing), false));
 }
@@ -183,7 +184,8 @@ it('fast-checks a field with sometimes, which passes when the item does not have
 it('leaves a field with sometimes to Laravel when the check cannot tell whether the item has it', function (string $field, string $rule): void {
     [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([$field => $rule]);
 
-    expect($checks)->toBe([])
+    expect($checks)
+        ->toBeEmpty()
         ->and($slowRules)->toBe([$field => $rule]);
 })->with([
     'a nested path' => ['meta.name', 'sometimes|string'],

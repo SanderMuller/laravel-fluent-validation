@@ -38,7 +38,8 @@ final class ReadableRules
     public static function of(array $compiledRules, array $data, bool $readsCustomObjects = true): array
     {
         foreach ($compiledRules as $field => $rule) {
-            if (! is_string($rule)) {
+            // Most rules hold no object, so their list stays as it is.
+            if (is_array($rule) ? array_filter($rule, is_object(...)) !== [] : ! is_string($rule)) {
                 $compiledRules[$field] = self::plain(self::resolveConditions($rule, $data), $readsCustomObjects);
             }
         }
