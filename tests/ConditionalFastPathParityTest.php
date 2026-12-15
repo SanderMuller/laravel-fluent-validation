@@ -514,3 +514,11 @@ it('matches native for a fluent prohibitedUnless that reduces to prohibited', fu
     'single, answers' => [['type' => 'single', 'answers' => [1]]],
     'single, too many answers' => [['type' => 'single', 'answers' => [1, 2, 3]]],
 ]);
+
+it('throws as Laravel does when the first rule of a list holds a pipe and an exclude rule', function (): void {
+    $rules = ['items' => 'array', 'items.*.type' => 'string', 'items.*.x' => ['required|exclude_if:items.*.type,a', 'string']];
+    $data = ['items' => [['type' => 'a', 'x' => 'y']]];
+
+    expect(static fn (): array => validator($data, $rules)->validate())->toThrow(BadMethodCallException::class)
+        ->and(static fn (): array => RuleSet::from($rules)->validate($data))->toThrow(BadMethodCallException::class);
+});

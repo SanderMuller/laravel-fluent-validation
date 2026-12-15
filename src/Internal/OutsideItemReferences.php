@@ -21,7 +21,7 @@ use Illuminate\Support\Arr;
 final class OutsideItemReferences
 {
     /** Rules that Laravel first reads as a date, then as a field. */
-    private const DATE_RULES = ['After' => true, 'AfterOrEqual' => true, 'Before' => true, 'BeforeOrEqual' => true, 'DateEquals' => true];
+    public const DATE_RULES = ['After' => true, 'AfterOrEqual' => true, 'Before' => true, 'BeforeOrEqual' => true, 'DateEquals' => true];
 
     /**
      * The result of {@see resolvedPathParsesAsDate()} per field, for the
@@ -46,9 +46,21 @@ final class OutsideItemReferences
      */
     public static function exist(array $groupRules, string $parent, array $data): bool
     {
+        $prefix = $parent . '.*.';
+
+        if (OwnItemReferences::only($groupRules, $prefix, self::fieldRules())) {
+            return false;
+        }
+
         $items = data_get($data, $parent);
 
-        return self::existWithPrefix($groupRules, $parent . '.*.', $data, is_array($items) ? $items : [], self::fieldKeys($groupRules));
+        return self::existWithPrefix($groupRules, $prefix, $data, is_array($items) ? $items : [], self::fieldKeys($groupRules));
+    }
+
+    /** @return array<string, int> */
+    private static function fieldRules(): array
+    {
+        return self::$fieldRules ??= array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
     }
 
     /**
@@ -85,28 +97,57 @@ final class OutsideItemReferences
     private static function existWithPrefix(array $groupRules, ?string $prefix, array $data, array $items, array $ruleKeys): bool
     {
         self::$resolvedDates = [];
-        $fieldRules = self::$fieldRules ??= array_diff_key(array_flip([...WildcardReferenceRewriter::dependentRules(), 'DateEquals']), ['Unique' => true]);
+        $fieldRules = self::fieldRules();
         $parts = [];
+        $others = [];
 
         foreach (self::ruleParts($groupRules) as [$name, $parameters]) {
             if ($name === 'InArray') {
                 return true;
             }
 
-            if (isset($fieldRules[$name])) {
-                $parts[] = [$name, $parameters];
+            if (! isset($fieldRules[$name])) {
+                continue;
+            }
+
+            $parts[] = [$name, $parameters];
+            $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
+
+            foreach (array_slice($parameters, 0, $count) as $parameter) {
+                $field = trim($parameter);
+
+                // The per-item rewrite strips the prefix of a dependent rule's field.
+                if ($prefix === null || ! str_starts_with($field, $prefix)) {
+                    $others[] = [$name, $field];
+                } elseif (self::becomesDate($name, $field, $prefix, $data)) {
+                    return true;
+                }
             }
         }
 
-        $itemNames = $prefix === null || $parts === [] ? [] : self::itemNames($parts, $prefix, $ruleKeys);
+        // Most rules name only fields of the item, which need no item names.
+        $itemNames = $prefix === null || $others === [] ? [] : self::itemNames($parts, $prefix, $ruleKeys);
 
-        foreach ($parts as [$name, $parameters]) {
-            if (self::namesOutside($name, $parameters, $prefix, $data, $items, $itemNames)) {
+        foreach ($others as [$name, $field]) {
+            if (self::isOutside($name, $field, $data, $items, $itemNames)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Does a date rule read the name of an item field as a date, with or
+     * without the prefix?
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function becomesDate(string $name, string $field, string $prefix, array $data): bool
+    {
+        return isset(self::DATE_RULES[$name])
+            && $name !== 'DateEquals'
+            && (DateLikePaths::parses(substr($field, strlen($prefix))) || (self::$resolvedDates[$field] ??= self::resolvedPathParsesAsDate($field, $data)));
     }
 
     /**
@@ -147,29 +188,13 @@ final class OutsideItemReferences
             }
 
             // One part at a time, so an object in a rule list hides only itself.
-            foreach (is_array($rule) ? array_map(static fn (mixed $part): array => [$part], $rule) : [$rule] as $part) {
-                yield from FieldLocalRules::parts($part) ?? [];
+            // A part without parameters names no field.
+            foreach (is_array($rule) ? $rule : [$rule] as $part) {
+                if (! is_string($part) || str_contains($part, ':')) {
+                    yield from FieldLocalRules::parts(is_array($rule) ? [$part] : $part) ?? [];
+                }
             }
         }
-    }
-
-    /**
-     * @param  list<string>  $parameters
-     * @param  array<string, mixed>  $data
-     * @param  array<array-key, mixed>  $items
-     * @param  list<string>  $itemNames
-     */
-    private static function namesOutside(string $name, array $parameters, ?string $prefix, array $data, array $items, array $itemNames): bool
-    {
-        $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
-
-        foreach (array_slice($parameters, 0, $count) as $parameter) {
-            if (self::isOutside($name, trim($parameter), $prefix, $data, $items, $itemNames)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -177,16 +202,9 @@ final class OutsideItemReferences
      * @param  array<array-key, mixed>  $items
      * @param  list<string>  $itemNames
      */
-    private static function isOutside(string $name, string $field, ?string $prefix, array $data, array $items, array $itemNames): bool
+    private static function isOutside(string $name, string $field, array $data, array $items, array $itemNames): bool
     {
-        $isDateRule = isset(self::DATE_RULES[$name]);
-
-        // The per-item rewrite strips the prefix of a dependent rule's field.
-        if ($prefix !== null && str_starts_with($field, $prefix)) {
-            return $isDateRule && $name !== 'DateEquals' && (DateLikePaths::parses(substr($field, strlen($prefix))) || (self::$resolvedDates[$field] ??= self::resolvedPathParsesAsDate($field, $data)));
-        }
-
-        if ($isDateRule && DateLikePaths::parses($field)) {
+        if (isset(self::DATE_RULES[$name]) && DateLikePaths::parses($field)) {
             return false;
         }
 

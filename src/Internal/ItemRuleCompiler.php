@@ -57,19 +57,23 @@ final class ItemRuleCompiler
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
      * @param  array<string, true>|null  $siblingFields  the fields with a presence or value conditional; null reduces every field
+     * @param  array<string, list<string>>|null  $rulesBelow  {@see rulesBelow()}, for a caller that reduces many items
      * @return array<string, mixed>
      */
-    public function reduceRulesForItem(array $itemRules, array $itemData, array $conditionalFields, array $itemMessages = [], ?array $siblingFields = null, bool $keepActiveConditionals = false): array
+    public function reduceRulesForItem(array $itemRules, array $itemData, array $conditionalFields, array $itemMessages = [], ?array $siblingFields = null, bool $keepActiveConditionals = false, ?array $rulesBelow = null): array
     {
         // Laravel removes an excluded field only after it has run every rule,
         // so a `boolean` rule on an excluded field still converts the values.
         $allRules = $itemRules;
-        $excluded = [];
+        $rulesBelow ??= self::rulesBelow($itemRules, $conditionalFields);
 
         foreach ($conditionalFields as $field => $conditions) {
             if (self::fieldIsExcluded($conditions, $itemData, $allRules)) {
                 unset($itemRules[$field]);
-                $excluded[$field] = true;
+
+                foreach ($rulesBelow[$field] ?? [] as $below) {
+                    unset($itemRules[$below]);
+                }
             } elseif (array_key_exists($field, $itemRules)) {
                 // Kept — strip the exclude tuple so only the actual validation
                 // rules remain. This enables fast-checking.
@@ -77,7 +81,6 @@ final class ItemRuleCompiler
             }
         }
 
-        $itemRules = $this->withoutRulesBelow($itemRules, $allRules, $excluded);
         $reducible = $siblingFields === null ? $itemRules : array_intersect_key($itemRules, $siblingFields);
 
         foreach ($reducible as $field => $rule) {
@@ -89,39 +92,33 @@ final class ItemRuleCompiler
     }
 
     /**
-     * Laravel skips a rule below an excluded field, unless it comes before the
-     * exclude rule.
+     * The rules that Laravel skips when it excludes a field: those below the
+     * field, unless they come before the exclude rule.
      *
-     * @param  array<string, mixed>  $itemRules
-     * @param  array<string, mixed>  $allRules  in validation order
-     * @param  array<array-key, true>  $excluded  the excluded fields
-     * @return array<string, mixed>
+     * @param  array<string, mixed>  $itemRules  in validation order
+     * @param  array<array-key, mixed>  $conditionalFields
+     * @return array<string, list<string>>  per conditional field with such rules
      */
-    private function withoutRulesBelow(array $itemRules, array $allRules, array $excluded): array
+    public static function rulesBelow(array $itemRules, array $conditionalFields): array
     {
         $reached = [];
+        $below = [];
 
-        foreach ($excluded === [] ? [] : $allRules as $field => $_) {
-            if (isset($excluded[$field])) {
+        foreach (array_keys($itemRules) as $field) {
+            if (isset($conditionalFields[$field])) {
                 $reached[$field] = true;
             }
 
-            if ($reached === [] || ! array_key_exists($field, $itemRules)) {
-                continue;
-            }
-
-            for ($path = strval($field); ($dot = strrpos($path, '.')) !== false;) {
+            for ($path = strval($field); $reached !== [] && ($dot = strrpos($path, '.')) !== false;) {
                 $path = substr($path, 0, $dot);
 
                 if (isset($reached[$path])) {
-                    unset($itemRules[$field]);
-
-                    break;
+                    $below[$path][] = strval($field);
                 }
             }
         }
 
-        return $itemRules;
+        return $below;
     }
 
     /**

@@ -56,10 +56,17 @@ final class ExcludeConditionExtractor
     {
         $conditions = [];
 
-        foreach (self::segments($ruleValue) as $segment) {
-            $condition = self::parseSegment($segment, self::ACTIONS);
-            if ($condition !== null) {
-                $conditions[] = $condition;
+        foreach (is_array($ruleValue) ? $ruleValue : [$ruleValue] as $element) {
+            if (is_string($element) && ! str_contains($element, 'exclude_')) {
+                continue;
+            }
+
+            foreach (is_string($element) ? explode('|', $element) : [$element] as $segment) {
+                $condition = self::parseSegment($segment, self::ACTIONS);
+
+                if ($condition !== null) {
+                    $conditions[] = $condition;
+                }
             }
         }
 
@@ -280,14 +287,13 @@ final class ExcludeConditionExtractor
             return null;
         }
 
-        return [
-            'action' => $action,
-            'field' => $field,
-            'values' => array_map(
-                static fn (mixed $v): string => is_scalar($v) ? (string) $v : '',
-                array_values(array_slice($segment, 2)),
-            ),
-        ];
+        $values = [];
+
+        foreach (array_slice($segment, 2) as $value) {
+            $values[] = is_scalar($value) ? (string) $value : '';
+        }
+
+        return ['action' => $action, 'field' => $field, 'values' => $values];
     }
 
     /**
@@ -296,28 +302,25 @@ final class ExcludeConditionExtractor
      */
     private static function parseString(string $segment, array $actions): ?array
     {
-        foreach ($actions as $action) {
-            $prefix = $action . ':';
+        $colon = strpos($segment, ':');
+        $action = $colon === false ? null : substr($segment, 0, $colon);
 
-            if (! str_starts_with($segment, $prefix)) {
-                continue;
-            }
-
-            // Mirror Laravel's `ValidationRuleParser::parseParameters` CSV semantics.
-            $params = str_getcsv(substr($segment, strlen($prefix)), ',', '"', '\\');
-
-            // Laravel throws for a rule without a value; leave it to Laravel.
-            if (! is_string($params[0]) || $params[0] === '' || count($params) < 2) {
-                return null;
-            }
-
-            return [
-                'action' => $action,
-                'field' => $params[0],
-                'values' => array_map(static fn (?string $v): string => (string) $v, array_slice($params, 1)),
-            ];
+        if (! in_array($action, $actions, true)) {
+            return null;
         }
 
-        return null;
+        // Mirror Laravel's `ValidationRuleParser::parseParameters` CSV semantics.
+        $params = str_getcsv(substr($segment, strlen($action) + 1), ',', '"', '\\');
+
+        // Laravel throws for a rule without a value; leave it to Laravel.
+        if (! is_string($params[0]) || $params[0] === '' || count($params) < 2) {
+            return null;
+        }
+
+        return [
+            'action' => $action,
+            'field' => $params[0],
+            'values' => array_map(static fn (?string $v): string => (string) $v, array_slice($params, 1)),
+        ];
     }
 }

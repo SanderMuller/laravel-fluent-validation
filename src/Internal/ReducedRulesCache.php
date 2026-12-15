@@ -25,6 +25,7 @@ final class ReducedRulesCache
      * @param  array<string, true>  $siblingFields
      * @param  list<string>|null  $dependencies  null when an item cannot be keyed
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $keyedConditionals  the conditional fields whose outcome the dependency values do not decide
+     * @param  array<string, list<string>>  $rulesBelow  {@see ItemRuleCompiler::rulesBelow()}
      */
     private function __construct(
         private readonly ItemRuleCompiler $compiler,
@@ -34,6 +35,7 @@ final class ReducedRulesCache
         private readonly array $siblingFields,
         private readonly ?array $dependencies,
         private readonly array $keyedConditionals,
+        private readonly array $rulesBelow,
     ) {}
 
     /**
@@ -41,14 +43,15 @@ final class ReducedRulesCache
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
      * @param  array<string, true>  $siblingFields
+     * @param  array<string, list<string>>  $rulesBelow  {@see ItemRuleCompiler::rulesBelow()}
      */
-    public static function for(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, array $siblingFields): self
+    public static function for(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, array $siblingFields, array $rulesBelow): self
     {
         $dependencies = self::dependencies($itemRules);
         // A field whose conditions read only dependency fields has its outcome in their values.
         $keyedConditionals = array_filter($conditionalFields, static fn (array $conditions): bool => array_diff(array_column($conditions, 'field'), $dependencies ?? []) !== []);
 
-        return new self($compiler, $itemRules, $conditionalFields, $itemMessages, $siblingFields, $dependencies, $keyedConditionals);
+        return new self($compiler, $itemRules, $conditionalFields, $itemMessages, $siblingFields, $dependencies, $keyedConditionals, $rulesBelow);
     }
 
     /**
@@ -74,7 +77,7 @@ final class ReducedRulesCache
      */
     private function reduceItem(array $itemData): array
     {
-        $rules = $this->compiler->reduceRulesForItem($this->itemRules, $itemData, $this->conditionalFields, $this->itemMessages, $this->siblingFields);
+        $rules = $this->compiler->reduceRulesForItem($this->itemRules, $itemData, $this->conditionalFields, $this->itemMessages, $this->siblingFields, rulesBelow: $this->rulesBelow);
 
         return [$rules, $this->compiler->ruleCacheKey($rules)];
     }

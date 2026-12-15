@@ -111,3 +111,28 @@ it('keeps short dispatch values only, and at most 256 of them', function (): voi
 
     expect($kept())->toHaveCount(1)->toHaveKey('string:big');
 });
+
+it('keeps the checks of each reduced rule shape with the plan, and at most 32 of them', function (): void {
+    $plan = itemRulePlan(['type' => 'required|string', 'size' => 'nullable|exclude_unless:type,big|integer']);
+    $shape = static fn (int $max): mixed => $plan->reduced(['type' => "string|max:{$max}"]);
+    $first = $shape(3);
+
+    expect($shape(3))->toBe($first)
+        ->and($shape(2))->not->toBe($first);
+
+    for ($max = 4; $max <= 33; $max++) {
+        $shape($max);
+    }
+
+    expect($shape(3))->toBe($first);
+
+    $shape(34);
+
+    expect($shape(3))->not->toBe($first);
+});
+
+it('does not keep the checks of a reduced rule shape that compiles the current time', function (): void {
+    $plan = itemRulePlan(['type' => 'required|string', 'day' => 'exclude_unless:type,big|date|after:today']);
+
+    expect($plan->reduced(['day' => 'date|after:today'])[4])->not->toBe($plan->reduced(['day' => 'date|after:today'])[4]);
+});

@@ -29,6 +29,9 @@ final class ItemRulePlan
 
     private const DISPATCH_MAX = 256;
 
+    /** A shape of 27 fields holds about 24 KiB, for as long as the process runs. */
+    private const SHAPES_MAX = 32;
+
     /** A longer dispatch value is request data the plan does not keep. */
     private const DISPATCH_KEY_MAX = 128;
 
@@ -37,6 +40,9 @@ final class ItemRulePlan
 
     /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> */
     private array $byDispatch = [];
+
+    /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> */
+    private array $byShape = [];
 
     /** @var (Closure(array<string, mixed>): bool)|null */
     private ?Closure $passAll = null;
@@ -52,6 +58,7 @@ final class ItemRulePlan
      * @param  array<array-key, Closure(array<string, mixed>): bool>  $passChecks  {@see ItemRuleCompiler::passChecks()}
      * @param  array<string, mixed>  $slowRules
      * @param  Closure(array<string, mixed>, array<array-key, Closure(array<string, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>  $laravelFields
+     * @param  array<string, list<string>>  $rulesBelow  {@see ItemRuleCompiler::rulesBelow()}
      */
     private function __construct(
         private readonly ItemRuleCompiler $compiler,
@@ -63,6 +70,7 @@ final class ItemRulePlan
         public readonly array $passChecks,
         public readonly array $slowRules,
         public readonly Closure $laravelFields,
+        public readonly array $rulesBelow,
     ) {}
 
     /**
@@ -104,8 +112,8 @@ final class ItemRulePlan
             return $this->byDispatch[$value];
         }
 
-        $reduced = $this->reduced(
-            $this->compiler->reduceRulesForItem($this->itemRules, $itemData, $this->conditionalFields, $this->itemMessages, $this->siblingFields),
+        $reduced = $this->withChecks(
+            $this->compiler->reduceRulesForItem($this->itemRules, $itemData, $this->conditionalFields, $this->itemMessages, $this->siblingFields, rulesBelow: $this->rulesBelow),
         );
 
         if (strlen($value) > self::DISPATCH_KEY_MAX) {
@@ -130,12 +138,34 @@ final class ItemRulePlan
     }
 
     /**
-     * {@see forDispatch()} for rules reduced without a dispatch value.
+     * {@see forDispatch()} for rules reduced without a dispatch value. A kept
+     * plan holds the objects in its rules, so an id in the key stays the same
+     * object.
      *
+     * @param  array<string, mixed>  $rules
+     * @param  string|null  $key  their {@see ItemRuleCompiler::ruleCacheKey()}
+     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}
+     */
+    public function reduced(array $rules, ?string $key = null): array
+    {
+        if (! $this->kept) {
+            return $this->withChecks($rules);
+        }
+
+        $key ??= $this->compiler->ruleCacheKey($rules);
+
+        if (! isset($this->byShape[$key]) && count($this->byShape) >= self::SHAPES_MAX) {
+            $this->byShape = [];
+        }
+
+        return $this->byShape[$key] ??= $this->withChecks($rules);
+    }
+
+    /**
      * @param  array<string, mixed>  $rules
      * @return array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}
      */
-    public function reduced(array $rules): array
+    private function withChecks(array $rules): array
     {
         [$fastChecks, $slowRules] = $this->compiler->buildFastChecks($rules);
 
@@ -159,16 +189,29 @@ final class ItemRulePlan
         }
 
         $valueChecks = [];
+        $nestedChecks = [];
         $others = [];
 
         foreach ($checks as $field => $check) {
             $valueCheck = $this->valueCheck($rules, $field);
 
-            if ($valueCheck instanceof Closure) {
+            if (! $valueCheck instanceof Closure) {
+                $others[] = $check;
+
+                continue;
+            }
+
+            $dot = strpos((string) $field, '.');
+
+            if ($dot === false) {
                 $valueChecks[$field] = $valueCheck;
             } else {
-                $others[] = $check;
+                $nestedChecks[substr((string) $field, 0, $dot)][substr((string) $field, $dot + 1)] = $valueCheck;
             }
+        }
+
+        foreach ($nestedChecks as $parent => $childChecks) {
+            $others[] = PathFastCheck::fieldsOf($parent, $childChecks);
         }
 
         return $this->allPass($valueChecks, $others);
@@ -176,15 +219,15 @@ final class ItemRulePlan
 
     /**
      * The check of the field's value alone, or null when the field's check
-     * reads more. A date rule compiles anew on each call, so it keeps its
-     * own closure.
+     * reads more, or the field is deeper than `parent.child`. A date rule
+     * compiles anew on each call, so it keeps its own closure.
      *
      * @param  array<string, mixed>  $rules
      * @return (Closure(mixed): bool)|null
      */
     private function valueCheck(array $rules, int|string $field): ?Closure
     {
-        $rule = is_string($field) && $field !== '*' && ! str_contains($field, '.') ? $rules[$field] ?? null : null;
+        $rule = is_string($field) && ! str_contains($field, '*') && substr_count($field, '.') < 2 ? $rules[$field] ?? null : null;
 
         return is_string($rule) && ! self::readsTheClock($rule) ? FastCheckCompiler::compile($rule) : null;
     }
@@ -235,6 +278,7 @@ final class ItemRulePlan
             $passChecks,
             $slowRules,
             self::laravelFieldFilter($isScalar, $itemRules, $fastChecks, $passChecks),
+            ItemRuleCompiler::rulesBelow($itemRules, $conditionalFields),
         );
     }
 
@@ -256,7 +300,7 @@ final class ItemRulePlan
             }
         }
 
-        $key = serialize([$itemRules, $conditionalFields, $itemMessages, $isScalar]);
+        $key = serialize([$itemRules, array_keys($conditionalFields), $itemMessages, $isScalar]);
 
         return self::readsTheClock($key) ? null : $key;
     }
@@ -279,13 +323,11 @@ final class ItemRulePlan
     private static function holdsScalarsOnly(array $rule): bool
     {
         foreach ($rule as $part) {
-            $plain = match (true) {
-                is_array($part) => self::holdsScalarsOnly($part),
-                is_object($part) => $part::class === In::class || $part::class === NotIn::class,
-                default => true,
-            };
+            if (is_string($part)) {
+                continue;
+            }
 
-            if (! $plain) {
+            if (is_object($part) ? $part::class !== In::class && $part::class !== NotIn::class : is_array($part) && ! self::holdsScalarsOnly($part)) {
                 return false;
             }
         }

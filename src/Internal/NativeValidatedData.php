@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\NestedRules;
+use Illuminate\Validation\Rules\In;
+use Illuminate\Validation\Rules\NotIn;
 use Stringable;
 
 /**
@@ -147,11 +149,11 @@ final class NativeValidatedData
         $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : [$rule]);
 
         foreach ($parts as $part) {
-            if ($part instanceof ConditionalRules || $part instanceof NestedRules) {
+            if (! is_string($part) && ($part instanceof ConditionalRules || $part instanceof NestedRules)) {
                 return null;
             }
 
-            $name = is_string($part) ? $part : ($part instanceof Stringable ? (string) $part : null);
+            $name = is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class ? (string) $part : null);
 
             if ($name === 'array' || $name === 'list') {
                 return true;

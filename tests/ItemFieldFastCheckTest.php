@@ -206,3 +206,24 @@ it('keeps a referenced attribute whose dependents are not known', function (): v
 
     expect($rules)->toHaveKey('a.0.x');
 });
+
+it('checks several fields of one parent like Laravel', function (array $item, bool $passes): void {
+    $rules = [
+        'items' => 'array',
+        'items.*.style.top' => 'nullable|string',
+        'items.*.style.width' => 'required|integer',
+        'items.*.style.0' => 'nullable|integer',
+        'items.*.style.border.width' => 'nullable|integer',
+    ];
+
+    assertEntryPointParity($rules, ['items' => [$item]], $passes);
+})->with([
+    'valid' => [['style' => ['top' => 'a', 'width' => 1, 0 => 2, 'border' => ['width' => 1]]], true],
+    'invalid first field' => [['style' => ['top' => 1, 'width' => 1]], false],
+    'invalid numbered field' => [['style' => ['width' => 1, 0 => 'x']], false],
+    'invalid deeper field' => [['style' => ['width' => 1, 'border' => ['width' => 'x']]], false],
+    'no required field' => [['style' => ['top' => 'a']], false],
+    'no parent' => [[], false],
+    'parent null' => [['style' => null], false],
+    'parent a string' => [['style' => 'top'], false],
+]);

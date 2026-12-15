@@ -60,6 +60,30 @@ final class PathFastCheck
     }
 
     /**
+     * Check several fields of `$parent`, such as `style.top` and `style.left`,
+     * with one read of the parent.
+     *
+     * @param  int|string  $parent  PHP stores a numeric segment as an int key
+     * @param  array<array-key, Closure(mixed): bool>  $valueChecks  per field of the parent
+     * @return Closure(array<string, mixed>): bool
+     */
+    public static function fieldsOf(int|string $parent, array $valueChecks): Closure
+    {
+        return static function (array $data) use ($parent, $valueChecks): bool {
+            $fields = $data[$parent] ?? null;
+            $fields = is_array($fields) ? $fields : [];
+
+            foreach ($valueChecks as $field => $valueCheck) {
+                if (! $valueCheck($fields[$field] ?? null)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+    }
+
+    /**
      * Check `$child` in each element of `$parent`, as for `options.*.label` or
      * `answers.*.action.type`. A parent that is not an array has no elements.
      * {@see NestedFieldCheck} checks a rule that names other fields.

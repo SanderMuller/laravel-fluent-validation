@@ -79,10 +79,10 @@ final readonly class ItemValidator
             if ($dispatchValue !== null) {
                 [$effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $excludedFields[$index], $passAll] = $byDispatch[$dispatchValue] ??= $plan->forDispatch($dispatchValue, $itemData);
             } elseif ($conditionalFields !== [] || $siblingFields !== []) {
-                $reducedRules ??= ReducedRulesCache::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $siblingFields);
+                $reducedRules ??= ReducedRulesCache::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $siblingFields, $plan->rulesBelow);
                 [$reduced, $reducedKey] = $reducedRules->reduce($itemData);
                 // Many items reduce identically, so reuse beats recompiling.
-                [$effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $excludedFields[$index], $passAll] = $byReduced[$reducedKey] ??= $plan->reduced($reduced);
+                [$effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $excludedFields[$index], $passAll] = $byReduced[$reducedKey] ??= $plan->reduced($reduced, $reducedKey);
             } else {
                 $effectiveRules = $itemRules;
                 $dispatchFastChecks = $plan->passChecks;

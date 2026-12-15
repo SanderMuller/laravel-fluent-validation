@@ -651,7 +651,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     private function validateInternal(array $data, array $messages, array $attributes): array
     {
-        [$topRules, $wildcardGroups, $wildcardKeys] = $this->separateRules();
+        $flatRules = $this->flatten();
+        [$topRules, $wildcardGroups, $wildcardKeys] = $this->separateRules($flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($topRules);
         $messages += $ruleMessages;
@@ -660,7 +661,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // Item validators cannot run the hooks of a resolver once, and a copy
         // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return ResolverStateValidator::validate($this->flatten(), $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields)
+            return ResolverStateValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields)
                 ?? $this->validateStandard($data, $messages, $attributes, withResolverClass: true);
         }
 
@@ -680,7 +681,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $this->validateStandard($data, $messages, $attributes);
         }
 
-        $plainRules = ReadableRules::of(self::compile($this->flatten()), $data);
+        $plainRules = ReadableRules::of(self::compile($flatRules), $data);
         [$topCompiled, $compiledGroups] = $this->separateRules($plainRules);
         $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $compiledGroups);
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
@@ -701,6 +702,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         $excludedFields = [];
         $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
+        // The validated data can be a copy of a large array, so the rules of the groups go first.
+        unset($groupPasses, $compiledGroups, $wildcardGroups, $flatRules);
         $errors = WildcardErrorOrder::merge($topErrors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
         if ($errors !== []) {
@@ -769,18 +772,17 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * Split flattened rules into top-level rules and wildcard groups, and
      * list the wildcard rule keys in rule order.
      *
-     * @param  array<string, mixed>|null  $flatRules  Pre-computed flatten() result to avoid re-processing
+     * @param  array<string, mixed>  $flatRules  {@see flatten()}
      * @return array{0: array<string, mixed>, 1: array<string, array<string, mixed>>, 2: list<string>}
      */
-    private function separateRules(?array $flatRules = null): array
+    private function separateRules(array $flatRules): array
     {
-        $flat = $flatRules ?? $this->flatten();
         $topRules = [];
         /** @var array<string, array<string, mixed>> $wildcardGroups */
         $wildcardGroups = [];
         $wildcardKeys = [];
 
-        foreach ($flat as $field => $rule) {
+        foreach ($flatRules as $field => $rule) {
             $field = strval($field);
 
             if (! str_contains($field, '*')) {

@@ -206,10 +206,7 @@ final class WildcardGroupPasses
                 return true;
             }
 
-            $strings = is_array($compiledRule) ? array_filter($compiledRule, is_string(...)) : [];
-            $ruleString = is_string($compiledRule) ? $compiledRule : implode('|', $strings);
-
-            if (str_contains($ruleString, 'distinct') || self::holdsDistinctTuple($compiledRule) || (self::mayExcludeLater($compiledRule, $strings, $ruleString) && ExcludeConditionExtractor::followsOtherRule($compiledRule))) {
+            if (is_array($compiledRule) ? self::listNeedsLaravel($compiledRule) : is_string($compiledRule) && self::stringNeedsLaravel($compiledRule)) {
                 return true;
             }
         }
@@ -217,38 +214,39 @@ final class WildcardGroupPasses
         return ExcludedParentReads::existIn($compiledRules);
     }
 
-    /** Does the rule hold `distinct` in the tuple form, such as `['distinct', 'strict']`? */
-    private static function holdsDistinctTuple(mixed $compiledRule): bool
+    private static function stringNeedsLaravel(string $rule): bool
     {
-        foreach (is_array($compiledRule) ? $compiledRule : [] as $part) {
-            if (is_array($part) && is_string($part[0] ?? null) && strtolower(trim($part[0])) === 'distinct') {
-                return true;
-            }
-        }
-
-        return false;
+        return str_contains($rule, 'distinct') || (str_contains($rule, '|exclude_') && ExcludeConditionExtractor::followsOtherRule($rule));
     }
 
     /**
-     * A quick test before {@see ExcludeConditionExtractor::followsOtherRule()}:
-     * can an exclude rule come after the first rule? A rule that is not a
-     * string is a tuple or an object. The strings leave out its place, so an
-     * exclude rule in them can come after it.
+     * Does a rule list hold `distinct`, also as a tuple such as
+     * `['distinct', 'strict']`, or an exclude rule after a rule that can
+     * fail? Only a list with an exclude rule after its first rule takes the
+     * exact test.
      *
-     * @param  array<array-key, mixed>  $strings  the string rules of an array rule
+     * @param  array<array-key, mixed>  $rules
      */
-    private static function mayExcludeLater(mixed $compiledRule, array $strings, string $ruleString): bool
+    private static function listNeedsLaravel(array $rules): bool
     {
-        if (str_contains($ruleString, '|exclude_')) {
-            return true;
+        $excludesLater = false;
+        $marker = '|exclude_';
+
+        foreach ($rules as $part) {
+            $isTuple = is_array($part);
+            $name = $isTuple ? $part[0] ?? null : $part;
+
+            if (is_string($name)) {
+                if ($isTuple ? strtolower(trim($name)) === 'distinct' : str_contains($name, 'distinct')) {
+                    return true;
+                }
+
+                $excludesLater = $excludesLater || str_contains($name, $marker);
+            }
+
+            $marker = 'exclude_';
         }
 
-        if (! is_array($compiledRule)) {
-            return false;
-        }
-
-        $others = count($compiledRule) - count($strings);
-
-        return $others > 1 || ($others === 1 && (is_string(reset($compiledRule)) || str_contains($ruleString, 'exclude_')));
+        return $excludesLater && ExcludeConditionExtractor::followsOtherRule($rules);
     }
 }
