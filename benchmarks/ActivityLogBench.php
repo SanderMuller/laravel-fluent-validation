@@ -62,7 +62,7 @@ final class ActivityLogBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('entries-250', instructions: '6.173M', cycles: '6.742M', memory: '122.8KiB')]
+    #[ExpectedFor('entries-250', instructions: '6.296M', cycles: '6.980M', memory: '122.8KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
