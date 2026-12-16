@@ -23,4 +23,24 @@ final readonly class TopLevelResult
         public array $failed = [],
         public array $excluded = [],
     ) {}
+
+    /**
+     * Did a custom rule put an error on a field of one of the lists? Laravel
+     * then skips rules of that field, such as the rules after `bail`.
+     *
+     * @param  list<string>  $lists
+     */
+    public function hasErrorIn(array $lists): bool
+    {
+        // PHP stores a field such as '1' as an integer.
+        foreach (array_map(strval(...), array_keys(array_diff_key($this->errors, $this->rules))) as $field) {
+            foreach ($lists as $list) {
+                if (str_starts_with($field, $list . '.')) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }

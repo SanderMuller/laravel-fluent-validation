@@ -2,6 +2,11 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Illuminate\Validation\Rules\AnyOf;
+use Illuminate\Validation\Rules\Can;
+use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\Unique;
+
 /**
  * Runs the custom rules on the items of a validation in Laravel's order. The
  * engine of `RuleSet` first validates the items as if each custom rule passes,
@@ -13,7 +18,9 @@ namespace SanderMuller\FluentValidation\Internal;
 final class CustomRuleOrder
 {
     /**
-     * The rule objects of each wildcard rule key that has one.
+     * The rule objects of each wildcard rule key that can run code of the
+     * application: custom rules, and Laravel's rules that can hold a closure
+     * or a custom rule.
      *
      * @param  array<string, mixed>  $compiledRules
      * @return array<string, non-empty-list<object>>
@@ -28,7 +35,7 @@ final class CustomRuleOrder
             }
 
             foreach (is_array($rule) ? $rule : [$rule] as $part) {
-                if (is_object($part) && str_contains((string) $key, '*')) {
+                if (is_object($part) && str_contains((string) $key, '*') && (! FieldLocalRules::isLaravelOrFluentRule($part) || $part instanceof AnyOf || $part instanceof Can || $part instanceof Exists || $part instanceof Unique)) {
                     $objects[$key][] = $part;
                 }
             }
@@ -66,7 +73,7 @@ final class CustomRuleOrder
      * @param  array<string, list<string>>  $errors  the errors of the other rules
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
      * @param  array<string, mixed>  $data
-     * @return list<string>|null the fields that fail a custom rule, or null when more rules of such a field wait: only Laravel knows if they run
+     * @return list<string>|null the fields that fail a custom rule, or null when only Laravel knows which rules run next: more rules of such a field wait, or a rule put an error on a field that it names itself
      */
     public static function run(CustomRuleRuns $runs, array $errors, array $wildcardKeys, bool $stopOnFirstFailure, array $data): ?array
     {
@@ -80,7 +87,13 @@ final class CustomRuleOrder
                     return null;
                 }
 
-                if (! $runs->runWaiting($id, $path)) {
+                $messages = $runs->runWaiting($id, $path);
+
+                if (array_filter(array_keys($messages), is_string(...)) !== []) {
+                    return null;
+                }
+
+                if ($messages !== []) {
                     $failed[] = $path;
                 }
             }

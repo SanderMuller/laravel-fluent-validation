@@ -684,7 +684,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         $itemRuleObjects = CustomRuleOrder::ruleObjects($plainRules);
 
-        if ($groupPasses === null || (new WholeDataRules())->changeOrder($itemRuleObjects)) {
+        if ($groupPasses === null || ($itemRuleObjects !== [] && (new WholeDataRules())->changeOrder($itemRuleObjects))) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
@@ -700,7 +700,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             $runs->wait();
         }
 
-        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded);
+        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($allErrors === null) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules, $topLevel, $runs);

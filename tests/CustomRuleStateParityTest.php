@@ -3,7 +3,9 @@
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\AnyOf;
@@ -199,6 +201,22 @@ it('gives the errors of Laravel when a rule of an item puts an error on another 
         static fn (): array => ['items' => 'array', 'items.*.amount' => [amountRule('items.0.amount', 'The :attribute is wrong.'), 'integer', 'min:1']],
         ['items' => [['amount' => 0], ['amount' => 'x']]],
     ],
+    'the rule is on a field without a wildcard, and the item field has bail' => [
+        static fn (): array => ['total' => [amountRule('items.1.code', 'The :attribute is wrong.')], 'items' => 'array', 'items.*.code' => ['bail', 'string', 'max:1', 'min:5']],
+        ['total' => 0, 'items' => [['code' => 'ab'], ['code' => 'ab']]],
+    ],
+    'the rule is on a field without a wildcard, and the item has bail' => [
+        static fn (): array => ['total' => [amountRule('items.1', 'The :attribute is wrong.')], 'items' => 'array', 'items.*' => ['bail', 'string', 'max:1', 'min:5']],
+        ['total' => 0, 'items' => ['ab', 'ab']],
+    ],
+    'the rule is on a field without a wildcard, and the item field has no bail' => [
+        static fn (): array => ['total' => [amountRule('items.1.code', 'The :attribute is wrong.')], 'items' => 'array', 'items.*.code' => ['string', 'max:1', 'min:5']],
+        ['total' => 0, 'items' => [['code' => 'ab'], ['code' => 'ab']]],
+    ],
+    'the field has a number as its name' => [
+        static fn (): array => ['total' => [amountRule('5', 'The :attribute is wrong.')], 'items' => 'array', 'items.*.code' => 'string'],
+        ['total' => 0, 'items' => [['code' => 'a']]],
+    ],
     'an exclude rule removes a field that an item field reads' => [
         static fn (): array => ['kind' => 'string', 'flag' => ['boolean', 'exclude_if:kind,x'], 'items' => 'array', 'items.*.amount' => [amountRule()], 'items.*.note' => 'required_if:flag,true'],
         ['kind' => 'x', 'flag' => '1', 'items' => [['amount' => 0]]],
@@ -208,6 +226,14 @@ it('gives the errors of Laravel when a rule of an item puts an error on another 
         ['kind' => 'x', 'items' => [['amount' => 0], ['amount' => 0]]],
     ],
 ]);
+
+it('does not look up an item field that has an error already', function (): void {
+    config(['database.default' => 'testing', 'database.connections.testing' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+    Schema::create('codes', static fn (Blueprint $table) => $table->string('code'));
+    $rules = static fn (): array => ['total' => [amountRule('items.1.code', 'The :attribute is wrong.')], 'items' => 'array', 'items.*.code' => ['string', 'exists:codes,code']];
+
+    assertEntryPointParity($rules, ['total' => 0, 'items' => [['code' => 'a'], ['code' => 'b']]], passes: false);
+});
 
 it('runs the custom rules again when code validates again', function (string $rule, Closure $rules, array $data): void {
     $make = static fn (): array => stringKeyed((array) $rules(oneTimeCodeRules()[$rule]()));
@@ -395,6 +421,10 @@ it('runs the same custom rules as Laravel, in the same order', function (Closure
     'the field stops at its first error' => [
         static fn (Closure $rule): array => ['items' => 'array', 'items.*.code' => ['bail', $rule, static fn (string $attribute, mixed $value, Closure $fail) => $rule($attribute, $value, $fail), 'max:2'], 'items.*.name' => [$rule]],
         ['items' => [['code' => 'a', 'name' => 'a'], ['code' => 'bad', 'name' => 'b']]],
+    ],
+    'a rule puts an error on a later field that stops at its first error' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.amount' => [amountRule('items.1.code')], 'items.*.code' => ['bail', 'string', $rule]],
+        ['items' => [['amount' => 0, 'code' => 'a'], ['amount' => 1, 'code' => 'b'], ['amount' => 1, 'code' => 'bad']]],
     ],
     'the fields are in two lists' => [
         static fn (Closure $rule): array => ['items' => 'array', 'rows' => 'array', 'items.*.age' => 'integer', 'rows.*.code' => [$rule], 'items.*.code' => [$rule]],

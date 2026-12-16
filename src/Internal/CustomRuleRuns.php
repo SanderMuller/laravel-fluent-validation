@@ -54,10 +54,14 @@ final class CustomRuleRuns
         return $this->waiting ?? [];
     }
 
-    /** Runs a rule that waits. Does its value pass? */
-    public function runWaiting(int $id, string $path): bool
+    /**
+     * Runs a rule that waits.
+     *
+     * @return array<array-key, string>  {@see messages()}
+     */
+    public function runWaiting(int $id, string $path): array
     {
-        return ($this->messages[$id][$path] = $this->run($this->rules[$id], $path, $this->values[$path])) === [];
+        return $this->messages[$id][$path] = $this->run($this->rules[$id], $path, $this->values[$path]);
     }
 
     /**

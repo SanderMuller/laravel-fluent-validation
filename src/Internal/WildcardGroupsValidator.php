@@ -32,19 +32,22 @@ final readonly class WildcardGroupsValidator
      * @param  array<string, mixed>  $data
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  {@see WildcardValidatedData::withoutExcluded()}
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
-     * @param  list<string>  $topExcluded  the attributes the top-level validator excluded
      * @return array<string, list<string>>|null
      */
-    public function validate(array $groupPasses, array $data, array &$excludedFields, array $wildcardKeys, array $topExcluded): ?array
+    public function validate(array $groupPasses, array $data, array &$excludedFields, array $wildcardKeys, TopLevelResult $topLevel): ?array
     {
+        if ($topLevel->hasErrorIn(array_keys($groupPasses))) {
+            return null;
+        }
+
         try {
-            $errors = $this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
+            $errors = $this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded);
             $failed = CustomRuleOrder::run($this->runs, $errors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
             return match ($failed) {
                 null => null,
                 [] => $errors,
-                default => WildcardExpansionOrder::inDataOrder($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded, $failed) + $errors, $data),
+                default => WildcardExpansionOrder::inDataOrder($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $failed) + $errors, $data),
             };
         } catch (ErrorOutsideItem) {
             return null;
@@ -56,7 +59,7 @@ final readonly class WildcardGroupsValidator
      * @param  array<string, mixed>  $data
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields
      * @param  list<string>  $wildcardKeys
-     * @param  list<string>  $topExcluded
+     * @param  list<string>  $topExcluded  the attributes the top-level validator excluded
      * @param  list<string>|null  $only  validate only the items that hold one of these fields
      * @return array<string, list<string>>
      */
