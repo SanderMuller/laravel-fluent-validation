@@ -10,9 +10,6 @@ namespace SanderMuller\FluentValidation\Internal;
  * must not remove those rules from the validator while a dependent attribute
  * is still validated.
  *
- * Every expanded attribute of a pattern has the same rules, so the first one
- * stands for the pattern.
- *
  * @internal Implementation detail of `PreparesOptimizedRules`.
  */
 final class ReferencedAttributes
@@ -57,16 +54,61 @@ final class ReferencedAttributes
 
             // A rule object can name a field too, such as Rule::acceptedIf('flag', true).
             foreach ($fieldLocalRules->references(ReadableRules::of([$source => $rules[$source]], $data, readsCustomObjects: false)[$source]) as $field) {
-                // A wildcard reference names a pattern; Laravel resolves it per attribute.
-                $attributes = $implicitAttributes[$field] ?? (isset($patternOf[$field]) ? $implicitAttributes[$patternOf[$field]] : [$field]);
-
-                if (FieldLocalRules::hasRuleReadByDependents($rules[$attributes[0]] ?? null)) {
-                    $referenced = self::addDependents($referenced, $attributes, $field, $pattern, $dependents);
+                foreach (self::named($field, $implicitAttributes, $patternOf, $sources) as $attributes) {
+                    if (self::haveRuleReadByDependents($attributes, $rules)) {
+                        $referenced = self::addDependents($referenced, $attributes, $field, $pattern, $dependents);
+                    }
                 }
             }
         }
 
         return $referenced;
+    }
+
+    /**
+     * The attributes that a field in a rule can name, in a list per key. A
+     * wildcard reference names a pattern; Laravel resolves it per attribute.
+     * `items.*.flags.active` can also name attributes of another key, such as
+     * `items.*.flags.*` or `items.0.flags.active`.
+     *
+     * @param  array<string, list<string>>  $implicitAttributes
+     * @param  array<string, string>  $patternOf
+     * @param  list<array{0: string|null, 1: list<string>}>  $sources
+     * @return list<list<string>>
+     */
+    private static function named(string $field, array $implicitAttributes, array $patternOf, array $sources): array
+    {
+        $attributes = $implicitAttributes[$field] ?? $implicitAttributes[$patternOf[$field] ?? ''] ?? null;
+
+        if ($attributes !== null || ! str_contains($field, '*')) {
+            return [$attributes ?? [$field]];
+        }
+
+        return array_column(array_filter($sources, static fn (array $source): bool => WildcardShape::keysOverlap($field, (string) ($source[0] ?? $source[1][0]))), 1);
+    }
+
+    /**
+     * A key such as `items.1.flag` can give one attribute of a pattern
+     * another rule, so one attribute does not stand for all of them.
+     *
+     * @param  list<string>  $attributes
+     * @param  array<string, mixed>  $rules
+     */
+    private static function haveRuleReadByDependents(array $attributes, array $rules): bool
+    {
+        $previous = false;
+
+        foreach ($attributes as $attribute) {
+            $rule = $rules[$attribute] ?? null;
+
+            if ($rule !== $previous && FieldLocalRules::hasRuleReadByDependents($rule)) {
+                return true;
+            }
+
+            $previous = $rule;
+        }
+
+        return false;
     }
 
     /**

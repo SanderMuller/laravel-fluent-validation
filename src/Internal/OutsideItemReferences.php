@@ -14,7 +14,8 @@ use Illuminate\Support\Arr;
  * A path into another wildcard (`same:other.*.x`), and a sibling path whose
  * stripped name Laravel parses as a date (`after:items.*.now` becomes
  * `after:now`), also change meaning per item. `in_array` always reads its
- * path from the full data. RuleSet validates such a group with full expansion.
+ * path from the full data, and {@see OtherKeyReads} finds the fields whose
+ * rules have another key. RuleSet validates such a group with full expansion.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -43,13 +44,18 @@ final class OutsideItemReferences
     /**
      * @param  array<string, mixed>  $groupRules  the group's rules before the per-item rewrite
      * @param  array<string, mixed>  $data  the data under validation
+     * @param  array<string, mixed>  $topRules  compiled
      */
-    public static function exist(array $groupRules, string $parent, array $data): bool
+    public static function exist(array $groupRules, string $parent, array $data, array $topRules = []): bool
     {
         $prefix = $parent . '.*.';
 
         if (OwnItemReferences::only($groupRules, $prefix, self::fieldRules())) {
             return false;
+        }
+
+        if (OtherKeyReads::fromGroup($groupRules, $parent, $topRules)) {
+            return true;
         }
 
         $items = data_get($data, $parent);

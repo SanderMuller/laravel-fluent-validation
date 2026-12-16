@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use SanderMuller\FluentValidation\Internal\OtherKeyReads;
 use SanderMuller\FluentValidation\RuleSet;
 
 // =========================================================================
@@ -46,6 +47,61 @@ it('reads the boolean rule of the field next to a nested field', function (mixed
 })->with([
     'true sent as 1' => ['1', false],
     'false sent as 0' => ['0', true],
+]);
+
+it('reads the rule that another key gives to the named field', function (array $rules, array $data, bool $passes): void {
+    assertEntryPointParity(stringKeyed($rules), stringKeyed($data), $passes);
+})->with([
+    'required_if below a wildcard key' => [
+        ['items.*.flags.*' => 'boolean', 'items.*.code' => 'required_if:items.*.flags.active,true'],
+        ['items' => [['flags' => ['active' => '1']]]],
+        false,
+    ],
+    'required_unless below a wildcard key' => [
+        ['items.*.flags.*' => 'boolean', 'items.*.code' => 'required_unless:items.*.flags.active,true'],
+        ['items' => [['flags' => ['active' => '1']]]],
+        true,
+    ],
+    'exclude_if below a wildcard key' => [
+        ['items' => 'array', 'items.*.flags.*' => 'boolean', 'items.*.code' => 'exclude_if:items.*.flags.active,true|integer'],
+        ['items' => [['flags' => ['active' => '1'], 'code' => 'x']]],
+        true,
+    ],
+    'accepted_if on one item of a nested list' => [
+        ['items.*.subs.*.active' => 'boolean', 'items.*.code' => 'accepted_if:items.*.subs.0.active,true'],
+        ['items' => [['subs' => [['active' => '1']], 'code' => 'no']]],
+        false,
+    ],
+    'a top-level rule below a wildcard key' => [
+        ['flags.*' => 'boolean', 'code' => 'required_if:flags.active,true'],
+        ['flags' => ['active' => '1']],
+        false,
+    ],
+    'a top-level date below a wildcard key with a date_format' => [
+        ['dates.*' => 'date_format:d/m/Y', 'end' => 'date_format:Y-m-d|after:dates.start'],
+        ['dates' => ['start' => '02/01/2024'], 'end' => '2024-01-15'],
+        true,
+    ],
+    'a wildcard rule and a key for one item' => [
+        ['subs.0.active' => 'boolean', 'subs.*.code' => 'required_if:subs.*.active,true'],
+        ['subs' => [['active' => '1']]],
+        false,
+    ],
+    'a wildcard rule and a key for the second item' => [
+        ['subs.*.active' => 'sometimes', 'subs.1.active' => 'boolean', 'subs.*.code' => 'required_if:subs.*.active,true'],
+        ['subs' => [['active' => '0'], ['active' => '1']]],
+        false,
+    ],
+]);
+
+it('keeps the per-item path when no other key gives the named field a rule that Laravel reads', function (string $key, string $rule): void {
+    $rules = [$key => $rule, 'code' => 'required_if:items.*.flags.active,true'];
+
+    expect(OtherKeyReads::fromGroup($rules, 'items', []))->toBeFalse();
+})->with([
+    'a boolean under its own key' => ['flags.active', 'boolean'],
+    'a string under a wildcard key' => ['flags.*', 'string'],
+    'a boolean under the key of another field' => ['options.*', 'boolean'],
 ]);
 
 it('validates a nested field when its exclude rule names a list that the item does not have', function (): void {

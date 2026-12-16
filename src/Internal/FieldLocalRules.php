@@ -22,7 +22,7 @@ use Illuminate\Validation\Validator as BaseValidator;
  * a fast check. For an item that passes, only a rule that reads the rules of
  * other fields does: {@see self::readsOtherRules()}.
  *
- * @internal Implementation detail of `ItemValidator`, `ReferencedAttributes`, `OutsideItemReferences` and `RuleSetFirstGate`.
+ * @internal Implementation detail of `ItemValidator`, `ReferencedAttributes`, `OutsideItemReferences`, `OtherKeyReads` and `RuleSetFirstGate`.
  */
 final readonly class FieldLocalRules
 {
@@ -121,6 +121,18 @@ final readonly class FieldLocalRules
         }
 
         return $fields;
+    }
+
+    /** Can the rule name a field below another field? This test leaves out most rules without a parse. */
+    public static function namesNestedField(mixed $rule): bool
+    {
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            if (is_array($part) ? self::namesNestedField($part) : is_string($part) && str_contains($part, '.')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

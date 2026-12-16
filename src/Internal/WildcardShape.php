@@ -80,6 +80,12 @@ final class WildcardShape
         return false;
     }
 
+    /** Can one attribute match both keys, with a `*` for any segment? */
+    public static function keysOverlap(string $a, string $b): bool
+    {
+        return self::segmentsOverlap(explode('.', $a), explode('.', $b));
+    }
+
     /**
      * Can one attribute match two of the keys?
      *

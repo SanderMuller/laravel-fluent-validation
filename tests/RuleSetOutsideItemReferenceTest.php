@@ -16,15 +16,6 @@ use SanderMuller\FluentValidation\RuleSet;
 
 /**
  * @param  array<array-key, mixed>  $array
- * @return array<string, mixed>
- */
-function stringKeyed(array $array): array
-{
-    return array_filter($array, is_string(...), ARRAY_FILTER_USE_KEY);
-}
-
-/**
- * @param  array<array-key, mixed>  $array
  * @return array<string, string>
  */
 function stringValues(array $array): array

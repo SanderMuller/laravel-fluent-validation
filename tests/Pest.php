@@ -70,6 +70,15 @@ function validationOutcome(Closure $validate): array
 }
 
 /**
+ * @param  array<array-key, mixed>  $array
+ * @return array<string, mixed>
+ */
+function stringKeyed(array $array): array
+{
+    return array_filter($array, is_string(...), ARRAY_FILTER_USE_KEY);
+}
+
+/**
  * Laravel's validator, a rule set, a form request with and without a hook, and
  * a FluentValidator give the same errors, or else the same validated data.
  *

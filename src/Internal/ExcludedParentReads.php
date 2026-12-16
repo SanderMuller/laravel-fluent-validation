@@ -36,7 +36,7 @@ final class ExcludedParentReads
 
         foreach ($itemRules as $field => $rule) {
             $field = (string) $field;
-            $reads = self::namesNestedField($rule) ? ($fieldLocalRules ??= new FieldLocalRules())->references($rule) : [];
+            $reads = FieldLocalRules::namesNestedField($rule) ? ($fieldLocalRules ??= new FieldLocalRules())->references($rule) : [];
 
             if (str_contains($field, '.')) {
                 $reads[] = $field;
@@ -100,18 +100,6 @@ final class ExcludedParentReads
 
         return ConditionalValueMatcher::hasBooleanRule($field, $itemRules)
             || ExcludeRuleFinder::canExclude([array_filter($parts, static fn (mixed $part): bool => ! ExcludeConditionExtractor::isSingleExcludeRule($part))]);
-    }
-
-    /** Can the rule name a field below another field? This test leaves out most rules without a parse. */
-    private static function namesNestedField(mixed $rule): bool
-    {
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
-            if (is_array($part) ? self::namesNestedField($part) : is_string($part) && str_contains($part, '.')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

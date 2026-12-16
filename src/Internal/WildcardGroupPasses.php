@@ -104,10 +104,11 @@ final class WildcardGroupPasses
 
     /**
      * Does a group need more than the data of one item? Per-item validators
-     * cannot read fields outside the item, skip the rules below an attribute
-     * that a top-level exclude rule removes inside an item, or report the
-     * fields an exclude rule removed. They also read an item key with a dot
-     * in another way than Laravel.
+     * cannot read fields outside the item, find a rule of a named field under
+     * another key, skip the rules below an attribute that a top-level exclude
+     * rule removes inside an item, or report the fields an exclude rule
+     * removed. They also read an item key with a dot in another way than
+     * Laravel.
      *
      * @param  array<string, mixed>  $groupRules
      * @param  array<array-key, mixed>  $items
@@ -120,7 +121,8 @@ final class WildcardGroupPasses
         return WildcardValidatedData::excludesFields($uncoveredGroups, $parent)
             || TopLevelValidation::mayExcludeInsideItem($topRules, $parent)
             || DottedItemKeys::exist($items)
-            || OutsideItemReferences::exist($groupRules, $parent, $data);
+            || OutsideItemReferences::exist($groupRules, $parent, $data, $topRules)
+            || OtherKeyReads::fromTopRules($topRules, $groupRules, $parent);
     }
 
     /**
