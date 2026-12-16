@@ -295,18 +295,15 @@ final class ItemAttributeNames
         }
     }
 
+    /** A scalar item is the field `_v`, and `_v.type` is a field below it. */
     private function placeholderPath(string $attribute): string
     {
-        return $this->isScalar ? $this->path : $this->path . '.' . $attribute;
+        return $this->path . ($this->isScalar ? substr($attribute, strlen('_v')) : '.' . $attribute);
     }
 
     private function fullPath(string $attribute): string
     {
-        if ($this->isScalar) {
-            return $this->path;
-        }
-
-        $path = $this->path . '.' . $attribute;
+        $path = $this->placeholderPath($attribute);
 
         return preg_match($this->rulePattern, $attribute) === 1 ? $path : str_replace('_', ' ', Str::snake($path));
     }

@@ -129,3 +129,33 @@ it('names a missing field next to a nested field by its full path', function ():
         ->toBe(validator($data, $rules)->errors()->toArray())
         ->toBe(['items.1.subs.1.code' => ['The items.1.subs.1.code field must match items.1.subs.1.other code.']]);
 });
+
+it('names the field that a rule on the item itself names', function (string $rule, array $attributes, array $messages): void {
+    $rules = ['items' => 'array', 'items.*' => $rule];
+    $data = ['items' => [['first_name' => 'a', 'kind' => 'x', 'meta' => ['code' => 'c']], ['first_name' => 'b', 'kind' => 'y']]];
+
+    /** @var array<string, string> $attributes */
+    expect(RuleSet::from($rules)->check($data, attributes: $attributes)->errors()->toArray())
+        ->toBe(validator($data, $rules, [], $attributes)->errors()->toArray())
+        ->toBe($messages);
+})->with([
+    'a field without a name' => ['same:items.*.first_name', [], [
+        'items.0' => ['The items.0 field must match items.0.first name.'],
+        'items.1' => ['The items.1 field must match items.1.first name.'],
+    ]],
+    'a field below the item' => ['same:items.*.meta.code', [], [
+        'items.0' => ['The items.0 field must match items.0.meta.code.'],
+        'items.1' => ['The items.1 field must match items.1.meta.code.'],
+    ]],
+    'a field with a name' => ['same:items.*.first_name', ['items.*' => 'row', 'items.*.first_name' => 'name'], [
+        'items.0' => ['The row field must match name.'],
+        'items.1' => ['The row field must match name.'],
+    ]],
+    'a field with a name in one item' => ['same:items.*.first_name', ['items.0' => 'first row', 'items.1.first_name' => 'second name'], [
+        'items.0' => ['The first row field must match items.0.first name.'],
+        'items.1' => ['The items.1 field must match second name.'],
+    ]],
+    'the field of a condition' => ['prohibited_if:items.*.kind,x', [], [
+        'items.0' => ['The items.0 field is prohibited when items.0.kind is x.'],
+    ]],
+]);
