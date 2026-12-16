@@ -8,7 +8,7 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Macroable;
 use Illuminate\Validation\Rules\Email;
 use SanderMuller\FluentValidation\Contracts\FluentRuleContract;
-use SanderMuller\FluentValidation\Internal\RuleObjectText;
+use SanderMuller\FluentValidation\FastCheck\RuleObjectText;
 use SanderMuller\FluentValidation\Rules\Concerns\HasEmbeddedRules;
 use SanderMuller\FluentValidation\Rules\Concerns\HasFieldModifiers;
 use SanderMuller\FluentValidation\Rules\Concerns\SelfValidates;

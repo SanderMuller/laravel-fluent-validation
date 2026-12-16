@@ -9,6 +9,7 @@ use Illuminate\Validation\Rules\Date;
 use Illuminate\Validation\Rules\Numeric;
 use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\ValidationRuleParser;
+use SanderMuller\FluentValidation\FastCheck\RuleObjectText;
 
 /**
  * Writes the rule objects that Laravel reads as plain rules in their plain

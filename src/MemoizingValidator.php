@@ -16,7 +16,6 @@ use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ItemFieldRule;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
-use SanderMuller\FluentValidation\Internal\WholeDataRules;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
@@ -503,7 +502,7 @@ class MemoizingValidator extends Validator
      * custom rule on a field of a wildcard item must get the full path of the
      * field, so it runs here with that path, and Laravel does not run it
      * again. Laravel's own rule objects read their field in the data of the
-     * item, and {@see WholeDataRules} leaves no other rule object to it.
+     * item, and `WholeDataRules` leaves no other rule object to it.
      *
      * @param  object|string  $rule
      * @param  string  $attribute

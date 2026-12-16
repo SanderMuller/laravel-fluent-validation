@@ -40,7 +40,7 @@ return Architecture::define()
         'src/ValueConditionalReducer.php',
     ])
     // Generic validators: drop-in subclasses of Laravel's Validator.
-    ->layer('GenericValidator', ['src/MemoizingValidator.php', 'src/OptimizedValidator.php', 'src/Internal/CustomRuleFastCheck.php', 'src/Internal/ValidatedRuleKeys.php', 'src/Internal/WildcardFastChecks.php', 'src/Internal/ExcludedData.php', 'src/Internal/ExcludedRules.php', 'src/Internal/LoopRules.php', 'src/Internal/LoopDescendants.php', 'src/Internal/DateLikePaths.php', 'src/Internal/ItemMessageSources.php', 'src/Internal/LocalArrayCandidates.php'])
+    ->layer('GenericValidator', ['src/MemoizingValidator.php', 'src/OptimizedValidator.php', 'src/Internal/CustomRuleFastCheck.php', 'src/Internal/ValidatedRuleKeys.php', 'src/Internal/WildcardFastChecks.php', 'src/Internal/ExcludedData.php', 'src/Internal/ExcludedRules.php', 'src/Internal/LoopRules.php', 'src/Internal/LoopDescendants.php', 'src/Internal/DateLikePaths.php', 'src/Internal/ItemMessageSources.php', 'src/Internal/LocalArrayCandidates.php', 'src/Internal/ItemPath.php', 'src/Internal/ItemFieldRule.php', 'src/Internal/ErrorOutsideItem.php'])
     ->layer(
         'Internal',
         [
@@ -64,7 +64,10 @@ return Architecture::define()
             'src/Internal/ExcludedRules.php',
             'src/Internal/LoopRules.php',
             'src/Internal/LoopDescendants.php',
+            'src/Internal/ErrorOutsideItem.php',
+            'src/Internal/ItemFieldRule.php',
             'src/Internal/ItemMessageSources.php',
+            'src/Internal/ItemPath.php',
             'src/Internal/LocalArrayCandidates.php',
             'src/Internal/ValidatedRuleKeys.php',
             'src/Internal/WildcardFastChecks.php',

@@ -2,6 +2,8 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use SanderMuller\FluentValidation\FastCheck\RuleObjectText;
+
 /**
  * Removes the exclude rules from a field that an item keeps, so the rules
  * that remain can compile to a fast check.

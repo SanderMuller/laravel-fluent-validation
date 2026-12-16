@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-namespace SanderMuller\FluentValidation\Internal;
+namespace SanderMuller\FluentValidation\FastCheck;
 
 use Illuminate\Contracts\Validation\CompilableRules;
 use Illuminate\Contracts\Validation\ValidationRule;

@@ -7,6 +7,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
+use SanderMuller\FluentValidation\FastCheck\RuleObjectText;
 use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
@@ -17,7 +18,6 @@ use SanderMuller\FluentValidation\Internal\ExcludedRules;
 use SanderMuller\FluentValidation\Internal\ExcludeRuleParents;
 use SanderMuller\FluentValidation\Internal\LoopDescendants;
 use SanderMuller\FluentValidation\Internal\LoopRules;
-use SanderMuller\FluentValidation\Internal\RuleObjectText;
 use SanderMuller\FluentValidation\Internal\ValidatedRuleKeys;
 use SanderMuller\FluentValidation\Internal\WildcardFastChecks;
 
