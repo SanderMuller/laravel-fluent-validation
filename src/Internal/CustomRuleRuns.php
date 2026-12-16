@@ -18,6 +18,10 @@ use Stringable;
  * the expanded rules. A rule runs once for a field, because a second run can
  * give another result, for example for a rule that uses up a token.
  *
+ * Laravel runs the rules field by field, and the engine runs them item by
+ * item. Two rules can share a value, so the rules on the items wait here until
+ * {@see CustomRuleOrder} runs them in Laravel's order.
+ *
  * @internal Implementation detail of `RuleSet`.
  */
 final class CustomRuleRuns
@@ -25,8 +29,40 @@ final class CustomRuleRuns
     /** @var array<int, array<string, array<array-key, string>>> the messages by id of the rule and full path of the field, keyed as Laravel's rule classes key them */
     private array $messages = [];
 
+    /** @var array<string, int|list<int>>|null the ids of the rules that wait by full path, in rule order, or null when a rule runs at once */
+    private ?array $waiting = null;
+
+    /** @var array<int, ValidationRule|callable-object> the rules that wait, by id */
+    private array $rules = [];
+
+    /** @var array<string, mixed> the values for the rules that wait, by full path */
+    private array $values = [];
+
+    /** From now on a rule waits for {@see runWaiting()}, and its value passes until then. */
+    public function wait(): void
+    {
+        $this->waiting = [];
+    }
+
     /**
-     * The messages of a custom rule for a field, empty when the value passes.
+     * The ids of the rules that wait, by full path.
+     *
+     * @return array<string, int|list<int>>
+     */
+    public function waiting(): array
+    {
+        return $this->waiting ?? [];
+    }
+
+    /** Runs a rule that waits. Does its value pass? */
+    public function runWaiting(int $id, string $path): bool
+    {
+        return ($this->messages[$id][$path] = $this->run($this->rules[$id], $path, $this->values[$path])) === [];
+    }
+
+    /**
+     * The messages of a custom rule for a field, empty when the value passes
+     * or the rule waits.
      *
      * @param  ValidationRule|callable-object  $rule
      * @param  string  $path  the full path of the field
@@ -34,7 +70,25 @@ final class CustomRuleRuns
      */
     public function messages(object $rule, string $path, mixed $value): array
     {
-        return $this->messages[spl_object_id($rule)][$path] ??= $this->run($rule, $path, $value);
+        $id = spl_object_id($rule);
+
+        if ($this->waiting !== null && ! isset($this->messages[$id][$path])) {
+            $ids = $this->waiting[$path] ?? null;
+
+            if ($ids === null) {
+                // One rule for a field is common, and a list of it would take six times the memory.
+                $this->waiting[$path] = $id;
+                $this->values[$path] = $value;
+                $this->rules[$id] = $rule;
+            } elseif (! in_array($id, (array) $ids, true)) {
+                $this->waiting[$path] = [...(array) $ids, $id];
+                $this->rules[$id] = $rule;
+            }
+
+            return [];
+        }
+
+        return $this->messages[$id][$path] ??= $this->run($rule, $path, $value);
     }
 
     /**

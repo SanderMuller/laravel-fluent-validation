@@ -19,16 +19,13 @@ use IteratorAggregate;
 use LogicException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\Internal\CompiledWildcardRules;
+use SanderMuller\FluentValidation\Internal\CustomRuleOrder;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
-use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
 use SanderMuller\FluentValidation\Internal\FullPathRules;
 use SanderMuller\FluentValidation\Internal\FullPathValidator;
-use SanderMuller\FluentValidation\Internal\ItemErrorCollector;
-use SanderMuller\FluentValidation\Internal\ItemGroupValidator;
-use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
@@ -40,9 +37,11 @@ use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\UnknownFields;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
+use SanderMuller\FluentValidation\Internal\WholeDataRules;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
 use SanderMuller\FluentValidation\Internal\WildcardGroupPasses;
+use SanderMuller\FluentValidation\Internal\WildcardGroupsValidator;
 use SanderMuller\FluentValidation\Internal\WildcardShape;
 use SanderMuller\FluentValidation\Internal\WildcardValidatedData;
 use SanderMuller\FluentValidation\Rules\ArrayRule;
@@ -58,9 +57,6 @@ use Traversable;
  *
  * @implements Arrayable<string, mixed>
  * @implements IteratorAggregate<string, mixed>
- *
- * @phpstan-import-type ExcludedItem from WildcardValidatedData
- * @phpstan-import-type GroupPass from WildcardGroupPasses
  */
 final class RuleSet implements Arrayable, IteratorAggregate
 {
@@ -80,12 +76,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
     private readonly ItemRuleCompiler $ruleCompiler;
 
-    private readonly ItemErrorCollector $errorCollector;
-
     public function __construct()
     {
         $this->ruleCompiler = new ItemRuleCompiler();
-        $this->errorCollector = new ItemErrorCollector();
     }
 
     /** @return self<array<string, mixed>> */
@@ -689,7 +682,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
         $groupPasses = WildcardGroupPasses::forGroups($compiledGroups, $wildcardGroups, $topCompiled, $uncoveredGroups, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
-        if ($groupPasses === null) {
+        $itemRuleObjects = CustomRuleOrder::ruleObjects($plainRules);
+
+        if ($groupPasses === null || (new WholeDataRules())->changeOrder($itemRuleObjects)) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
@@ -701,14 +696,18 @@ final class RuleSet implements Arrayable, IteratorAggregate
             : new TopLevelResult($topCompiled, $topValidated);
         $excludedFields = [];
 
-        try {
-            $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $runs);
-        } catch (ErrorOutsideItem) {
+        if (CustomRuleOrder::canDiffer($itemRuleObjects, $this->stopOnFirstFailure)) {
+            $runs->wait();
+        }
+
+        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded);
+
+        if ($allErrors === null) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules, $topLevel, $runs);
         }
 
         // The validated data can be a copy of a large array, so the rules of the groups go first.
-        unset($groupPasses, $compiledGroups, $wildcardGroups, $flatRules);
+        unset($groupPasses, $compiledGroups, $wildcardGroups, $flatRules, $runs);
         $errors = WildcardErrorOrder::merge($topLevel->errors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
         if ($errors !== []) {
@@ -818,67 +817,6 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         return [$topRules, $wildcardGroups, $wildcardKeys];
-    }
-
-    /**
-     * Validate all wildcard groups per-item with fast-check optimization.
-     *
-     * @param  array<string, list<GroupPass>>  $groupPasses
-     * @param  array<string, mixed>  $data
-     * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  {@see WildcardValidatedData::withoutExcluded()}
-     * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
-     * @param  list<string>  $topExcluded  the attributes the top-level validator excluded
-     * @return array<string, list<string>>
-     */
-    private function validateWildcardGroups(array $groupPasses, array $data, array &$excludedFields, array $wildcardKeys, array $topExcluded, CustomRuleRuns $runs): array
-    {
-        /** @var array<string, list<string>> $allErrors */
-        $allErrors = [];
-
-        // Laravel also drops the rules below an attribute an exclude rule removed.
-        foreach (TopLevelValidation::groupsToValidate($groupPasses, $topExcluded) as $parent => $passes) {
-            $items = TopLevelValidation::withoutExcludedItems((array) data_get($data, $parent), $parent, $topExcluded);
-
-            if ($items === []) {
-                continue;
-            }
-
-            // Only the last pass can exclude a field, see WildcardGroupPasses.
-            $excluded = [];
-
-            foreach ($passes as [$itemRules, $itemMessages, $itemAttributes, $isScalar, $references, $sources]) {
-                $excluded = [];
-                $allErrors += $this->validateItems($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excluded, $references, $sources, $runs);
-            }
-
-            $excludedFields[$parent] = $excluded;
-
-            if ($this->stopOnFirstFailure && WildcardErrorOrder::holdsFirstRule($allErrors, $wildcardKeys)) {
-                break;
-            }
-        }
-
-        return $allErrors;
-    }
-
-    /**
-     * Validate individual items in a wildcard group.
-     *
-     * @param  array<int|string, mixed>  $items
-     * @param  array<string, mixed>  $itemRules
-     * @param  array<string, string>  $itemMessages
-     * @param  array<string, string>  $itemAttributes
-     * @param  array<int|string, ExcludedItem>  $excludedFields  {@see ItemGroupValidator::validate()}
-     * @param  list<string>  $references  the item fields that a wildcard reference names
-     * @return array<string, list<string>>
-     */
-    private function validateItems(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array &$excludedFields, array $references, ItemMessageSources $sources, CustomRuleRuns $runs): array
-    {
-        // With stopOnFirstFailure a group stops at an error on its first rule key.
-        $stopAt = $this->stopOnFirstFailure ? (string) array_key_first($itemRules) : null;
-
-        return (new ItemGroupValidator($this->ruleCompiler, $this->errorCollector, $stopAt, $references, $sources, $runs))
-            ->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excludedFields);
     }
 
     /**

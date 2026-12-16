@@ -51,6 +51,37 @@ final class WildcardExpansionOrder
     }
 
     /**
+     * Sorts a list by its attributes, in the order of the data. The attributes
+     * of one rule key then are in the order that {@see ofAttributes()} needs.
+     *
+     * @template TValue
+     *
+     * @param  array<string, TValue>  $byAttribute
+     * @param  array<array-key, mixed>  $data
+     * @return array<string, TValue>
+     */
+    public static function inDataOrder(array $byAttribute, array $data): array
+    {
+        $positions = ['' => array_flip(array_keys($data))];
+        $order = [];
+
+        foreach (array_keys($byAttribute) as $attribute) {
+            $parent = '';
+            $order[$attribute] = '';
+
+            foreach (explode('.', $attribute) as $segment) {
+                $positions[$parent] ??= array_flip(array_keys((array) Arr::get($data, $parent)));
+                $order[$attribute] .= sprintf('%010d', $positions[$parent][$segment] ?? count($positions[$parent]));
+                $parent = ltrim($parent . '.' . $segment, '.');
+            }
+        }
+
+        uksort($byAttribute, static fn (string $a, string $b): int => strcmp($order[$a], $order[$b]));
+
+        return $byAttribute;
+    }
+
+    /**
      * @param  list<string>  $attributes
      * @param  list<mixed>  $values  the value of each attribute
      * @return list<string>

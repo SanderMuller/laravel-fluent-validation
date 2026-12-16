@@ -6,9 +6,13 @@ use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\AnyOf;
+use Illuminate\Validation\Rules\Can;
 use Illuminate\Validation\Rules\Email;
+use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Rules\Unique;
 use ReflectionFunction;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 
@@ -78,6 +82,52 @@ final readonly class WholeDataRules
         }
 
         return false;
+    }
+
+    /**
+     * Can a rule object of Laravel run code of the application in another
+     * order than Laravel does? The custom rules of items can wait for their
+     * turn, see {@see CustomRuleOrder}, but the code in such an object cannot.
+     *
+     * @param  array<string, non-empty-list<object>>  $ruleObjects  {@see CustomRuleOrder::ruleObjects()}
+     */
+    public function changeOrder(array $ruleObjects): bool
+    {
+        $inLaravelRule = false;
+        $count = 0;
+
+        foreach (array_merge(...array_values($ruleObjects)) as $object) {
+            $isLaravelRule = FieldLocalRules::isLaravelOrFluentRule($object);
+
+            if (! $isLaravelRule || $this->runsApplicationCode($object)) {
+                $inLaravelRule = $inLaravelRule || $isLaravelRule;
+                $count++;
+            }
+        }
+
+        return $inLaravelRule && $count > 1;
+    }
+
+    /** Does a rule object of Laravel run code of the application? */
+    private function runsApplicationCode(object $laravelRule): bool
+    {
+        if ($laravelRule instanceof Exists || $laravelRule instanceof Unique) {
+            return $laravelRule->queryCallbacks() !== [];
+        }
+
+        if (! $laravelRule instanceof AnyOf) {
+            return $laravelRule instanceof Can;
+        }
+
+        $found = false;
+        $rules = (fn (): array => $this->rules)->call($laravelRule);
+        array_walk_recursive($rules, function (mixed $rule) use (&$found): void {
+            $found = $found || (is_object($rule)
+                ? ! $this->isLaravelRule($rule) || $this->runsApplicationCode($rule)
+                : is_string($rule) && array_filter(explode('|', $rule), $this->isExtension(...)) !== []);
+        });
+
+        return $found;
     }
 
     /**

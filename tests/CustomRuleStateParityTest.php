@@ -2,7 +2,11 @@
 
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\AnyOf;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\RuleSet;
@@ -259,4 +263,184 @@ it('writes the message of a rule of an item for the other field that it names', 
     expect($rules->check(['total' => 5, 'items' => [['amount' => 0]]])->errors()->toArray())->toBe([
         'total' => ['The sum field must not be greater than 3.', 'The sum 5 is wrong.'],
     ]);
+});
+
+/**
+ * Two rules that share a sum: the first one adds up the values of its field,
+ * and the second one rejects a value below that sum. The second rule needs
+ * every value of the first field, so the order of the runs decides the result.
+ *
+ * @return array<string, Closure(): array{0: mixed, 1: mixed}>
+ */
+function sumRules(): array
+{
+    $closures = static function (): array {
+        $sum = 0;
+
+        return [
+            static function (string $attribute, mixed $value) use (&$sum): void {
+                $sum += is_int($value) ? $value : 0;
+            },
+            static function (string $attribute, mixed $value, Closure $fail) use (&$sum): void {
+                if ((is_array($value) ? $value['limit'] ?? null : $value) < $sum) {
+                    $fail("The :attribute must be at least {$sum}.");
+                }
+            },
+        ];
+    };
+
+    return [
+        'closures' => $closures,
+        'rule objects' => static fn (): array => array_map(static fn (Closure $rule): ValidationRule => new class ($rule) implements ValidationRule {
+            public function __construct(private readonly Closure $rule) {}
+
+            public function validate(string $attribute, mixed $value, Closure $fail): void
+            {
+                ($this->rule)($attribute, $value, $fail);
+            }
+        }, $closures()),
+    ];
+}
+
+it('runs custom rules that share a value in the order of the fields', function (string $kind, Closure $rules, array $data): void {
+    assertEntryPointParity(static fn (): array => stringKeyed((array) $rules(...sumRules()[$kind]())), stringKeyed($data), passes: false);
+})->with(array_keys(sumRules()))->with([
+    'on two fields of the item' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.price' => ['integer', $add], 'items.*.limit' => ['integer', $compare]],
+        ['items' => [['price' => 10, 'limit' => 10], ['price' => 20, 'limit' => 30]]],
+    ],
+    'on two fields of the item, and another field fails' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.price' => ['integer', $add], 'items.*.limit' => ['integer', $compare], 'items.*.name' => 'string'],
+        ['items' => [['price' => 10, 'limit' => 10, 'name' => 1], ['price' => 20, 'limit' => 30, 'name' => 'a']]],
+    ],
+    'on a field below a nested wildcard' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.prices.*' => ['integer', $add], 'items.*.limit' => ['integer', $compare]],
+        ['items' => [['prices' => [4, 6], 'limit' => 10], ['prices' => [20], 'limit' => 30]]],
+    ],
+    'on a field and the item itself' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.price' => ['integer', $add], 'items.*' => [$compare]],
+        ['items' => [['price' => 10, 'limit' => 10], ['price' => 20, 'limit' => 30]]],
+    ],
+    'on the second field of one list and a field of another list' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.name' => 'string', 'rows' => 'array', 'rows.*.price' => ['integer', $add], 'items.*.limit' => ['integer', $compare]],
+        ['items' => [['name' => 'a', 'limit' => 20]], 'rows' => [['price' => 10], ['price' => 20]]],
+    ],
+    'on two fields, and the second one stops at the first error' => [
+        static fn (mixed $add, mixed $compare): array => ['items' => 'array', 'items.*.price' => ['integer', $add], 'items.*.limit' => ['bail', 'integer', $compare, 'max:5']],
+        ['items' => [['price' => 10, 'limit' => 10], ['price' => 20, 'limit' => 30]]],
+    ],
+]);
+
+it('runs a custom rule in the order of Laravel when some items hold an array', function (string $kind): void {
+    $rules = static function () use ($kind): array {
+        [$add, $compare] = sumRules()[$kind]();
+
+        return ['items' => 'array', 'items.*' => [$add, $compare]];
+    };
+
+    // Laravel validates the items that hold an array last.
+    assertEntryPointParity($rules, ['items' => [['limit' => 4], 5, 1]], passes: false);
+})->with(array_keys(sumRules()));
+
+/**
+ * The errors of a rule set, and the attribute of each run of its custom rules.
+ *
+ * @param  Closure(Closure): array<array-key, mixed>  $rules  gets a custom rule that rejects the value `bad`
+ * @param  Closure(array<string, mixed>): ValidatorContract  $validator
+ * @return array{0: array<array-key, mixed>, 1: list<string>}
+ */
+function errorsAndRuns(Closure $rules, Closure $validator): array
+{
+    $runs = [];
+    $made = $validator(stringKeyed($rules(static function (string $attribute, mixed $value, Closure $fail) use (&$runs): void {
+        $runs[] = $attribute;
+
+        if ($value === 'bad') {
+            $fail('The :attribute is wrong after ' . count($runs) . ' runs.');
+        }
+    })));
+    $errors = $made->errors()->toArray();
+
+    return [$errors, $runs];
+}
+
+it('runs the same custom rules as Laravel, in the same order', function (Closure $rules, array $data, bool $stopOnFirstFailure): void {
+    $data = stringKeyed($data);
+    $native = errorsAndRuns($rules, static fn (array $rules): ValidatorContract => validator($data, $rules)->stopOnFirstFailure($stopOnFirstFailure));
+    $ruleSet = errorsAndRuns($rules, static function (array $rules) use ($data, $stopOnFirstFailure): ValidatorContract {
+        $set = RuleSet::from($rules);
+
+        return ($stopOnFirstFailure ? $set->stopOnFirstFailure() : $set)->check($data)->validator();
+    });
+
+    expect($native[0])->not->toBeEmpty()
+        ->and($ruleSet)->toBe($native);
+})->with([
+    'a rule of another field fails first' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.age' => 'integer', 'items.*.code' => [$rule]],
+        ['items' => [['age' => 1, 'code' => 'a'], ['age' => 'x', 'code' => 'bad']]],
+    ],
+    'a custom rule fails first' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.code' => ['string', $rule], 'items.*.age' => 'integer', 'items.*.name' => [$rule]],
+        ['items' => [['age' => 'x', 'code' => 'a', 'name' => 'bad'], ['age' => 1, 'code' => 'bad', 'name' => 'b'], ['age' => 'x', 'code' => 'bad', 'name' => 'c']]],
+    ],
+    'a later item fails another rule of the same field' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.code' => ['string', $rule], 'items.*.name' => [$rule]],
+        ['items' => [['code' => 'a', 'name' => 'a'], ['code' => 1, 'name' => 'b'], ['code' => 'bad', 'name' => 'bad']]],
+    ],
+    'the second rule of the field fails too' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.code' => [$rule, static fn (string $attribute, mixed $value, Closure $fail) => $rule($attribute, $value, $fail), 'max:2'], 'items.*.name' => [$rule]],
+        ['items' => [['code' => 'a', 'name' => 'a'], ['code' => 'bad', 'name' => 'b']]],
+    ],
+    'the field stops at its first error' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.code' => ['bail', $rule, static fn (string $attribute, mixed $value, Closure $fail) => $rule($attribute, $value, $fail), 'max:2'], 'items.*.name' => [$rule]],
+        ['items' => [['code' => 'a', 'name' => 'a'], ['code' => 'bad', 'name' => 'b']]],
+    ],
+    'the fields are in two lists' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'rows' => 'array', 'items.*.age' => 'integer', 'rows.*.code' => [$rule], 'items.*.code' => [$rule]],
+        ['items' => [['age' => 1, 'code' => 'bad'], ['age' => 2, 'code' => 'a']], 'rows' => [['code' => 'a'], ['code' => 'bad']]],
+    ],
+    'the keys of the items are not in order' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.codes.*' => ['string', $rule], 'items.*.name' => [$rule]],
+        ['items' => [7 => ['codes' => ['a', 1], 'name' => 'a'], 'x' => ['codes' => ['bad'], 'name' => 'b'], 2 => ['codes' => [2], 'name' => 'bad']]],
+    ],
+])->with(['all errors' => false, 'stopOnFirstFailure' => true]);
+
+it('accepts the values that Laravel accepts when custom rules share a value', function (string $kind): void {
+    $rules = static function () use ($kind): array {
+        [$add, $compare] = sumRules()[$kind]();
+
+        return ['items' => 'array', 'items.*.limit' => ['integer', $compare], 'items.*.price' => ['integer', $add]];
+    };
+
+    assertEntryPointParity($rules, ['items' => [['limit' => 0, 'price' => 10], ['limit' => 5, 'price' => 20]]], passes: true);
+})->with(array_keys(sumRules()));
+
+it('runs custom rules inside anyOf() in the order of the fields', function (string $kind): void {
+    $rules = static function () use ($kind): array {
+        [$add, $compare] = sumRules()[$kind]();
+
+        return ['items' => 'array', 'items.*.price' => FluentRule::anyOf([['integer', $add]]), 'items.*.limit' => FluentRule::anyOf([['integer', $compare]])];
+    };
+
+    assertEntryPointParity($rules, ['items' => [['price' => 10, 'limit' => 10], ['price' => 20, 'limit' => 30]]], passes: false);
+})->with(array_keys(sumRules()))->skip(! class_exists(AnyOf::class), 'Rule::anyOf() needs Laravel 13.');
+
+it('runs a gate in the order of the fields when a custom rule sets a value for it', function (): void {
+    $rules = static function (): array {
+        $owner = '';
+        Gate::define('use-code', static function (?object $user, string $code) use (&$owner): bool {
+            return $code === $owner;
+        });
+
+        return [
+            'items' => 'array',
+            'items.*.owner' => [static function (string $attribute, mixed $value) use (&$owner): void {
+                $owner = $value;
+            }],
+            'items.*.code' => [Rule::can('use-code')],
+        ];
+    };
+
+    assertEntryPointParity($rules, ['items' => [['owner' => 'a', 'code' => 'a'], ['owner' => 'b', 'code' => 'b']]], passes: false);
 });

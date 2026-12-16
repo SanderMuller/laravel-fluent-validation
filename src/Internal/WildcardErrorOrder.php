@@ -58,12 +58,14 @@ final class WildcardErrorOrder
      * A stable sort by the rule key each attribute comes from, and then by
      * Laravel's expansion order within one rule key.
      *
-     * @param  array<string, list<string>>  $errors
+     * @template TValue
+     *
+     * @param  array<string, TValue>  $errors  by attribute
      * @param  list<string>  $wildcardKeys
      * @param  array<string, mixed>  $data
-     * @return array<string, list<string>>
+     * @return array<string, TValue>
      */
-    private static function sort(array $errors, array $wildcardKeys, array $data): array
+    public static function sort(array $errors, array $wildcardKeys, array $data): array
     {
         if (count($errors) < 2) {
             return $errors;
@@ -85,9 +87,11 @@ final class WildcardErrorOrder
     /**
      * The errors per rule key index, in rule order.
      *
-     * @param  array<string, list<string>>  $errors
+     * @template TValue
+     *
+     * @param  array<string, TValue>  $errors
      * @param  list<string>  $wildcardKeys
-     * @return array<int, array<string, list<string>>>
+     * @return array<int, array<string, TValue>>
      */
     private static function byRule(array $errors, array $wildcardKeys): array
     {
@@ -102,7 +106,7 @@ final class WildcardErrorOrder
             static fn (string $key): string => '/^' . str_replace('\*', '[^.]*', preg_quote($key, '/')) . '\z/',
             $wildcardKeys,
         );
-        /** @var array<int, array<string, list<string>>> $byRule */
+        /** @var array<int, array<string, TValue>> $byRule */
         $byRule = [];
 
         foreach (array_keys($errors) as $position => $attribute) {
