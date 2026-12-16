@@ -16,6 +16,7 @@ use SanderMuller\FluentValidation\Internal\DataFreeExplode;
 use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ItemFieldRule;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
+use SanderMuller\FluentValidation\Internal\ItemPath;
 use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
 
 /**
@@ -99,6 +100,9 @@ class MemoizingValidator extends Validator
      * @var (Closure(string): string)|null
      */
     private ?Closure $placeholderAttribute = null;
+
+    /** The item that the fast checks ran custom rules on. */
+    private ?ItemPath $itemPath = null;
 
     /** The attribute whose message getMessage() looks up. */
     private ?string $messageAttribute = null;
@@ -528,7 +532,7 @@ class MemoizingValidator extends Validator
             return new ClosureValidationRule(static fn (string $attribute, mixed $value, Closure $fail): mixed => $callback($path, $value, $fail));
         }
 
-        return $rule instanceof InvokableValidationRule ? new ItemFieldRule($rule, $path) : null;
+        return $rule instanceof InvokableValidationRule ? new ItemFieldRule($rule, $path, $this->itemPath?->errors($rule->invokable(), $path)) : null;
     }
 
     /**
@@ -539,6 +543,12 @@ class MemoizingValidator extends Validator
     public function setPlaceholderAttribute(Closure $placeholderAttribute): void
     {
         $this->placeholderAttribute = $placeholderAttribute;
+    }
+
+    /** @internal Set by the per-item path of `RuleSet`. */
+    public function setItemPath(ItemPath $itemPath): void
+    {
+        $this->itemPath = $itemPath;
     }
 
     /** @internal Set by the per-item path of `RuleSet`. */

@@ -92,7 +92,7 @@ final readonly class FieldLocalRules
      * A subclass from another namespace counts as the application's own, and
      * so does an anonymous subclass, whose name starts with its parent's.
      */
-    private static function isLaravelOrFluentRule(object $rule): bool
+    public static function isLaravelOrFluentRule(object $rule): bool
     {
         if (str_contains($rule::class, '@anonymous')) {
             return false;

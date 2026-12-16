@@ -83,10 +83,9 @@ The form request uses only the full path when:
 - the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`
 - a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`
-- a wildcard rule is a closure that takes the validator as its fourth argument, a rule from `Validator::extend()`, or an older rule class with a `passes()` method
+- a rule is a closure, a rule class of your application or a rule from `Validator::extend()`. A failing request would run it twice, and a rule that uses up a token, for example, fails the second time.
 - a rule key is a top-level `*` or holds an escaped dot
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
-- a wildcard rule holds a custom rule object that Laravel reads as a string or a tuple
 
 Code that reads or changes the rules of the validator after a pass gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
 

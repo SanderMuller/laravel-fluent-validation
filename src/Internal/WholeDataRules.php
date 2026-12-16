@@ -45,17 +45,44 @@ final readonly class WholeDataRules
     /** Does the rule of a field hold one? */
     public function existIn(mixed $rule): bool
     {
-        if (is_string($rule)) {
-            $rule = $this->extensions === [] ? [] : explode('|', $rule);
-        }
-
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach ($this->parts($rule) as $part) {
             if (is_object($part) ? $this->getsMoreThanValue($part) : $this->isExtension($part)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Does the rule of a field hold code of the application: a closure, a rule
+     * object of a class outside Laravel and this package, or a rule of
+     * `Validator::extend()`? Such a rule can give another result on a second
+     * run, for example when it uses up a token.
+     */
+    public function holdsApplicationCode(mixed $rule): bool
+    {
+        foreach ($this->parts($rule) as $part) {
+            if (is_object($part) ? ! FieldLocalRules::isLaravelOrFluentRule($part) : $this->isExtension($part)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The rules of a field. A string can hold only a rule of `Validator::extend()`.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function parts(mixed $rule): array
+    {
+        if (is_string($rule)) {
+            return $this->extensions === [] ? [] : explode('|', $rule);
+        }
+
+        return is_array($rule) ? $rule : [$rule];
     }
 
     /**

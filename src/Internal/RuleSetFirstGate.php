@@ -29,11 +29,10 @@ use Stringable;
  *   rules that come before the exclude rule, and they can add an error.
  * - A rule object that reads the validator can see other rules in RuleSet,
  *   which validates the top-level fields and the items apart.
- * - RuleSet expands all the rules for a wildcard rule that can read all of
- *   the data, see {@see WholeDataRules}. That is the work of the full path,
- *   but without its fast checks.
- * - A database rule would run its query twice when the request fails: once
- *   in RuleSet and once on the full path. So would the closure of
+ * - A request that fails runs its rules twice: once in RuleSet and once on
+ *   the full path. A rule of the application can give another result the
+ *   second time, see {@see WholeDataRules::holdsApplicationCode()}. A
+ *   database rule would run its query twice. So would the closure of
  *   `Rule::forEach()`, which can also return each rule above.
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
  *   the top-level field in Laravel. RuleSet reads it the same way in a string
@@ -68,7 +67,7 @@ final class RuleSetFirstGate
         foreach ($compiledRules as $key => $rule) {
             $key = (string) $key;
 
-            if (! self::allowsKey($key) || ! self::allowsRule($rule) || (str_contains($key, '*') && ($wholeDataRules->existIn($rule) || self::namesTopLevelField($rule, $fieldLocalRules, $compiledRules)))) {
+            if (! self::allowsKey($key) || ! self::allowsRule($rule) || $wholeDataRules->holdsApplicationCode($rule) || (str_contains($key, '*') && self::namesTopLevelField($rule, $fieldLocalRules, $compiledRules))) {
                 return false;
             }
         }
@@ -205,8 +204,7 @@ final class RuleSetFirstGate
     /**
      * The rules in one part as Laravel's rule parser reads them, so a field
      * name inside a tuple or a Laravel rule object is found too. Null when
-     * only user code can tell: a custom rule object that Laravel reads as a
-     * string or a tuple, or a tuple with an object parameter.
+     * only user code can tell: a tuple with an object parameter.
      *
      * @return list<mixed>|null
      */
@@ -218,10 +216,6 @@ final class RuleSetFirstGate
 
         if (! $part instanceof Stringable || isset(self::CALLBACK_RULES[$part::class])) {
             return [$part];
-        }
-
-        if (! str_starts_with($part::class, 'Illuminate\\Validation\\Rules\\')) {
-            return null;
         }
 
         if ($part instanceof ParameterizedRule) {

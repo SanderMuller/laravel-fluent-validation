@@ -3,12 +3,9 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
-use Illuminate\Container\Container;
-use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
-use Illuminate\Translation\PotentiallyTranslatedString;
 use Illuminate\Validation\Rules\Enum;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 
@@ -20,8 +17,9 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * it: the field is present, not a blank string, and not null under
  * `nullable`.
  *
- * An item that fails goes to Laravel for its messages, so an object rule
- * runs twice for that item.
+ * An item that fails goes to Laravel for its messages. Laravel then takes
+ * the errors of an object that ran here, and does not run it again, see
+ * {@see ItemPath}.
  *
  * Objects that read the validator or its data (`DataAwareRule`,
  * `ValidatorAwareRule`) and implicit rules (an `implicit` property, as
@@ -38,10 +36,10 @@ final class CustomRuleFastCheck
 {
     /**
      * @param  array<string, mixed>  $rules
-     * @param  ItemPath|null  $path  the path of the item that the rules validate, null for top-level fields
+     * @param  ItemPath  $path  the item that the rules validate
      * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the other rules
      */
-    public static function split(array $rules, ?ItemPath $path = null): array
+    public static function split(array $rules, ItemPath $path = new ItemPath()): array
     {
         $checks = [];
 
@@ -110,7 +108,7 @@ final class CustomRuleFastCheck
      * @param  array<int|string, mixed>  $rule
      * @return (Closure(array<string, mixed>): bool)|null
      */
-    private static function build(string $field, array $rule, ?ItemPath $path): ?Closure
+    private static function build(string $field, array $rule, ItemPath $path): ?Closure
     {
         if (str_contains($field, '.') || str_contains($field, '*')) {
             return null;
@@ -137,7 +135,7 @@ final class CustomRuleFastCheck
      * @param  list<ValidationRule|Enum>  $objects
      * @return Closure(array<string, mixed>): bool
      */
-    private static function check(string $field, Closure $valueCheck, array $objects, bool $nullable, ?ItemPath $path): Closure
+    private static function check(string $field, Closure $valueCheck, array $objects, bool $nullable, ItemPath $path): Closure
     {
         return static function (array $data) use ($field, $valueCheck, $objects, $nullable, $path): bool {
             $value = $data[$field] ?? null;
@@ -155,7 +153,7 @@ final class CustomRuleFastCheck
                 // Laravel's enum rule does not read the attribute, so it needs no path.
                 $passes = $object instanceof Enum
                     ? $object->passes($field, $value)
-                    : self::passes($object, $path instanceof ItemPath ? $path->of($field) : $field, $value);
+                    : $path->passes($object, $field, $value);
 
                 if (! $passes) {
                     return false;
@@ -178,7 +176,8 @@ final class CustomRuleFastCheck
         foreach ($rule as $part) {
             if (is_string($part) && ! str_contains($part, '|')) {
                 $strings[] = $part;
-            } elseif (self::isPlainRule($part) || self::isLaravelEnumRule($part)) {
+            } elseif ((self::isPlainRule($part) && ! in_array($part, $objects, true)) || self::isLaravelEnumRule($part)) {
+                // Laravel runs an object that the list holds twice, twice.
                 $objects[] = $part;
             } else {
                 return null;
@@ -205,18 +204,5 @@ final class CustomRuleFastCheck
     private static function isLaravelEnumRule(mixed $rule): bool
     {
         return $rule instanceof Enum && $rule::class === Enum::class;
-    }
-
-    private static function passes(ValidationRule $rule, string $attribute, mixed $value): bool
-    {
-        $failed = false;
-
-        $rule->validate($attribute, $value, static function (string $attribute, ?string $message = null) use (&$failed): PotentiallyTranslatedString {
-            $failed = true;
-
-            return new PotentiallyTranslatedString($message ?? $attribute, Container::getInstance()->make(Translator::class));
-        });
-
-        return ! $failed;
     }
 }

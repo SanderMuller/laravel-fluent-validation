@@ -68,7 +68,7 @@ final readonly class ItemValidator
             $batchVerifier = $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar);
         }
 
-        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier);
+        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier, $plan->path);
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {

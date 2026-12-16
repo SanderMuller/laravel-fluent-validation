@@ -82,32 +82,33 @@ function stringKeyed(array $array): array
  * Laravel's validator, a rule set, a form request with and without a hook, and
  * a FluentValidator give the same errors, or else the same validated data.
  *
- * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>|Closure(): array<string, mixed>  $rules  a closure makes new rules for each of them, for rules that keep state
  * @param  array<string, mixed>  $data
  */
-function assertEntryPointParity(array $rules, array $data, bool $passes): void
+function assertEntryPointParity(array|Closure $rules, array $data, bool $passes): void
 {
+    $rules = $rules instanceof Closure ? $rules : static fn (): array => $rules;
     // One run only: Laravel keeps the attributes it excluded, so a second run can give another result.
-    $native = validator($data, $rules);
+    $native = validator($data, $rules());
     $nativePasses = $native->passes();
     $expected = $nativePasses ? $native->validated() : $native->errors()->toArray();
 
     expect($nativePasses)->toBe($passes)
-        ->and(validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data)))->toBe($expected)
+        ->and(validationOutcome(static fn (): array => RuleSet::from($rules())->validate($data)))->toBe($expected)
         ->and(validationOutcome(static function () use ($rules, $data): array {
-            $request = createFormRequest($rules, $data);
+            $request = createFormRequest($rules(), $data);
             $request->validateResolved();
 
             return (array) $request->validated();
         }))->toBe($expected)
         ->and(validationOutcome(static function () use ($rules, $data): array {
-            $request = createFormRequestWithHook($rules, $data);
+            $request = createFormRequestWithHook($rules(), $data);
             $request->validateResolved();
 
             return (array) $request->validated();
         }))->toBe($expected)
         ->and(validationOutcome(static function () use ($rules, $data): array {
-            $validator = new class ($data, $rules) extends FluentValidator {};
+            $validator = new class ($data, $rules()) extends FluentValidator {};
             $validator->excludeUnvalidatedArrayKeys = true;
 
             return $validator->validate();

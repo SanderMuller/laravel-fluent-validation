@@ -667,14 +667,14 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         if ($wildcardGroups === []) {
             $compiled = self::compile($topRules);
-            $fastValidated = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $compiled);
+            [$fastValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $compiled);
 
             if ($fastValidated !== null) {
                 return $fastValidated;
             }
 
             /** @var array<string, mixed> */
-            return $this->withOptions(Validator::make($data, $compiled, $messages, $attributes))->validate();
+            return $this->withOptions(Validator::make($data, $laravelRules, $messages, $attributes))->validate();
         }
 
         if (WildcardShape::needsFullExpansion(array_map(strval(...), array_keys($topRules)), $wildcardKeys)) {
@@ -692,12 +692,12 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
-        $topValidated = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $topCompiled);
+        [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $topCompiled);
         $topErrors = [];
         $topExcluded = [];
 
         if ($topValidated === null) {
-            [$topValidated, $topErrors, $topExcluded] = TopLevelValidation::run($data, $topCompiled, $messages, $attributes, $this->stopOnFirstFailure, $fail);
+            [$topValidated, $topErrors, $topExcluded] = TopLevelValidation::run($data, $laravelRules, $messages, $attributes, $this->stopOnFirstFailure, $fail);
         }
 
         $excludedFields = [];

@@ -3,8 +3,10 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\Validator as BaseValidator;
 
 /**
@@ -20,33 +22,61 @@ final class TopLevelValidation
      * data, or null when Laravel must run: no fast checks, a slow rule, a
      * failed check (Laravel builds the error messages), or a dotted key
      * (children() needs Laravel's nested lookup and validated-data shaping).
+     * Also returns the rules for Laravel, with the errors of the custom rules
+     * that a check already ran.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $compiled
-     * @return array<string, mixed>|null
+     * @return array{0: array<string, mixed>|null, 1: array<string, mixed>}
      */
-    public static function fastValidated(ItemRuleCompiler $compiler, array $data, array $compiled): ?array
+    public static function fastValidated(ItemRuleCompiler $compiler, array $data, array $compiled): array
     {
         foreach (array_keys($compiled) as $key) {
             // PHP stores a key such as '1' as an integer.
             if (str_contains(strval($key), '.')) {
-                return null;
+                return [null, $compiled];
             }
         }
 
-        [$fastChecks, $slowRules] = $compiler->buildFastChecks($compiled);
+        $path = new ItemPath();
+        [$fastChecks, $slowRules] = $compiler->buildFastChecks($compiled, $path);
 
         if ($slowRules !== [] || $fastChecks === []) {
-            return null;
+            return [null, $compiled];
         }
 
         foreach ($fastChecks as $check) {
             if (! $check($data)) {
-                return null;
+                return [null, self::withErrorsOfRuns($compiled, $path)];
             }
         }
 
-        return array_intersect_key($data, $compiled);
+        return [array_intersect_key($data, $compiled), $compiled];
+    }
+
+    /**
+     * @param  array<string, mixed>  $rules
+     * @return array<string, mixed>
+     */
+    private static function withErrorsOfRuns(array $rules, ItemPath $path): array
+    {
+        foreach ($rules as $field => $rule) {
+            if (! is_array($rule)) {
+                continue;
+            }
+
+            foreach ($rule as $index => $part) {
+                $errors = $part instanceof ValidationRule ? $path->errors($part, (string) $field) : null;
+
+                if ($errors !== null) {
+                    $rule[$index] = new ItemFieldRule(InvokableValidationRule::make($part), (string) $field, $errors);
+                }
+            }
+
+            $rules[$field] = $rule;
+        }
+
+        return $rules;
     }
 
     /**
