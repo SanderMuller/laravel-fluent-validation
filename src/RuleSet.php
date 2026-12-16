@@ -676,13 +676,15 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
-        $plainRules = ReadableRules::of(self::compile($flatRules), $data);
+        $compiledRules = self::compile($flatRules);
+        $objectRules = ReadableRules::of(ReadableRules::withObjects($compiledRules), $data);
+        $plainRules = array_replace($compiledRules, $objectRules);
         [$topCompiled, $compiledGroups] = $this->separateRules($plainRules);
         $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $compiledGroups);
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
         $groupPasses = WildcardGroupPasses::forGroups($compiledGroups, $wildcardGroups, $topCompiled, $uncoveredGroups, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
-        $itemRuleObjects = CustomRuleOrder::ruleObjects($plainRules);
+        $itemRuleObjects = CustomRuleOrder::ruleObjects($objectRules);
 
         if ($groupPasses === null || ($itemRuleObjects !== [] && (new WholeDataRules())->changeOrder($itemRuleObjects))) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules);

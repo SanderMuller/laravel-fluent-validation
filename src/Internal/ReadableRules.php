@@ -33,14 +33,40 @@ final class ReadableRules
      */
     public static function of(array $compiledRules, array $data, bool $readsCustomObjects = true): array
     {
-        foreach ($compiledRules as $field => $rule) {
-            // Most rules hold no object, so their list stays as it is.
-            if (is_array($rule) ? array_filter($rule, is_object(...)) !== [] : ! is_string($rule)) {
-                $compiledRules[$field] = self::plain(self::resolveConditions($rule, $data), $readsCustomObjects);
-            }
+        // Most rules hold no object, so their list stays as it is.
+        foreach (self::withObjects($compiledRules) as $field => $rule) {
+            $compiledRules[$field] = self::plain(self::resolveConditions($rule, $data), $readsCustomObjects);
         }
 
         return $compiledRules;
+    }
+
+    /**
+     * Only the rules that hold an object.
+     *
+     * @param  array<string, mixed>  $compiledRules
+     * @return array<string, mixed>
+     */
+    public static function withObjects(array $compiledRules): array
+    {
+        $withObjects = [];
+
+        foreach ($compiledRules as $field => $rule) {
+            if (is_string($rule)) {
+                continue;
+            }
+
+            // A loop, because array_filter() with a callback costs more.
+            foreach (is_array($rule) ? $rule : [$rule] as $part) {
+                if (is_object($part)) {
+                    $withObjects[$field] = $rule;
+
+                    break;
+                }
+            }
+        }
+
+        return $withObjects;
     }
 
     /**
