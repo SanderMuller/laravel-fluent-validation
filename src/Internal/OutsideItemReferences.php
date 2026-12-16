@@ -122,8 +122,9 @@ final class OutsideItemReferences
             foreach (array_slice($parameters, 0, $count) as $parameter) {
                 $field = trim($parameter);
 
-                // The per-item rewrite strips the prefix of a dependent rule's field.
-                if ($prefix === null || ! str_starts_with($field, $prefix)) {
+                // The per-item rewrite strips the prefix of a dependent rule's
+                // field. The per-item checks split an escaped dot in a field.
+                if ($prefix === null || ! str_starts_with($field, $prefix) || str_contains($field, '\\.')) {
                     $others[] = [$name, $field];
                 } elseif (self::becomesDate($name, $field, $prefix, $data)) {
                     return true;
@@ -214,7 +215,7 @@ final class OutsideItemReferences
             return false;
         }
 
-        return str_contains($field, '*') || Arr::has($data, $field) || self::anItemHas($items, $field) || ItemNames::match($field, $itemNames);
+        return str_contains($field, '*') || str_contains($field, '\\.') || Arr::has($data, $field) || self::anItemHas($items, $field) || ItemNames::match($field, $itemNames);
     }
 
     /** @param  array<array-key, mixed>  $items */

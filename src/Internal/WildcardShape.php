@@ -52,9 +52,10 @@ final class WildcardShape
                 return true;
             }
 
-            // The per-item validator reads the items with `data_get()`, which
-            // splits an escaped dot such as `it\.ems.*`.
-            if (str_contains(substr($key, 0, (int) strpos($key, '.*')), '\\')) {
+            // The per-item validator reads the items with `data_get()`, and
+            // the fields of an item by their path. Both split an escaped dot,
+            // such as in `it\.ems.*` and `items.*.first\.name`.
+            if (str_contains($key, '\\')) {
                 return true;
             }
         }

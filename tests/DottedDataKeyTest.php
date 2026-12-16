@@ -45,6 +45,9 @@ function dottedDataKeyCases(): array
         'dependent rule under a key with a comma' => [['rows' => 'array', 'rows.*.id' => 'same:rows.*.copy', 'rows.*.copy' => 'integer'], ['rows' => ['a.b,c' => ['id' => 1, 'copy' => 1]]]],
         'dependent rule under a key with a pipe' => [['rows' => 'array', 'rows.*.id' => 'same:rows.*.copy', 'rows.*.copy' => 'integer'], ['rows' => ['a.b|c' => ['id' => 1, 'copy' => 1]]]],
         'dotted key in a list item' => [['items' => 'array', 'items.*.first\.name' => 'required|string'], ['items' => [['first.name' => 'x']]]],
+        'optional dotted key in a list item, invalid value' => [['items.*.first\\.name' => 'nullable|boolean'], ['items' => [['first.name' => 'x'], ['first.name' => true]]]],
+        'item rule that names a top-level field with an escaped dot' => [['items.*.b' => 'required_with:x\\.y'], ['x.y' => 1, 'items' => [['a' => 1], ['b' => 1]]]],
+        'item rule that names an item field with an escaped dot' => [['items.*.b' => 'required_with:items.*.x\\.y'], ['items' => [['x.y' => 1], ['b' => 1]]]],
         'key with an asterisk, valid value' => [['items' => 'array', 'items.*.name' => 'required|string'], ['items' => ['c*d' => ['name' => 'x']]]],
         'key with an asterisk, invalid value' => [['items' => 'array', 'items.*.name' => 'required|string'], ['items' => ['c*d' => ['name' => '']]]],
         'key with an asterisk, wildcard at the end' => [['items' => 'array', 'items.*' => 'integer'], ['items' => ['c*d' => 'x', 'e' => 1]]],
@@ -159,6 +162,15 @@ it('validates data keys that contain a dot in a form request as native does', fu
 
     expect($actual)->toEqual(dottedDataKeyResult(static fn () => Validator::make($data, $rules)));
 })->with(array_keys(dottedDataKeyCases()));
+
+it('names an item field with an escaped dot by its full path in RuleSet messages', function (): void {
+    $rules = ['items.*.first\\.name' => 'required'];
+    $data = ['items' => [['id' => 1]]];
+
+    expect(RuleSet::from($rules)->check($data)->errors()->toArray())
+        ->toBe(validator($data, $rules)->errors()->toArray())
+        ->toBe(['items.0.first.name' => ['The items.0.first.name field is required.']]);
+});
 
 it('uses the fluent label and message for a key that contains a dot or an asterisk', function (string $entryPoint, string $key): void {
     $rules = ['rows' => FluentRule::array()->each(FluentRule::integer(label: 'row value')->message('Give :attribute as a number.'))];
