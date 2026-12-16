@@ -30,6 +30,10 @@ final class WildcardGroupPasses
      */
     public static function forGroups(array $wildcardGroups, array $sourceGroups, array $topRules, array $uncoveredGroups, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $dropUnknownFields): ?array
     {
+        if (TopLevelValidation::mayExcludeEscapedKey($topRules)) {
+            return null;
+        }
+
         $groupPasses = [];
 
         foreach ($wildcardGroups as $parent => $groupRules) {
@@ -107,8 +111,8 @@ final class WildcardGroupPasses
      * cannot read fields outside the item, find a rule of a named field under
      * another key, skip the rules below an attribute that a top-level exclude
      * rule removes inside an item, or report the fields an exclude rule
-     * removed. They also read an item key with a dot in another way than
-     * Laravel.
+     * removed. They also read an item key with a dot or an asterisk in another
+     * way than Laravel.
      *
      * @param  array<string, mixed>  $groupRules
      * @param  array<array-key, mixed>  $items

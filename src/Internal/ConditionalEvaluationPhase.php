@@ -116,9 +116,10 @@ final class ConditionalEvaluationPhase
                 }
             }
 
-            // Laravel can remove a field below an excluded attribute before it
-            // reads the field here.
-            if ($this->excludeRuleParents->areAbove($field)) {
+            // Laravel reads an escaped dot as part of a data key. It can also
+            // remove a field below an excluded attribute before it reads the
+            // field here.
+            if (str_contains($field, '\\') || $this->excludeRuleParents->areAbove($field)) {
                 $deferred = true;
 
                 continue;
@@ -158,7 +159,8 @@ final class ConditionalEvaluationPhase
      * The excluded attributes the optimizer can remove, and the rules below
      * them. Laravel skips a rule below an excluded path that comes after the
      * path, but runs one that comes before it. An exclude rule with such a
-     * rule before it stays with Laravel.
+     * rule before it stays with Laravel. So does an attribute with a dot or an
+     * asterisk in a data key: Laravel excludes it only since 12.77 and 13.47.
      *
      * @param  array<array-key, mixed>  $rules  in validation order
      * @param  array<string, true>  $excluded
@@ -174,7 +176,11 @@ final class ConditionalEvaluationPhase
             $positions[$key] = $position;
 
             if (isset($excluded[$key])) {
-                continue;
+                if (! self::holdsEscapedKey($key)) {
+                    continue;
+                }
+
+                unset($excluded[$key]);
             }
 
             for ($path = $key; ($dot = strrpos($path, '.')) !== false && ! isset($firstBelow[$path = substr($path, 0, $dot)]);) {
@@ -191,6 +197,15 @@ final class ConditionalEvaluationPhase
         }
 
         return [$removed, array_intersect_key($removed, $firstBelow) === [] ? [] : self::keysBelow($rules, $excluded, $removed)];
+    }
+
+    /**
+     * Does a data key in the attribute hold a dot or an asterisk? A rule key
+     * holds that dot as `\.`, and the validator as a placeholder.
+     */
+    private static function holdsEscapedKey(string $attribute): bool
+    {
+        return str_contains($attribute, '\\.') || str_contains($attribute, '__dot__') || str_contains($attribute, '__asterisk__');
     }
 
     /**

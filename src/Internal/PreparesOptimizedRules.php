@@ -86,10 +86,11 @@ trait PreparesOptimizedRules
         foreach ($conditions as $condition) {
             $conditionField = ConditionalEvaluationPhase::resolveWildcard($attribute, $condition['field']);
 
-            // Unresolved wildcard (the dep position has no matching segment) —
-            // leave the rule for the validator to resolve rather than guess.
+            // Unresolved wildcard (the dep position has no matching segment), or
+            // a data key with an escaped dot — leave the rule for the validator
+            // to resolve rather than guess.
             // Laravel can remove a field below an excluded attribute first.
-            if (str_contains($conditionField, '*') || $excludeRuleParents->areAbove($conditionField)) {
+            if (strpbrk($conditionField, '*\\') !== false || $excludeRuleParents->areAbove($conditionField)) {
                 continue;
             }
 

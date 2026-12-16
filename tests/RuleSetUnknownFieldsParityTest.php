@@ -179,3 +179,12 @@ it('counts the unknown fields in the message of the exception, as the form reque
 
     expect($message)->toBe($laravel->passes() ? 'passes' : (new ValidationException($laravel))->getMessage());
 })->with(['an unknown field next to a failing rule', 'unknown fields in failing items', 'only unknown fields']);
+
+it('leaves an excluded field of an object in the data out like native Laravel', function (): void {
+    $rules = ['order.meta' => 'required', 'order.meta.secret' => 'exclude', 'items.*' => 'integer'];
+    $data = static fn (): array => ['order' => ['meta' => collect(['note' => 'n', 'secret' => 1])], 'items' => [1]];
+
+    expect(RuleSet::from($rules)->validate($data()))
+        ->toEqual(validator($data(), $rules)->validate())
+        ->toEqual(['order' => ['meta' => collect(['note' => 'n'])], 'items' => [1]]);
+});

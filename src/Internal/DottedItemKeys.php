@@ -4,8 +4,9 @@ namespace SanderMuller\FluentValidation\Internal;
 
 /**
  * Laravel does not resolve a wildcard in a dependent rule for an item whose
- * key contains a dot, so a per-item validator would decide such a rule
- * differently. The fully expanded validator matches Laravel.
+ * key contains a dot, and excludes a field of an item whose key contains a dot
+ * or an asterisk only since 12.77 and 13.47. A per-item validator would decide
+ * such a rule differently. The fully expanded validator matches Laravel.
  *
  * @internal
  */
@@ -19,7 +20,7 @@ final class DottedItemKeys
         }
 
         foreach (array_keys($items) as $key) {
-            if (is_string($key) && str_contains($key, '.')) {
+            if (is_string($key) && strpbrk($key, '.*') !== false) {
                 return true;
             }
         }

@@ -2,7 +2,6 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
@@ -92,7 +91,9 @@ final class NativeValidatedData
     }
 
     /**
-     * The data without the attributes, as `Arr::forget()` removes them.
+     * The data without the attributes. `Arr::forget()` would first remove a
+     * data key with a dot, such as `a.b`, for the field `b` of `a`. Laravel
+     * already removed a field of an object, which the data still holds.
      *
      * @param  array<string, mixed>  $data
      * @param  list<string>  $attributes
@@ -101,21 +102,34 @@ final class NativeValidatedData
     private static function without(array $data, array $attributes): array
     {
         foreach ($attributes as $attribute) {
-            $dot = strpos($attribute, '.');
-
-            if ($dot === false || array_key_exists($attribute, $data)) {
-                unset($data[$attribute]);
-
-                continue;
-            }
-
-            $head = substr($attribute, 0, $dot);
+            $path = explode('.', $attribute);
+            $head = array_shift($path);
             $value = $data[$head] ?? null;
 
-            if (is_array($value)) {
-                Arr::forget($value, substr($attribute, $dot + 1));
-                $data[$head] = $value;
+            if ($path === []) {
+                unset($data[$head]);
+            } elseif (is_array($value)) {
+                $data[$head] = self::withoutPath($value, $path);
             }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @param  non-empty-list<string>  $path
+     * @return array<array-key, mixed>
+     */
+    private static function withoutPath(array $data, array $path): array
+    {
+        $key = array_shift($path);
+        $value = $data[$key] ?? null;
+
+        if ($path === []) {
+            unset($data[$key]);
+        } elseif (is_array($value)) {
+            $data[$key] = self::withoutPath($value, $path);
         }
 
         return $data;

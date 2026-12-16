@@ -134,6 +134,24 @@ final class TopLevelValidation
     }
 
     /**
+     * Can a top-level exclude rule remove a field with an escaped dot, such
+     * as `a\.b`? Laravel excludes it only since 12.77 and 13.47, and names it
+     * with a placeholder, so Laravel must give the validated data.
+     *
+     * @param  array<string, mixed>  $topRules  compiled
+     */
+    public static function mayExcludeEscapedKey(array $topRules): bool
+    {
+        foreach ($topRules as $attribute => $rule) {
+            if (str_contains($attribute, '\\.') && ExcludeRuleFinder::canExclude([$rule])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The groups to validate per item. Laravel skips the rules below an
      * attribute that an exclude rule removed, so a group under one is left out.
      *
