@@ -2,6 +2,7 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
 use Illuminate\Support\Str;
 use ValueError;
 
@@ -20,6 +21,15 @@ use ValueError;
  */
 final class DependentParameterKeys
 {
+    /** With fewer attributes, a template costs more than it saves. */
+    private const ATTRIBUTES_FOR_TEMPLATE = 4;
+
+    /** @var array<string, int>|null the dependent rules of Laravel, by studly name */
+    private ?array $dependentRules = null;
+
+    /** @param  array<string, mixed>  $data */
+    private function __construct(private readonly array $data) {}
+
     /**
      * @param  array<string, mixed>  $rules  compiled rules, keyed by expanded attribute
      * @param  array<string, list<string>>  $implicitAttributes  wildcard pattern => expanded attributes
@@ -28,16 +38,15 @@ final class DependentParameterKeys
      */
     public static function resolve(array $rules, array $implicitAttributes, array $data): array
     {
-        if ($implicitAttributes === []) {
-            return $rules;
-        }
-
-        $dependentRules = null;
+        $resolver = new self($data);
         $resolved = [];
 
         foreach ($implicitAttributes as $pattern => $attributes) {
             // A key may hold an escaped dot (`\.`), as WildcardExpander writes it.
             $regex = '/^' . str_replace('\*', '((?:[^.\\\\]|\\\\.)*)', preg_quote($pattern, '/')) . '/';
+            $keyCount = count($attributes) < self::ATTRIBUTES_FOR_TEMPLATE ? null : substr_count($pattern, '*');
+            $source = null;
+            $keyedRule = null;
 
             foreach ($attributes as $attribute) {
                 if (isset($resolved[$attribute]) || ! isset($rules[$attribute])) {
@@ -45,19 +54,15 @@ final class DependentParameterKeys
                 }
 
                 $resolved[$attribute] = true;
-                $rule = $rules[$attribute];
 
-                if ((is_string($rule) && strpbrk($rule, '*%') === false) || preg_match($regex, $attribute, $keys) !== 1) {
-                    continue;
+                // The attributes of a pattern have the same rule, unless another rule key names one of them too.
+                if ($rules[$attribute] !== $source) {
+                    $source = $rules[$attribute];
+                    $keyedRule = $resolver->keyedRule($attribute, $source, $keyCount);
                 }
 
-                $dependentRules ??= array_flip(WildcardReferenceRewriter::dependentRules());
-                // A rule object can hold the wildcard too, such as Rule::requiredWith('items.*.type').
-                $plain = ReadableRules::of([$attribute => $rule], $data)[$attribute];
-                $resolvedRule = self::resolveRule($plain, array_values(array_slice($keys, 1)), $dependentRules);
-
-                if ($resolvedRule !== $plain) {
-                    $rules[$attribute] = $resolvedRule;
+                if ($keyedRule instanceof Closure && preg_match($regex, $attribute, $keys) === 1) {
+                    $rules[$attribute] = $keyedRule(array_values(array_slice($keys, 1))) ?? $source;
                 }
             }
         }
@@ -66,17 +71,44 @@ final class DependentParameterKeys
     }
 
     /**
-     * @param  list<string>  $keys
-     * @param  array<string, int>  $dependentRules
+     * Gives the rule for the wildcard keys of an attribute, or null when they
+     * do not change it. Null when no keys change the rule.
+     *
+     * @param  int|null  $keyCount  the number of keys, to make a template
+     * @return (Closure(list<string>): mixed)|null
      */
-    private static function resolveRule(mixed $rule, array $keys, array $dependentRules): mixed
+    private function keyedRule(string $attribute, mixed $rule, ?int $keyCount): ?Closure
+    {
+        if (is_string($rule) && strpbrk($rule, '*%') === false) {
+            return null;
+        }
+
+        // A rule object can hold the wildcard too, such as Rule::requiredWith('items.*.type').
+        $plain = ReadableRules::of([$attribute => $rule], $this->data)[$attribute];
+        $resolve = $this->resolver($plain);
+
+        return $keyCount === null ? $resolve : DependentRuleTemplate::make($plain, $resolve, $keyCount);
+    }
+
+    /** @return Closure(list<string>): mixed */
+    private function resolver(mixed $rule): Closure
+    {
+        return function (array $keys) use ($rule): mixed {
+            $resolved = $this->resolveRule($rule, $keys);
+
+            return $resolved === $rule ? null : $resolved;
+        };
+    }
+
+    /** @param  list<string>  $keys */
+    private function resolveRule(mixed $rule, array $keys): mixed
     {
         if (is_string($rule)) {
             if (strpbrk($rule, '*%') === false) {
                 return $rule;
             }
 
-            $parts = array_map(static fn (string $part): string => self::resolveString($part, $keys, $dependentRules), explode('|', $rule));
+            $parts = array_map(fn (string $part): string => $this->resolveString($part, $keys), explode('|', $rule));
 
             // Laravel splits a rule string on `|` again, so a key with a pipe needs the list form.
             return str_contains(implode('', $keys), '|') ? $parts : implode('|', $parts);
@@ -88,10 +120,10 @@ final class DependentParameterKeys
 
         foreach ($rule as $index => $part) {
             if (is_string($part)) {
-                $rule[$index] = self::resolveString($part, $keys, $dependentRules);
-            } elseif (is_array($part) && isset($part[0]) && is_string($part[0]) && isset($dependentRules[Str::studly(trim($part[0]))])) {
+                $rule[$index] = $this->resolveString($part, $keys);
+            } elseif (is_array($part) && isset($part[0]) && is_string($part[0]) && $this->isDependent($part[0])) {
                 // ['exclude_if', 'items.*.type', 'a'] => ['exclude_if', 'items.1.type', 'a']
-                $rule[$index] = array_map(static fn (mixed $parameter): mixed => is_string($parameter) ? self::format($parameter, $keys) : $parameter, $part);
+                $rule[$index] = $this->formatAll($part, $keys);
             }
         }
 
@@ -102,19 +134,42 @@ final class DependentParameterKeys
      * One rule in string form, such as `exclude_if:items.*.type,a`.
      *
      * @param  list<string>  $keys
-     * @param  array<string, int>  $dependentRules
      */
-    private static function resolveString(string $rule, array $keys, array $dependentRules): string
+    private function resolveString(string $rule, array $keys): string
     {
         $pieces = explode(':', $rule, 2);
 
-        if (! isset($pieces[1]) || strpbrk($pieces[1], '*%') === false || ! isset($dependentRules[Str::studly(trim($pieces[0]))])) {
+        if (! isset($pieces[1]) || strpbrk($pieces[1], '*%') === false || ! $this->isDependent($pieces[0])) {
             return $rule;
         }
 
-        $parameters = array_map(static fn (?string $parameter): string => self::quote(self::format($parameter ?? '', $keys)), self::parameters($pieces[1]));
+        $parameters = array_map(static fn (?string $parameter): string => self::quote(self::format($parameter ?? '', $keys)), $this->parameters($pieces[1]));
 
         return $pieces[0] . ':' . implode(',', $parameters);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $parameters
+     * @param  list<string>  $keys
+     * @return array<array-key, mixed>
+     */
+    private function formatAll(array $parameters, array $keys): array
+    {
+        // A loop, because a callback for each parameter costs more.
+        foreach ($parameters as $index => $parameter) {
+            if (is_string($parameter) && strpbrk($parameter, '*%') !== false) {
+                $parameters[$index] = self::format($parameter, $keys);
+            }
+        }
+
+        return $parameters;
+    }
+
+    private function isDependent(string $rule): bool
+    {
+        $this->dependentRules ??= array_flip(WildcardReferenceRewriter::dependentRules());
+
+        return isset($this->dependentRules[Str::studly(trim($rule))]);
     }
 
     /**
@@ -122,7 +177,7 @@ final class DependentParameterKeys
      *
      * @return list<string|null>
      */
-    private static function parameters(string $parameters): array
+    private function parameters(string $parameters): array
     {
         return str_contains($parameters, '"') ? str_getcsv($parameters, escape: '\\') : explode(',', $parameters);
     }

@@ -143,6 +143,67 @@ it('formats the parameters in prepared rules, for a validator without wildcard p
     'a rule that is not a dependent rule' => ['in:a*,50%%', 'in:a*,50%%'],
 ]);
 
+it('prepares the same rule for a field of an item next to other items as for that item alone', function (Closure $rule, array $prepared): void {
+    $ruleSet = RuleSet::from(['items.*.code' => $rule()]);
+    $items = array_fill_keys([0, 'a,b', 'a"b', 'a|b', 'a%s', "\0001\0", 'a\\b', 7], ['kind' => 'a', 'code' => 'x']);
+    $attributes = [];
+    $alone = [];
+
+    foreach ($items as $key => $item) {
+        $attributes["items.{$key}.code"] = true;
+        $alone += $ruleSet->prepare(['items' => [$key => $item]])->rules;
+    }
+
+    $rules = $ruleSet->prepare(['items' => $items])->rules;
+
+    expect(array_keys($rules))->toBe(array_keys($attributes))
+        ->and($rules)->toEqual($alone)
+        ->and($rules['items.7.code'])->toEqual($prepared[0])
+        ->and($rules['items.a,b.code'])->toEqual($prepared[1]);
+})->with([
+    'a string' => [
+        static fn (): string => 'string|required_if:items.*.kind,a*|regex:/^a*$/',
+        ['string|required_if:items.7.kind,a7|regex:/^a*$/', 'string|required_if:"items.a,b.kind","aa,b"|regex:/^a*$/'],
+    ],
+    'a percent sign' => [
+        static fn (): string => 'required_if:items.*.kind,50%%',
+        ['required_if:items.7.kind,50%', 'required_if:"items.a,b.kind",50%'],
+    ],
+    'a format with a width' => [
+        static fn (): string => 'required_if:plan,%05s',
+        ['required_if:plan,00007', 'required_if:plan,"00a,b"'],
+    ],
+    'a rule list with a tuple' => [
+        static fn (): array => ['string', ['exclude_unless', 'items.*.kind', 1, null, 'a*'], 'same:items.*.code'],
+        [['string', ['exclude_unless', 'items.7.kind', 1, null, 'a7'], 'same:items.7.code'], ['string', ['exclude_unless', 'items.a,b.kind', 1, null, 'aa,b'], 'same:"items.a,b.code"']],
+    ],
+    'a rule list with a rule object' => [
+        static fn (): array => [Rule::in(['a*', 'b']), 'different:items.*.kind'],
+        [[Rule::in(['a*', 'b']), 'different:items.7.kind'], [Rule::in(['a*', 'b']), 'different:"items.a,b.kind"']],
+    ],
+    'a rule list without a wildcard' => [
+        static fn (): array => ['string', Rule::in(['a*', 'b'])],
+        [['string', Rule::in(['a*', 'b'])], ['string', Rule::in(['a*', 'b'])]],
+    ],
+]);
+
+it('prepares the rule of a nested field with the keys of both lists', function (): void {
+    $items = array_fill(0, 2, ['kind' => 'a', 'subs' => array_fill(0, 3, ['code' => 'x'])]);
+    $rules = RuleSet::from(['items.*.subs.*.code' => ['required_if:items.*.kind,a', ['exclude_if', 'items.*.subs.*.type', 'a*b*']]])->prepare(['items' => $items])->rules;
+
+    expect($rules)->toHaveCount(6)
+        ->and($rules['items.1.subs.2.code'])->toBe(['required_if:items.1.kind,a', ['exclude_if', 'items.1.subs.2.type', 'a1b2']]);
+});
+
+it('prepares the rules of two keys that name one item', function (): void {
+    $items = array_fill(0, 6, ['kind' => 'a', 'code' => 'x']);
+    $rules = RuleSet::from(['items.2.code' => 'same:items.*.kind', 'items.*.code' => 'required_if:items.*.kind,a'])->prepare(['items' => $items])->rules;
+
+    expect($rules['items.1.code'])->toBe('required_if:items.1.kind,a')
+        ->and($rules['items.2.code'])->toBe(['same:items.2.kind', 'required_if:items.2.kind,a'])
+        ->and($rules['items.5.code'])->toBe('required_if:items.5.kind,a');
+});
+
 it('throws as Laravel does for a fluent rule in a plain validator', function (): void {
     $data = ['50%' => 'b', 'items' => [['code' => 'a']]];
 
