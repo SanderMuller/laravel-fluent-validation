@@ -56,14 +56,6 @@ final readonly class WildcardFastChecks
     }
 
     /**
-     * @return list<string> the patterns with a check
-     */
-    public function patterns(): array
-    {
-        return array_map(strval(...), array_keys($this->valueChecks + $this->itemChecks));
-    }
-
-    /**
      * Removes the attributes that pass their check from the rules, except the
      * referenced ones. An attribute whose rules differ from the rules the
      * checks were built for stays.

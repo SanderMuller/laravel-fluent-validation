@@ -39,13 +39,11 @@ final class LoopDescendants
      * @param  array<string, mixed>  $removedRules  the rules that passed a fast check
      * @param  array{array<array-key, mixed>, array<array-key, mixed>}  $order  the rules before the exclusion and the rules before the fast checks, in validation order
      * @param  array{list<string>, list<string>}  $excluded  the attributes an exclude rule removed before the loop, and the attributes below them
-     * @param  list<string>  $patterns  the patterns with a fast check
-     * @param  array<array-key, mixed>  $implicitAttributes  the attributes of each wildcard pattern
      * @param  bool  $excludedEarlier  whether Laravel holds attributes that an earlier run excluded
      * @param  Closure(string): bool  $isExcluded
      * @param  Closure(string): void  $forget
      */
-    public static function forLoop(array $rules, array $removedRules, array $order, array $excluded, array $patterns, array $implicitAttributes, bool $excludedEarlier, Closure $isExcluded, Closure $forget): ?self
+    public static function forLoop(array $rules, array $removedRules, array $order, array $excluded, bool $excludedEarlier, Closure $isExcluded, Closure $forget): ?self
     {
         if ($removedRules === [] && $excluded === [[], []]) {
             return null;
@@ -63,7 +61,7 @@ final class LoopDescendants
         $order = $order[0] + $order[1];
         $excluded = [...$excluded[0], ...$excluded[1]];
 
-        $below = $removedRules === [] ? [] : self::belowLoopExclusions($removedRules, $rules, $patterns, $implicitAttributes);
+        $below = self::belowLoopExclusions([...array_map(strval(...), array_keys($removedRules)), ...$excluded], $rules);
 
         if ($below === [] && $excludedInEarlierRun === [] && ! self::nested($excluded)) {
             return null;
@@ -173,26 +171,28 @@ final class LoopDescendants
     }
 
     /**
-     * The attributes that passed a fast check below an attribute that holds
-     * an exclude rule in Laravel's loop. Laravel decides that exclusion.
+     * The attributes outside the loop below an attribute that holds an
+     * exclude rule in Laravel's loop. Laravel decides that exclusion.
      *
-     * @param  array<string, mixed>  $removedRules
+     * @param  list<string>  $outsideLoop
      * @param  array<array-key, mixed>  $rules  the rules of the loop
-     * @param  list<string>  $patterns  the patterns that can hold such an attribute
-     * @param  array<array-key, mixed>  $implicitAttributes
      * @return array<string, true>
      */
-    private static function belowLoopExclusions(array $removedRules, array $rules, array $patterns, array $implicitAttributes): array
+    private static function belowLoopExclusions(array $outsideLoop, array $rules): array
     {
         $parents = [];
+        $previousRules = null;
+        $excludes = false;
 
-        foreach (self::parentPatterns($patterns) as $pattern) {
-            $attributes = $implicitAttributes[$pattern] ?? [$pattern];
+        // The attributes of one pattern come in a row with the same rules.
+        foreach ($rules as $attribute => $attributeRules) {
+            if ($attributeRules !== $previousRules) {
+                $previousRules = $attributeRules;
+                $excludes = self::holdsExcludeRule($attributeRules);
+            }
 
-            foreach (is_array($attributes) ? $attributes : [] as $attribute) {
-                if (is_string($attribute) && array_key_exists($attribute, $rules) && self::holdsExcludeRule($rules[$attribute])) {
-                    $parents[$attribute] = true;
-                }
+            if ($excludes) {
+                $parents[$attribute] = true;
             }
         }
 
@@ -202,12 +202,12 @@ final class LoopDescendants
 
         $below = [];
 
-        foreach (array_keys($removedRules) as $key) {
-            for ($path = (string) $key; ($dot = strrpos($path, '.')) !== false;) {
+        foreach ($outsideLoop as $key) {
+            for ($path = $key; ($dot = strrpos($path, '.')) !== false;) {
                 $path = substr($path, 0, $dot);
 
                 if (isset($parents[$path])) {
-                    $below[(string) $key] = true;
+                    $below[$key] = true;
 
                     break;
                 }
@@ -215,23 +215,6 @@ final class LoopDescendants
         }
 
         return $below;
-    }
-
-    /**
-     * @param  list<string>  $patterns
-     * @return list<string> the patterns above them
-     */
-    private static function parentPatterns(array $patterns): array
-    {
-        $parents = [];
-
-        foreach ($patterns as $pattern) {
-            for ($path = $pattern; ($dot = strrpos($path, '.')) !== false;) {
-                $parents[$path = substr($path, 0, $dot)] = true;
-            }
-        }
-
-        return array_map(strval(...), array_keys($parents));
     }
 
     /**

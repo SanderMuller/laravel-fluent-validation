@@ -276,7 +276,7 @@ trait HasFluentRules
         // don't match the actual data. This happens BEFORE the validator
         // constructor, so excluded rules are never parsed.
         $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
-        $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
+        $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
 
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
         $preExcluded = count($preparedRules) < count($prepared->rules);

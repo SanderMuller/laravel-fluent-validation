@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
 
@@ -162,48 +163,27 @@ it('defers only when a wildcard position has no matching attribute segment', fun
         ->toBe(ConditionalVerdict::Defer);
 });
 
-it('resolveWildcard splices indices into condition field', function (): void {
-    $resolved = ConditionalEvaluationPhase::resolveWildcard(
-        'interactions.5.style.top',
-        'interactions.*.type',
-    );
+it('replaces a wildcard in a condition with the wildcard key of the attribute', function (string $pattern, string $attribute, string $field, string $resolved): void {
+    $wildcards = new AttributeWildcards([$pattern => [$attribute]]);
 
-    expect($resolved)->toBe('interactions.5.type');
-});
+    expect($wildcards->resolve($attribute, $field))->toBe($resolved);
+})->with([
+    'an index' => ['interactions.*.style.top', 'interactions.5.style.top', 'interactions.*.type', 'interactions.5.type'],
+    'a string key' => ['items.*.rows.*.extra', 'items.foo.rows.0.extra', 'items.*.type', 'items.foo.type'],
+    'two wildcards' => ['a.*.b.*.c', 'a.3.b.7.c', 'a.*.b.*.flag', 'a.3.b.7.flag'],
+    'a wildcard after another path' => ['items.*.subs.*.code', 'items.0.subs.1.code', 'items.*.group.rows.*.type', 'items.0.group.rows.*.type'],
+    'a wildcard below another field' => ['items.*.x', 'items.0.x', 'other.*.type', 'other.*.type'],
+    'a wildcard where the rule key has a key' => ['items.*.rows.0.x', 'items.5.rows.0.x', 'items.*.rows.*.type', 'items.5.rows.*.type'],
+    'a key where the rule key has a wildcard' => ['items.*.rows.*.x', 'items.5.rows.0.x', 'items.5.rows.*.type', 'items.5.rows.*.type'],
+    'an escaped dot in a key' => ['items.*.x', 'items.a\\.b.x', 'items.*.type', 'items.*.type'],
+]);
 
-it('resolveWildcard leaves * in place when the position has no attribute segment', function (): void {
-    // The '*' sits at index 1, but the attribute has only one segment — nothing
-    // to map it to, so it stays a wildcard and the caller defers.
-    $resolved = ConditionalEvaluationPhase::resolveWildcard(
-        'plain',
-        'other.*.type',
-    );
-
-    expect($resolved)->toBe('other.*.type');
-});
-
-it('resolveWildcard maps * to an associative key at the same position', function (): void {
-    // Mixed associative + numeric path: the '*' must resolve to the associative
-    // parent key ('foo'), not be back-filled from an unrelated numeric descendant.
-    $resolved = ConditionalEvaluationPhase::resolveWildcard(
-        'items.foo.rows.0.extra',
-        'items.*.type',
-    );
-
-    expect($resolved)->toBe('items.foo.type');
-});
-
-it('resolveWildcard handles multi-level wildcards', function (): void {
-    $resolved = ConditionalEvaluationPhase::resolveWildcard(
-        'a.3.b.7.c',
-        'a.*.b.*.flag',
-    );
-
-    expect($resolved)->toBe('a.3.b.7.flag');
+it('leaves a wildcard in a condition of a rule key without a wildcard', function (): void {
+    expect((new AttributeWildcards(['items.*.x' => ['items.0.x']]))->resolve('items.0.y', 'items.*.type'))->toBe('items.*.type');
 });
 
 it('evaluate resolves wildcard before lookup', function (): void {
-    $phase = new ConditionalEvaluationPhase();
+    $phase = new ConditionalEvaluationPhase(wildcards: new AttributeWildcards(['items.*.name' => ['items.2.name']]));
     $captured = null;
     $getValue = function (string $field) use (&$captured): string {
         $captured = $field;

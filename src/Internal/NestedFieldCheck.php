@@ -108,9 +108,11 @@ final class NestedFieldCheck
             return self::compile($rule, $child);
         }
 
-        $outcome = static function (array $row) use ($parts, $conditionals, $child, $rowRules): ?string {
+        // The check reads the fields of one row, so no name has a wildcard to replace.
+        $wildcards = new AttributeWildcards();
+        $outcome = static function (array $row) use ($parts, $conditionals, $child, $rowRules, $wildcards): ?string {
             foreach ($conditionals as $index => [$name, $parameters]) {
-                $part = ConditionalEvaluationPhase::presenceRule($name, $child, $parameters, $row, $rowRules);
+                $part = ConditionalEvaluationPhase::presenceRule($name, $child, $parameters, $row, $rowRules, $wildcards);
 
                 if ($part === null) {
                     return null;

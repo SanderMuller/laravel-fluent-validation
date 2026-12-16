@@ -28,20 +28,23 @@ final class ConditionalEvaluationPhase
      * @param  string|null  $dotPlaceholder  what the validator writes for an escaped dot (`\.`) in an attribute
      * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
      */
-    public function __construct(private readonly ?string $dotPlaceholder = null, private readonly array $rules = [])
-    {
+    public function __construct(
+        private readonly ?string $dotPlaceholder = null,
+        private readonly array $rules = [],
+        private readonly AttributeWildcards $wildcards = new AttributeWildcards(),
+    ) {
         $this->excludeRuleParents = new ExcludeRuleParents($rules);
     }
 
     /**
      * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
      */
-    public static function for(Validator $validator, array $rules): self
+    public static function for(Validator $validator, array $rules, AttributeWildcards $wildcards): self
     {
         // The validator writes the same placeholder for a dot in a data key.
         $placeholder = array_key_first($validator->parseData(['.' => null]));
 
-        return new self(is_string($placeholder) ? $placeholder : null, $rules);
+        return new self(is_string($placeholder) ? $placeholder : null, $rules, $wildcards);
     }
 
     /**
@@ -102,24 +105,12 @@ final class ConditionalEvaluationPhase
         $deferred = false;
 
         foreach ($tuples as $tuple) {
-            $field = $tuple['field'];
+            $field = $this->fieldFor($attribute, $tuple['field']);
 
-            if (str_contains($field, '*')) {
-                $field = self::resolveWildcard($this->withEscapedDots($attribute), $field);
-
-                // Unresolved wildcard (the dep position has no matching segment)
-                // — can't pin down the dependent path, so defer to Laravel.
-                if (str_contains($field, '*')) {
-                    $deferred = true;
-
-                    continue;
-                }
-            }
-
-            // Laravel reads an escaped dot as part of a data key. It can also
-            // remove a field below an excluded attribute before it reads the
-            // field here.
-            if (str_contains($field, '\\') || $this->excludeRuleParents->areAbove($field)) {
+            // Laravel resolves any wildcard that is left, and reads an escaped
+            // dot as part of a data key. It can also remove a field below an
+            // excluded attribute before it reads the field here.
+            if (strpbrk($field, '*\\') !== false || $this->excludeRuleParents->areAbove($field)) {
                 $deferred = true;
 
                 continue;
@@ -153,6 +144,12 @@ final class ConditionalEvaluationPhase
         }
 
         return $deferred ? ConditionalVerdict::Defer : ConditionalVerdict::NotExcluded;
+    }
+
+    private function fieldFor(string $attribute, string $field): string
+    {
+        // An escaped dot is part of a key, and the validator holds it as a placeholder.
+        return $this->dotPlaceholder !== null && str_contains($attribute, $this->dotPlaceholder) ? $field : $this->wildcards->resolve($attribute, $field);
     }
 
     /**
@@ -234,45 +231,6 @@ final class ConditionalEvaluationPhase
     }
 
     /**
-     * Replace wildcards in a condition field reference with the concrete key
-     * at the SAME dot-position in the attribute path — mirroring how Laravel
-     * resolves a dependent wildcard reference against the attribute under
-     * validation. E.g. "interactions.*.type" against "interactions.5.style.top"
-     * → "interactions.5.type", and "items.*.type" against "items.foo.rows.0.x"
-     * → "items.foo.type" (associative keys handled, not just numeric indices).
-     *
-     * Laravel replaces the first `*` with the first wildcard key of the
-     * attribute, and so on. The positions give the same keys only while the
-     * two paths are the same, so a later `*`, such as the second one of
-     * "items.*.group.rows.*.type" against "items.0.subs.1.code", is left in
-     * place. So is a `*` whose position has no corresponding attribute
-     * segment. Callers detect the unresolved wildcard and defer.
-     *
-     * Pure — exposed `static` so tests can pin it without instantiating.
-     */
-    public static function resolveWildcard(string $attribute, string $conditionField): string
-    {
-        // An escaped dot (`\.`) is part of a key, so the dot positions no longer
-        // line up; leave the wildcard for the validator to resolve.
-        if (! str_contains($conditionField, '*') || str_contains($attribute, '\\.')) {
-            return $conditionField;
-        }
-
-        $attributeSegments = explode('.', $attribute);
-        $fieldSegments = explode('.', $conditionField);
-
-        foreach ($fieldSegments as $i => $segment) {
-            if ($segment === '*') {
-                $fieldSegments[$i] = $attributeSegments[$i] ?? '*';
-            } elseif (($attributeSegments[$i] ?? null) !== $segment) {
-                break;
-            }
-        }
-
-        return implode('.', $fieldSegments);
-    }
-
-    /**
      * The rule that each value-conditional rule becomes when it is active.
      */
     public const PRESENCE_RULES = ['required_if' => 'required', 'required_unless' => 'required', 'prohibited_if' => 'prohibited', 'prohibited_unless' => 'prohibited'];
@@ -287,7 +245,7 @@ final class ConditionalEvaluationPhase
      * @param  array<array-key, mixed>  $data
      * @param  array<array-key, mixed>  $rules  the rules Laravel reads for a `boolean` dependent
      */
-    public static function presenceRule(string $name, string $attribute, array $parameters, array $data, array $rules): ?string
+    public static function presenceRule(string $name, string $attribute, array $parameters, array $data, array $rules, AttributeWildcards $wildcards): ?string
     {
         $parameters = array_values($parameters);
         $values = array_slice($parameters, 1);
@@ -297,7 +255,7 @@ final class ConditionalEvaluationPhase
             return null;
         }
 
-        $field = self::resolveWildcard($attribute, $field);
+        $field = $wildcards->resolve($attribute, $field);
 
         if (str_contains($field, '*') || ConditionalValueMatcher::hasBooleanRule($field, [$field => $rules[$field] ?? null])) {
             return null;
@@ -311,10 +269,5 @@ final class ConditionalEvaluationPhase
         $active = ConditionalValueMatcher::matchesValue(Arr::get($data, $field), $values) === str_ends_with($name, '_if');
 
         return $active ? self::PRESENCE_RULES[$name] : '';
-    }
-
-    private function withEscapedDots(string $attribute): string
-    {
-        return $this->dotPlaceholder === null ? $attribute : str_replace($this->dotPlaceholder, '\\.', $attribute);
     }
 }

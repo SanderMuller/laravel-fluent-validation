@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 
 /**
@@ -92,7 +93,7 @@ it('resolves a value-conditional rule for the attribute as Laravel does', functi
     $data = ['flag' => null, 'items' => [['type' => 'image', 'on' => '1']]];
     $rules = ['items.0.on' => ['boolean']];
 
-    expect(ConditionalEvaluationPhase::presenceRule($name, $attribute, $parameters, $data, $rules))->toBe($expected);
+    expect(ConditionalEvaluationPhase::presenceRule($name, $attribute, $parameters, $data, $rules, new AttributeWildcards(['items.*.url' => ['items.0.url']])))->toBe($expected);
 })->with([
     'an active required_if rule' => ['required_if', ['items.*.type', 'video', 'image'], 'required'],
     'an inactive required_if rule' => ['required_if', ['items.*.type', 'video'], ''],

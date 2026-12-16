@@ -29,6 +29,7 @@ return Architecture::define()
     // Per-item pre-evaluation of Laravel's conditional rules.
     ->layer('ConditionalRules', [
         'src/Internal/AbstractConditionalReducer.php',
+        'src/Internal/AttributeWildcards.php',
         'src/Internal/ConditionalEvaluationPhase.php',
         'src/Internal/ConditionalValueMatcher.php',
         'src/Internal/ConditionalVerdict.php',
@@ -50,6 +51,7 @@ return Architecture::define()
         // The conditional-rule helpers and the validator helpers are part of the layers defined above.
         [
             'src/Internal/AbstractConditionalReducer.php',
+            'src/Internal/AttributeWildcards.php',
             'src/Internal/ConditionalEvaluationPhase.php',
             'src/Internal/ConditionalValueMatcher.php',
             'src/Internal/ConditionalVerdict.php',

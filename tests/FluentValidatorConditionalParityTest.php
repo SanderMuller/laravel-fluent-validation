@@ -212,6 +212,15 @@ it('compares a boolean field in an exclude rule as Laravel does', function (stri
     '1 is not true without a boolean rule' => ['string', '1', 'exclude_unless:items.*.on,true|string', false],
 ]);
 
+it('replaces a wildcard in a condition only with the wildcard keys of the rule key, as Laravel does', function (array $rules, array $item, bool $passes): void {
+    assertEntryPointParity(stringKeyed(['items' => 'array', ...$rules]), ['items' => ['k' => $item]], $passes);
+})->with([
+    'exclude_if on a rule key without a wildcard' => [['items.k.b' => 'exclude_if:items.*.a,1|string'], ['a' => 1, 'b' => 'x'], true],
+    'exclude_unless on a rule key without a wildcard' => [['items.k.b' => 'exclude_unless:items.*.a,1|string'], ['a' => 1, 'b' => 'x'], true],
+    'required_unless after an exclude rule that does not match' => [['items.k.b' => 'exclude_if:items.k.a,2|required_unless:items.*.a,1|nullable|string'], ['a' => 1], false],
+    'a condition with a key where the rule key has a wildcard' => [['items.*.rows.*.b' => 'exclude_if:items.k.rows.*.a,1|string'], ['rows' => [['a' => 1, 'b' => 'x']]], true],
+]);
+
 it('gives the errors that Laravel gives when a boolean field in an exclude rule holds an array', function (array $on, string $rule): void {
     $rules = ['on' => 'boolean', 'code' => $rule, 'items.*.on' => 'boolean', 'items.*.code' => str_replace(':on', ':items.*.on', $rule)];
     $item = ['on' => $on, 'code' => 1];

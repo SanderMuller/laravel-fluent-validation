@@ -32,7 +32,7 @@ final class FullPathRules
     private function applyTo(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data): void
     {
         $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
-        $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
+        $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, $ruleKeys, $dependents);
 
         // The messages and attribute names of the caller come first.

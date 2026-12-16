@@ -54,7 +54,7 @@ abstract class FluentValidator extends OptimizedValidator
         // Remaining conditionals (required_if/_unless) are pre-evaluated later
         // by OptimizedValidator::passes(); this only drops the exclude_* ones.
         $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
-        $preparedRules = $this->preExcludeRules($prepared->rules, $data, $dependents);
+        $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
 
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
 

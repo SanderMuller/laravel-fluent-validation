@@ -31,13 +31,14 @@ trait PreparesOptimizedRules
      * don't match the actual data. Operates on expanded rules (concrete
      * paths like interactions.5.style.top) before they reach the validator.
      *
-     * @param  array<string, mixed>  $rules
      * @param  array<string, mixed>  $data
      * @param  array<string, list<string>|false>  $referenced  the attributes whose rules a dependent rule reads, see {@see ReferencedAttributes}
      * @return array<string, mixed>
      */
-    private function preExcludeRules(array $rules, array $data, array $referenced): array
+    private function preExcludeRules(PreparedRules $prepared, array $data, array $referenced): array
     {
+        $rules = $prepared->rules;
+        $wildcards = new AttributeWildcards($prepared->implicitAttributes);
         // The expanded attributes of one pattern come in a row with the same rules: extract their conditions once.
         $previousRuleSet = null;
         $conditions = [];
@@ -56,7 +57,7 @@ trait PreparesOptimizedRules
                 $conditions = ExcludeConditionExtractor::extractLeading($ruleSet);
             }
 
-            if ($conditions !== [] && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $excludeRuleParents, $matches)) {
+            if ($conditions !== [] && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $wildcards, $excludeRuleParents, $matches)) {
                 $excluded[$attribute] = true;
             }
         }
@@ -81,12 +82,12 @@ trait PreparesOptimizedRules
      * @param  array<string, mixed>  $rules
      * @param  array<string, bool>  $matches  the match of each field and value list, shared between the attributes
      */
-    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, ExcludeRuleParents $excludeRuleParents, array &$matches): bool
+    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, AttributeWildcards $wildcards, ExcludeRuleParents $excludeRuleParents, array &$matches): bool
     {
         foreach ($conditions as $condition) {
-            $conditionField = ConditionalEvaluationPhase::resolveWildcard($attribute, $condition['field']);
+            $conditionField = $wildcards->resolve($attribute, $condition['field']);
 
-            // Unresolved wildcard (the dep position has no matching segment), or
+            // Unresolved wildcard (the dep position has no matching wildcard), or
             // a data key with an escaped dot — leave the rule for the validator
             // to resolve rather than guess.
             // Laravel can remove a field below an excluded attribute first.

@@ -7,6 +7,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
+use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
 use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
@@ -54,6 +55,9 @@ class OptimizedValidator extends MemoizingValidator
 
     /** The rules that code in Laravel's loop reads, null outside the loop. */
     private ?LoopRules $loopRules = null;
+
+    /** Resolves the wildcards in rules while the conditional phase runs. */
+    private ?AttributeWildcards $attributeWildcards = null;
 
     /**
      * @param array<string, Closure(mixed): bool> $fastChecks
@@ -285,8 +289,6 @@ class OptimizedValidator extends MemoizingValidator
             $removedRules,
             [$this->rulesBeforeExclusion, $originalRules],
             [$this->excludedAttributes, $this->removedBelowExcluded],
-            $this->wildcardFastChecks?->patterns() ?? [],
-            $this->implicitAttributes,
             $this->excludeAttributes !== [],
             parent::shouldBeExcluded(...),
             function (string $key): void {
@@ -447,7 +449,10 @@ class OptimizedValidator extends MemoizingValidator
      */
     private function runConditionalPhase(array &$removedRules, array $originalRules): void
     {
-        $phase = ConditionalEvaluationPhase::for($this, $this->rulesBeforeExclusion + $originalRules);
+        /** @var array<array-key, array<array-key, int|string>> $implicitAttributes */
+        $implicitAttributes = $this->implicitAttributes;
+        $this->attributeWildcards = new AttributeWildcards($implicitAttributes);
+        $phase = ConditionalEvaluationPhase::for($this, $this->rulesBeforeExclusion + $originalRules, $this->attributeWildcards);
         // Closure (not [$this, 'getValue']) because parent::getValue() is
         // protected — only invokable from inside this class scope.
         $getValue = fn (string $field): mixed => $this->getValue($field);
@@ -487,6 +492,7 @@ class OptimizedValidator extends MemoizingValidator
             }
         }
 
+        $this->attributeWildcards = null;
         $this->removeExcluded(ExcludeRuleParents::withoutReferenced($excluded, $this->referencedAttributes), $removedRules, $originalRules);
     }
 
@@ -626,7 +632,7 @@ class OptimizedValidator extends MemoizingValidator
 
         $perAttribute = true;
 
-        return ConditionalEvaluationPhase::presenceRule($rule[0], $attribute, array_slice($rule, 1), $this->data, $originalRules);
+        return ConditionalEvaluationPhase::presenceRule($rule[0], $attribute, array_slice($rule, 1), $this->data, $originalRules, $this->attributeWildcards ?? new AttributeWildcards());
     }
 
     /**
