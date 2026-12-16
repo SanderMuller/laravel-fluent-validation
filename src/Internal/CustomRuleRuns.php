@@ -12,17 +12,17 @@ use Illuminate\Validation\InvokableValidationRule;
 use Stringable;
 
 /**
- * The custom rules that ran in one validation of `RuleSet`, with their
- * errors. More than one validator can need the result of a rule: the fast
- * check of an item, Laravel's validator of that item, and the validator of
- * the expanded rules. A rule runs once for a field, because a second run can
+ * The custom rules that ran in one validation by the engine of `RuleSet`,
+ * with their errors. More than one validator can need the result of a rule:
+ * the fast check of an item, Laravel's validator of that item, and the
+ * validator of the expanded rules. A rule runs once for a field, because a second run can
  * give another result, for example for a rule that uses up a token.
  *
  * Laravel runs the rules field by field, and the engine runs them item by
  * item. Two rules can share a value, so the rules on the items wait here until
  * {@see CustomRuleOrder} runs them in Laravel's order.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `PrevalidatedValidator`.
  */
 final class CustomRuleRuns
 {
@@ -62,6 +62,26 @@ final class CustomRuleRuns
     public function runWaiting(int $id, string $path): array
     {
         return $this->messages[$id][$path] = $this->run($this->rules[$id], $path, $this->values[$path]);
+    }
+
+    /**
+     * Runs the rules that wait, in the order in which they came, until one
+     * fails. From then on a rule runs at once.
+     */
+    public function waitingPass(): bool
+    {
+        $waiting = $this->waiting ?? [];
+        $this->waiting = null;
+
+        foreach ($waiting as $path => $ids) {
+            foreach ((array) $ids as $id) {
+                if ($this->runWaiting($id, (string) $path) !== []) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -118,9 +138,20 @@ final class CustomRuleRuns
     {
         if ($rule instanceof ClosureValidationRule) {
             $callback = $rule->callback;
+            $runs = $this;
 
-            return new ClosureValidationRule(function (string $attribute, mixed $value, Closure $fail) use ($callback, $path): void {
-                foreach ($this->messages($callback, $path, $value) as $key => $message) {
+            return new ClosureValidationRule(static function (string $attribute, mixed $value, Closure $fail) use ($callback, $path, &$runs): void {
+                if (! $runs instanceof self) {
+                    $callback($path, $value, $fail);
+
+                    return;
+                }
+
+                $messages = $runs->messages($callback, $path, $value);
+                // When code runs the validator again, the closure runs again.
+                $runs = null;
+
+                foreach ($messages as $key => $message) {
                     is_string($key) ? $fail($key, $message) : $fail($message);
                 }
             });

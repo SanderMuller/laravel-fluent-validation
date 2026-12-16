@@ -98,7 +98,7 @@ class MemoizingValidator extends Validator
      */
     private ?Closure $placeholderAttribute = null;
 
-    /** The runs of the custom rules in this validation of `RuleSet`. */
+    /** The runs of the custom rules in this validation by the engine of `RuleSet`. */
     private ?CustomRuleRuns $customRuleRuns = null;
 
     /** The attribute whose message getMessage() looks up. */
@@ -490,7 +490,9 @@ class MemoizingValidator extends Validator
      * custom rule on a field of a wildcard item must get the full path of the
      * field, so it runs here with that path, and Laravel does not run it
      * again. Laravel's own rule objects read their field in the data of the
-     * item, and `WholeDataRules` leaves no other rule object to it.
+     * item, and `WholeDataRules` leaves no other rule object to it. The
+     * validator of the expanded rules has the full paths, and takes only the
+     * errors of the rules that the engine ran.
      *
      * @param  object|string  $rule
      * @param  string  $attribute
@@ -502,19 +504,21 @@ class MemoizingValidator extends Validator
     {
         $validatable = parent::isValidatable($rule, $attribute, $value);
 
-        if (! $validatable || is_string($rule) || ! $this->placeholderAttribute instanceof Closure) {
+        if (! $validatable || is_string($rule) || ! $this->customRuleRuns instanceof CustomRuleRuns) {
             return $validatable;
         }
 
-        $itemRule = $this->customRuleRuns?->once($rule, ($this->placeholderAttribute)($attribute));
+        $customRule = $this->placeholderAttribute instanceof Closure
+            ? $this->customRuleRuns->once($rule, ($this->placeholderAttribute)($attribute))
+            : $this->customRuleRuns->kept($rule, $this->replacePlaceholderInString($attribute));
 
-        if ($itemRule === null) {
+        if ($customRule === null) {
             return true;
         }
 
-        $this->validateUsingCustomRule($attribute, $value, $itemRule);
+        $this->validateUsingCustomRule($attribute, $value, $customRule);
 
-        if (array_filter(array_keys($itemRule->message()), is_string(...)) !== []) {
+        if ($this->placeholderAttribute instanceof Closure && array_filter(array_keys($customRule->message()), is_string(...)) !== []) {
             throw new ErrorOutsideItem();
         }
 
@@ -531,8 +535,8 @@ class MemoizingValidator extends Validator
         $this->placeholderAttribute = $placeholderAttribute;
     }
 
-    /** @internal Set by the per-item path of `RuleSet`. */
-    public function setCustomRuleRuns(CustomRuleRuns $runs): void
+    /** @internal Set by the engine of `RuleSet`, and by a validator that takes over from it. */
+    public function setCustomRuleRuns(?CustomRuleRuns $runs): void
     {
         $this->customRuleRuns = $runs;
     }

@@ -70,6 +70,26 @@ final class Scenarios
     }
 
     /**
+     * The product import with custom rules of an application on two fields.
+     *
+     * @return array<string, mixed>
+     */
+    public static function customRuleProductRules(): array
+    {
+        return [
+            'products' => FluentRule::array()->required()->each([
+                'sku' => FluentRule::string()->required()->max(50)->rule(new KnownPrefix('SKU-')),
+                'name' => FluentRule::string()->required()->min(2)->max(255)->rule(new KnownPrefix('Product')),
+                'price' => FluentRule::numeric()->required()->min(0),
+                'quantity' => FluentRule::numeric()->required()->integer()->min(0),
+                'category' => FluentRule::string()->required()->in(['electronics', 'clothing', 'food', 'books', 'toys']),
+                'active' => FluentRule::boolean()->required(),
+                'tags' => FluentRule::string()->nullable()->max(50),
+            ]),
+        ];
+    }
+
+    /**
      * @param  int  $invalidEvery  makes every nth item fail its price rule, 0 for none
      * @return array<string, mixed>
      */

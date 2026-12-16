@@ -26,14 +26,19 @@ use Stringable;
  * validator for the compiled rules of a form request.
  *
  * - RuleSet removes an excluded field before its rules run. Laravel runs the
- *   rules that come before the exclude rule, and they can add an error.
+ *   rules that come before the exclude rule, and they can add an error. Only
+ *   a rule such as `required_if` can read the same values as the exclude rule,
+ *   see {@see ExcludeConditionExtractor::followsOtherRule()}.
  * - A rule object that reads the validator can see other rules in RuleSet,
  *   which validates the top-level fields and the items apart.
  * - A request that fails runs its rules twice: once in RuleSet and once on
  *   the full path. A rule of the application can give another result the
- *   second time, see {@see WholeDataRules::holdsApplicationCode()}. A
- *   database rule would run its query twice. So would the closure of
- *   `Rule::forEach()`, which can also return each rule above.
+ *   second time. The full path takes the errors of a closure or a
+ *   `ValidationRule` that ran, but not those of another rule of the
+ *   application, nor of one that `Rule::when()` can make again, see
+ *   {@see WholeDataRules::holdsApplicationCode()}. A database rule would run
+ *   its query twice. So would the closure of `Rule::forEach()`, which can
+ *   also return each rule above.
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
  *   the top-level field in Laravel. RuleSet reads it the same way in a string
  *   rule, except in a date rule, where a `date_format` can make it a literal
@@ -46,6 +51,9 @@ final class RuleSetFirstGate
     /** Rules that add no error before an exclude rule. */
     private const NO_ERROR = ['bail' => true, 'nullable' => true, 'sometimes' => true];
 
+    /** Exclude rules that name a field and its values. */
+    private const PLAIN_CONDITIONS = ['exclude_if' => true, 'exclude_unless' => true];
+
     /** Rules that read a parameter as a date when it parses as one, else as a field. */
     private const DATE_RULES = ['after' => true, 'after_or_equal' => true, 'before' => true, 'before_or_equal' => true, 'date_equals' => true];
 
@@ -57,18 +65,22 @@ final class RuleSetFirstGate
     ];
 
     /**
-     * @param  array<array-key, mixed>  $compiledRules  without `Rule::when()`, see {@see ReadableRules::withoutConditions()}
+     * @param  array<string, mixed>  $compiledRules
+     * @param  array<string, mixed>  $data
      */
-    public static function allows(array $compiledRules): bool
+    public static function allows(array $compiledRules, array $data = []): bool
     {
         $fieldLocalRules = new FieldLocalRules();
         $wholeDataRules = new WholeDataRules();
+        $sourceRules = $compiledRules;
+        $compiledRules = ReadableRules::withoutConditions($sourceRules, $data);
 
         foreach ($compiledRules as $key => $rule) {
             $key = (string) $key;
             $parts = self::parts($rule);
+            $hasNoCondition = $rule === $sourceRules[$key];
 
-            if (! self::allowsKey($key) || ! self::allowsParts($parts) || $wholeDataRules->holdsApplicationCode($rule) || (str_contains($key, '*') && self::namesTopLevelField($parts, $fieldLocalRules, $compiledRules))) {
+            if (! self::allowsKey($key) || ! self::allowsParts($parts, $rule) || $wholeDataRules->holdsApplicationCode($rule, exceptKept: $hasNoCondition) || (str_contains($key, '*') && self::namesTopLevelField($parts, $fieldLocalRules, $compiledRules))) {
                 return false;
             }
         }
@@ -87,22 +99,19 @@ final class RuleSetFirstGate
 
     /**
      * @param  list<array{0: string, 1: mixed}>  $parts  {@see parts()}
+     * @param  mixed  $rule  the rule of the parts
      */
-    private static function allowsParts(array $parts): bool
+    private static function allowsParts(array $parts, mixed $rule): bool
     {
         $other = false;
 
         foreach ($parts as [$name, $part]) {
-            if (is_object($part) && ($part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique)) {
-                return false;
-            }
-
-            if ($name === 'exists' || $name === 'unique') {
+            if ($name === 'exists' || $name === 'unique' || $part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
                 return false;
             }
 
             if (str_starts_with($name, 'exclude')) {
-                if ($other) {
+                if ($other && (! isset(self::PLAIN_CONDITIONS[$name]) || ExcludeConditionExtractor::followsOtherRule($rule))) {
                     return false;
                 }
 

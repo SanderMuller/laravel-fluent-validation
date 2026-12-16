@@ -260,6 +260,30 @@ it('runs the custom rules again when code validates again', function (string $ru
     ],
 ]);
 
+it('does not run a custom rule on a field after the first failure', function (bool $isObject, array $items): void {
+    $runs = [];
+    $closure = static function (string $attribute, mixed $value, Closure $fail) use (&$runs): void {
+        $runs[] = $attribute;
+    };
+    $rule = $isObject ? new class ($closure) implements ValidationRule {
+        public function __construct(private readonly Closure $closure) {}
+
+        public function validate(string $attribute, mixed $value, Closure $fail): void
+        {
+            ($this->closure)($attribute, $value, $fail);
+        }
+    } : $closure;
+    $rules = ['name' => 'string', 'code' => [$rule], 'age' => 'integer', ...($items === [] ? [] : ['items.*.code' => 'string'])];
+
+    expect(RuleSet::from($rules)->stopOnFirstFailure()->check(['name' => 1, 'code' => 'a', 'age' => 1, ...stringKeyed($items)])->errors()->keys())->toBe(['name'])
+        ->and($runs)->toBeEmpty()
+        ->and(RuleSet::from($rules)->stopOnFirstFailure()->check(['name' => 'a', 'code' => 'a', 'age' => 'x', ...stringKeyed($items)])->errors()->keys())->toBe(['age'])
+        ->and($runs)->toBe(['code']);
+})->with(['a rule object' => [true], 'a closure' => [false]])->with([
+    'without items' => [[]],
+    'with items' => [['items' => [['code' => 'a']]]],
+]);
+
 /** Laravel takes any value with text as a message. */
 function failWithTextObject(Closure $fail): void
 {
@@ -398,10 +422,44 @@ it('runs the same custom rules as Laravel, in the same order', function (Closure
 
         return ($stopOnFirstFailure ? $set->stopOnFirstFailure() : $set)->check($data)->validator();
     });
+    $request = errorsAndRuns($rules, static function (array $rules) use ($data, $stopOnFirstFailure): ValidatorContract {
+        $request = createFormRequest($rules, $data);
 
-    expect($native[0])->not->toBeEmpty()
-        ->and($ruleSet)->toBe($native);
+        return (function () use ($stopOnFirstFailure): ValidatorContract {
+            $this->stopOnFirstFailure = $stopOnFirstFailure;
+
+            return $this->getValidatorInstance();
+        })->call($request);
+    });
+
+    expect([...$native[0], ...$native[1]])->not->toBeEmpty()
+        ->and($ruleSet)->toBe($native)
+        ->and($request)->toBe($native);
 })->with([
+    'every rule passes' => [
+        static fn (Closure $rule): array => ['code' => ['string', $rule], 'items' => 'array', 'items.*.code' => ['string', $rule], 'items.*.name' => [$rule]],
+        ['code' => 'a', 'items' => [['code' => 'a', 'name' => 'b'], ['code' => 'c', 'name' => 'd']]],
+    ],
+    'a custom rule of a field without a wildcard fails' => [
+        static fn (Closure $rule): array => ['name' => [$rule], 'code' => ['required_with:name', $rule], 'other' => [$rule], 'items' => 'array', 'items.*.code' => [$rule]],
+        ['name' => 'a', 'code' => 'bad', 'other' => 'b', 'items' => [['code' => 'bad']]],
+    ],
+    'another rule of a field without a wildcard fails' => [
+        static fn (Closure $rule): array => ['code' => [$rule], 'age' => 'integer', 'other' => [$rule], 'items' => 'array', 'items.*.code' => [$rule]],
+        ['code' => 'bad', 'age' => 'x', 'other' => 'b', 'items' => [['code' => 'a']]],
+    ],
+    'a rule of one custom field fails on a later item' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.age' => 'integer', 'items.*.code' => [$rule]],
+        ['items' => [['age' => 1, 'code' => 'bad'], ['age' => 'x', 'code' => 'a'], ['age' => 2, 'code' => 'bad']]],
+    ],
+    'a field has no value for its rule' => [
+        static fn (Closure $rule): array => ['name' => ['nullable', $rule], 'items' => 'array', 'items.*.code' => ['nullable', $rule], 'items.*.name' => [$rule]],
+        ['name' => null, 'items' => [['code' => null, 'name' => 'bad'], ['name' => ''], ['code' => 'a']]],
+    ],
+    'an exclude rule removes a field with a custom rule' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.type' => 'string', 'items.*.code' => ['exclude_if:items.*.type,x', 'string', $rule], 'items.*.name' => [$rule]],
+        ['items' => [['type' => 'x', 'code' => 'bad', 'name' => 'a'], ['type' => 'y', 'code' => 'a', 'name' => 'bad']]],
+    ],
     'a rule of another field fails first' => [
         static fn (Closure $rule): array => ['items' => 'array', 'items.*.age' => 'integer', 'items.*.code' => [$rule]],
         ['items' => [['age' => 1, 'code' => 'a'], ['age' => 'x', 'code' => 'bad']]],

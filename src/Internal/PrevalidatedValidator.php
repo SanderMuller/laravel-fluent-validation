@@ -9,9 +9,10 @@ use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\OptimizedValidator;
 
 /**
- * A validator for data that RuleSet's own engine already validated. It
- * starts without rules: `passes()` runs only the after hooks, and
- * `validated()` gives RuleSet's result while no hook added an error.
+ * A validator for data that RuleSet's own engine validates. It starts
+ * without rules. For a form request, `passes()` runs the engine, and Laravel's
+ * loop runs the rules of the full path only when the data fails there. After
+ * a pass, `validated()` gives RuleSet's result while no hook added an error.
  *
  * Code that reads or changes the rules or the data gets the validator of
  * the full path: the validator first builds those rules on itself. After a
@@ -33,6 +34,12 @@ final class PrevalidatedValidator extends OptimizedValidator
     /** @var array<array-key, mixed> */
     private array $prevalidated = [];
 
+    /** @var (Closure(CustomRuleRuns, bool): (array<array-key, mixed>|null))|null validates with the engine, null for a result of `RuleSet` */
+    private ?Closure $engine = null;
+
+    /** @var array<array-key, mixed> the rules before the wildcard expansion */
+    private array $compiledRules = [];
+
     /** @var (Closure(self): void)|null builds the rules of the full path on the validator, null once it did */
     private ?Closure $fullPath = null;
 
@@ -51,19 +58,19 @@ final class PrevalidatedValidator extends OptimizedValidator
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
-     * @param  array<array-key, mixed>  $validated  RuleSet's validated data
+     * @param  Closure(CustomRuleRuns, bool): (array<array-key, mixed>|null)  $engine  gives the validated data of RuleSet, or null when the rules of the full path must run
      * @param  array<array-key, mixed>  $compiledRules  the rules before the wildcard expansion
      * @param  array<array-key, mixed>  $messages
      * @param  array<array-key, mixed>  $attributes
      * @param  Closure(self): void  $fullPath
      */
-    public static function make(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath): self
+    public static function make(Validator $base, array $data, Closure $engine, array $compiledRules, array $messages, array $attributes, Closure $fullPath): self
     {
         $validator = new self($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
-        $validator->prevalidated = RuleOrderedData::of($validated, $compiledRules, $validator->excludeUnvalidatedArrayKeys);
+        $validator->engine = $engine;
+        $validator->compiledRules = $compiledRules;
         $validator->fullPath = $fullPath;
-        $validator->passedRules = $compiledRules;
 
         return $validator;
     }
@@ -82,7 +89,9 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public static function ofResult(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath, array $errors): self
     {
-        $validator = self::make($base, [], $errors === [] ? $validated : [], $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
+        $validator = self::make($base, [], static fn (): null => null, $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
+        $validator->engine = null;
+        $validator->takeResult($errors === [] ? $validated : []);
         $validator->unparsedData = $data;
         $validator->messages = new MessageBag($errors);
         $validator->failedRulesPending = $errors !== [];
@@ -116,7 +125,13 @@ final class PrevalidatedValidator extends OptimizedValidator
             $this->buildFullPath();
         }
 
-        $passes = parent::passes();
+        $this->runEngine();
+
+        try {
+            $passes = parent::passes();
+        } finally {
+            $this->setCustomRuleRuns(null);
+        }
 
         if (! $this->fullPath instanceof Closure) {
             // Laravel's loop ran the rules of the full path.
@@ -124,6 +139,43 @@ final class PrevalidatedValidator extends OptimizedValidator
         }
 
         return $passes;
+    }
+
+    /**
+     * Validates with the engine of RuleSet, when code did not ask for the
+     * rules of the full path before. When the data fails there, those rules
+     * give Laravel's errors. They take the errors of the custom rules that the
+     * engine ran. When code runs the validator again, all rules run in
+     * Laravel's loop.
+     */
+    private function runEngine(): void
+    {
+        if (! $this->engine instanceof Closure || ! $this->fullPath instanceof Closure) {
+            return;
+        }
+
+        if ($this->messages instanceof MessageBag) {
+            $this->settleBeforeChange();
+
+            return;
+        }
+
+        $runs = new CustomRuleRuns();
+        $validated = ($this->engine)($runs, $this->stopOnFirstFailure);
+
+        if ($validated === null) {
+            $this->buildFullPath();
+            $this->setCustomRuleRuns($runs);
+        } else {
+            $this->takeResult($validated);
+        }
+    }
+
+    /** @param  array<array-key, mixed>  $validated  RuleSet's validated data */
+    private function takeResult(array $validated): void
+    {
+        $this->prevalidated = RuleOrderedData::of($validated, $this->compiledRules, $this->excludeUnvalidatedArrayKeys);
+        $this->passedRules = $this->compiledRules;
     }
 
     /**
@@ -141,15 +193,11 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function validated(): array
     {
-        if (! $this->fullPath instanceof Closure) {
-            return parent::validated();
-        }
-
         if (! $this->messages instanceof MessageBag) {
             $this->passes();
         }
 
-        return $this->messages->isNotEmpty() ? parent::validated() : $this->prevalidated;
+        return $this->fullPath instanceof Closure && $this->messages->isEmpty() ? $this->prevalidated : parent::validated();
     }
 
     /**

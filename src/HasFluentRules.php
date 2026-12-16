@@ -8,11 +8,12 @@ use Illuminate\Validation\Validator;
 use ReflectionMethod;
 use ReflectionNamedType;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
+use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
+use SanderMuller\FluentValidation\Internal\EnginePass;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
-use SanderMuller\FluentValidation\Internal\ReadableRules;
 use SanderMuller\FluentValidation\Internal\ReferencedAttributes;
 use SanderMuller\FluentValidation\Internal\RuleSetFirstGate;
 use SanderMuller\FluentValidation\Internal\RulesForData;
@@ -316,7 +317,10 @@ trait HasFluentRules
             RulesForData::set($validator, static fn (array $data): PreparedRules => $ruleSet->prepareForImplicitAttributes($data, $flatRules));
         }
 
-        $validator->stopOnFirstFailure($this->stopOnFirstFailure);
+        if (! $into instanceof PrevalidatedValidator) {
+            // Code can have changed the option of a validator that it got before.
+            $validator->stopOnFirstFailure($this->stopOnFirstFailure);
+        }
 
         $this->applyBatchPresenceVerifier($validator, $prepared, $preparedRules, $data);
 
@@ -330,12 +334,13 @@ trait HasFluentRules
     }
 
     /**
-     * A validator with the result of RuleSet's own engine, which validates
-     * each item without an expansion of the wildcard rules. Null when the
-     * request fails there: the full path then builds Laravel's messages. Also
-     * null when a hook of the request receives the validator, or when a pass
-     * in RuleSet is not a pass in Laravel, see {@see RuleSetFirstGate}. Code
-     * that reads or changes the rules gets the rules of the full path.
+     * A validator that first validates with RuleSet's own engine, which takes
+     * each item without an expansion of the wildcard rules. When the request
+     * fails there, the rules of the full path give Laravel's messages. Null
+     * when no rule has a wildcard, when a hook of the request receives the
+     * validator, or when a pass in RuleSet is not a pass in Laravel, see
+     * {@see RuleSetFirstGate}. Code that reads or changes the rules gets the
+     * rules of the full path.
      *
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
@@ -347,22 +352,20 @@ trait HasFluentRules
             return null;
         }
 
-        $compiled = RuleSet::compile($flatRules);
-
-        if (! RuleSetFirstGate::allows(ReadableRules::withoutConditions($compiled, $data))) {
+        if (! str_contains(implode("\n", array_keys($flatRules)), '*')) {
             return null;
         }
 
-        $result = RuleSet::from($flatRules)->check($data);
+        $compiled = RuleSet::compile($flatRules);
 
-        if ($result->fails()) {
+        if (! RuleSetFirstGate::allows($compiled, $data)) {
             return null;
         }
 
         $validator = PrevalidatedValidator::make(
             $base,
             $data,
-            $result->validated(),
+            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure),
             $compiled,
             $this->messages(),
             $this->attributes(),

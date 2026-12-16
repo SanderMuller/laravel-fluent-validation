@@ -14,7 +14,6 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Macroable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
-use InvalidArgumentException;
 use IteratorAggregate;
 use LogicException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
@@ -22,14 +21,13 @@ use SanderMuller\FluentValidation\Internal\CompiledWildcardRules;
 use SanderMuller\FluentValidation\Internal\CustomRuleOrder;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
+use SanderMuller\FluentValidation\Internal\EngineRules;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
 use SanderMuller\FluentValidation\Internal\FullPathRules;
 use SanderMuller\FluentValidation\Internal\FullPathValidator;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
-use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
-use SanderMuller\FluentValidation\Internal\ReadableRules;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\RulesForData;
 use SanderMuller\FluentValidation\Internal\TopLevelResult;
@@ -37,13 +35,9 @@ use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\UnknownFields;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
-use SanderMuller\FluentValidation\Internal\WholeDataRules;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
-use SanderMuller\FluentValidation\Internal\WildcardGroupPasses;
 use SanderMuller\FluentValidation\Internal\WildcardGroupsValidator;
-use SanderMuller\FluentValidation\Internal\WildcardShape;
-use SanderMuller\FluentValidation\Internal\WildcardValidatedData;
 use SanderMuller\FluentValidation\Rules\ArrayRule;
 use SanderMuller\FluentValidation\Rules\FieldRule;
 use Traversable;
@@ -648,7 +642,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
     private function validateInternal(array $data, array $messages, array $attributes): array
     {
         $flatRules = $this->flatten();
-        [$topRules, $wildcardGroups, $wildcardKeys] = $this->separateRules($flatRules);
+        [$topRules, $wildcardGroups, $wildcardKeys] = EngineRules::separate($flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($topRules);
         $messages += $ruleMessages;
@@ -672,59 +666,41 @@ final class RuleSet implements Arrayable, IteratorAggregate
             return $this->withOptions(Validator::make($data, $laravelRules, $messages, $attributes))->validate();
         }
 
-        if (WildcardShape::needsFullExpansion(array_map(strval(...), array_keys($topRules)), $wildcardKeys)) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
-        }
-
-        $plainRules = self::compile($flatRules);
-        $objectRules = ReadableRules::of(ReadableRules::withObjects($plainRules), $data);
-
-        // Not array_replace(), because it copies the whole list.
-        foreach ($objectRules as $field => $rule) {
-            $plainRules[$field] = $rule;
-        }
-
-        [$topCompiled, $compiledGroups] = $this->separateRules($plainRules);
-        $uncoveredGroups = WildcardValidatedData::uncovered($topCompiled, $compiledGroups);
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
-        $groupPasses = WildcardGroupPasses::forGroups($compiledGroups, $wildcardGroups, $topCompiled, $uncoveredGroups, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
+        $engineRules = EngineRules::of(self::compile($flatRules), $topRules, $wildcardGroups, $wildcardKeys, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
-        $itemRuleObjects = CustomRuleOrder::ruleObjects($objectRules);
-
-        if ($groupPasses === null || ($itemRuleObjects !== [] && (new WholeDataRules())->changeOrder($itemRuleObjects))) {
+        if (! $engineRules instanceof EngineRules) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
         $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
         $runs = new CustomRuleRuns();
-        [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $topCompiled, $runs);
+        [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $engineRules->topRules, $runs);
         $topLevel = $topValidated === null
             ? TopLevelValidation::run($data, $laravelRules, $messages, $attributes, $this->stopOnFirstFailure, $fail)
-            : new TopLevelResult($topCompiled, $topValidated);
+            : new TopLevelResult($engineRules->topRules, $topValidated);
         $excludedFields = [];
 
-        if (CustomRuleOrder::canDiffer($itemRuleObjects, $this->stopOnFirstFailure)) {
+        if (CustomRuleOrder::canDiffer($engineRules->itemRuleObjects, $this->stopOnFirstFailure)) {
             $runs->wait();
         }
 
-        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
+        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($allErrors === null) {
             return $this->validateExpanded($data, $messages, $attributes, $flatRules, $topLevel, $runs);
         }
 
         // The validated data can be a copy of a large array, so the rules of the groups go first.
-        unset($groupPasses, $compiledGroups, $wildcardGroups, $flatRules, $runs);
+        $engineRules->groupPasses = [];
+        unset($wildcardGroups, $flatRules, $runs);
         $errors = WildcardErrorOrder::merge($topLevel->errors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
         if ($errors !== []) {
             $fail($errors);
         }
 
-        // The top-level validator returns a group's parent whole, so it
-        // cannot leave out the keys no wildcard rule validates.
-        return NativeValidatedData::of($topCompiled + $plainRules, $data, $topLevel->excluded, $excludedFields)
-            ?? WildcardValidatedData::add(WildcardValidatedData::withoutExcluded($topLevel->validated, $excludedFields), $uncoveredGroups, $data);
+        return $engineRules->validatedData($topLevel, $excludedFields, $data);
     }
 
     /**
@@ -777,53 +753,6 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $validator->excludeUnvalidatedArrayKeys = $this->dropUnknownFields || $validator->excludeUnvalidatedArrayKeys;
 
         return $validator;
-    }
-
-    /**
-     * Split flattened rules into top-level rules and wildcard groups, and
-     * list the wildcard rule keys in rule order.
-     *
-     * @param  array<string, mixed>  $flatRules  {@see flatten()}
-     * @return array{0: array<string, mixed>, 1: array<string, array<string, mixed>>, 2: list<string>}
-     */
-    private function separateRules(array $flatRules): array
-    {
-        $topRules = [];
-        /** @var array<string, array<string, mixed>> $wildcardGroups */
-        $wildcardGroups = [];
-        $wildcardKeys = [];
-
-        foreach ($flatRules as $field => $rule) {
-            $field = strval($field);
-
-            if (! str_contains($field, '*')) {
-                $topRules[$field] = $rule;
-
-                continue;
-            }
-
-            // A '*' outside a '.*' segment (the typo 'items*' for 'items.*', or a
-            // root-level '*' / '*.foo') computes an empty parent and is silently
-            // dropped — applying no validation. Root wildcards are not part of the
-            // typed API surface (check() takes array<string, mixed>, not a root
-            // list), so every well-formed wildcard key contains '.*'. Fail fast
-            // with a corrective hint instead of silently skipping.
-            if (! str_contains($field, '.*')) {
-                throw new InvalidArgumentException(
-                    "Malformed wildcard rule key [{$field}]: a wildcard segment must be written as '.*' "
-                    . "(e.g. 'items.*.name'). Did you mean '" . str_replace('*', '.*', $field) . "'?"
-                );
-            }
-
-            $starPos = (int) strpos($field, '.*');
-            $parent = substr($field, 0, $starPos);
-            $child = substr($field, $starPos + 2);
-            $child = $child === '' ? '*' : ltrim($child, '.');
-            $wildcardGroups[$parent][$child] = $rule;
-            $wildcardKeys[] = $field;
-        }
-
-        return [$topRules, $wildcardGroups, $wildcardKeys];
     }
 
     /**

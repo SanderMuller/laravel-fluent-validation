@@ -262,7 +262,8 @@ final class ItemRuleCompiler
     public function buildFastChecks(array $compiledRules, ItemPath $path = new ItemPath()): array
     {
         [$readableRules, $slowRules] = PathFastCheck::splitUnreadable($compiledRules);
-        [$checks, $readableRules] = CustomRuleFastCheck::split($readableRules, $path);
+        [$customChecks, $readableRules] = CustomRuleFastCheck::split($readableRules, $path);
+        $checks = [];
 
         foreach ($readableRules as $field => $rule) {
             // A numeric rule key such as `0` is an integer array key.
@@ -278,7 +279,8 @@ final class ItemRuleCompiler
         }
 
         // Slow rules keep the input order, so Laravel reports errors in rule order.
-        return [$checks, array_intersect_key($compiledRules, FieldLocalRules::withReadReferences($slowRules, $compiledRules))];
+        // The custom rules come last: when another field fails, Laravel decides whether they run.
+        return [$checks + $customChecks, array_intersect_key($compiledRules, FieldLocalRules::withReadReferences($slowRules, $compiledRules))];
     }
 
     /**

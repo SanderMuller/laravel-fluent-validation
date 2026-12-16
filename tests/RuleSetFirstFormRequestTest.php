@@ -17,7 +17,6 @@ use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\RuleSetFirstGate;
-use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
@@ -97,9 +96,146 @@ it('gives the rules of the full path after a pass in RuleSet first', function ()
 it('takes the full path when the request fails in RuleSet', function (): void {
     $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(['items.*.name' => 'string|min:3'], ['items' => [['name' => 'ab']]]));
 
-    expect($validator::class)->toBe(OptimizedValidator::class)
-        ->and($validator->errors()->keys())->toBe(['items.0.name']);
+    expect($validator->errors()->keys())->toBe(['items.0.name'])
+        ->and($validator->failed())->toBe(['items.0.name' => ['Min' => ['3']]])
+        ->and(hasFullPathRules($validator))->toBeTrue();
 });
+
+/** Whether the validator of a request holds the expanded rules, which the engine of RuleSet does not need. */
+function hasFullPathRules(Validator $validator): bool
+{
+    return (fn (): bool => $this->rules !== [])->call($validator);
+}
+
+/** A custom rule that rejects the value `bad`. */
+function rejectsBad(): ValidationRule
+{
+    return new class implements ValidationRule {
+        public function validate(string $attribute, mixed $value, Closure $fail): void
+        {
+            if ($value === 'bad') {
+                $fail('The :attribute is bad.');
+            }
+        }
+    };
+}
+
+/** @return array<string, array{Closure(): array<array-key, mixed>, array<string, mixed>}> */
+function ruleSetFirstEngineCases(): array
+{
+    return [
+        'a rule object on an item field' => [
+            static fn (): array => ['items' => 'array', 'items.*.name' => ['required', 'string', rejectsBad()]],
+            ['items' => [['name' => 'a'], ['name' => 'b']]],
+        ],
+        'a closure on an item field' => [
+            static fn (): array => ['items' => 'array', 'items.*.name' => ['string', rejectsBad()->validate(...)]],
+            ['items' => [['name' => 'a'], ['name' => 'b']]],
+        ],
+        'custom rules on two item fields' => [
+            static fn (): array => ['items' => 'array', 'items.*.name' => ['string', rejectsBad()], 'items.*.code' => [rejectsBad()->validate(...)]],
+            ['items' => [['name' => 'a', 'code' => 'x'], ['name' => 'b', 'code' => 'y']]],
+        ],
+        'a custom rule in each()' => [
+            static fn (): array => ['items' => FluentRule::array()->required()->each(['name' => FluentRule::string()->required()->rule(rejectsBad())])],
+            ['items' => [['name' => 'a'], ['name' => 'b']]],
+        ],
+        'a custom rule on a field without a wildcard' => [
+            static fn (): array => ['name' => ['required', rejectsBad()], 'items' => 'array', 'items.*.name' => 'string'],
+            ['name' => 'a', 'items' => [['name' => 'a']]],
+        ],
+        'a custom rule next to a rule that only Laravel runs' => [
+            static fn (): array => ['name' => ['required', rejectsBad(), rejectsBad()->validate(...)], 'other' => 'required_if:name,b', 'items' => 'array', 'items.*.name' => 'string'],
+            ['name' => 'a', 'items' => [['name' => 'a']]],
+        ],
+        'required_if before exclude_unless with the same values' => [
+            static fn (): array => ['items' => 'array', 'items.*.type' => 'required|in:a,b', 'items.*.name' => 'required_if:items.*.type,a|exclude_unless:items.*.type,a|string'],
+            ['items' => [['type' => 'a', 'name' => 'x'], ['type' => 'b', 'name' => 'y']]],
+        ],
+        'requiredIf() before excludeUnless() in each()' => [
+            static fn (): array => ['items' => FluentRule::array()->required()->each([
+                'type' => FluentRule::string()->required()->in(['a', 'b']),
+                'name' => FluentRule::string()->nullable()->requiredIf('items.*.type', 'a')->excludeUnless('items.*.type', 'a'),
+            ])],
+            ['items' => [['type' => 'a', 'name' => 'x'], ['type' => 'b', 'name' => 'y']]],
+        ],
+    ];
+}
+
+it('validates a request that passes with the engine of RuleSet alone', function (string $case): void {
+    [$rules, $data] = ruleSetFirstEngineCases()[$case];
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(stringKeyed($rules()), $data));
+
+    expect($validator->passes())->toBeTrue()
+        ->and(hasFullPathRules($validator))->toBeFalse()
+        ->and($validator->validated())->toBe(validator($data, RuleSet::from(stringKeyed($rules()))->prepare($data)->rules)->validated());
+})->with(array_keys(ruleSetFirstEngineCases()));
+
+it('takes the full path for a request without a wildcard rule, which the engine does not make faster', function (): void {
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(['name' => 'required|string', 'other' => 'required_if:name,b'], ['name' => 'a']));
+
+    expect($validator::class)->not->toBe(PrevalidatedValidator::class)
+        ->and($validator->validated())->toBe(['name' => 'a']);
+});
+
+/**
+ * A request with a custom rule that counts its runs.
+ *
+ * @param  array<int, string>  $runs  gets the attribute of each run
+ * @param  array<string, mixed>  $data
+ */
+function countedRequestValidator(array &$runs, array $data): Validator
+{
+    $rule = static function (string $attribute, mixed $value, Closure $fail) use (&$runs): void {
+        $runs[] = $attribute;
+
+        if ($value === 'bad') {
+            $fail('The :attribute is bad.');
+        }
+    };
+
+    return ruleSetFirstValidator(plainRuleSetFirstRequest(['items' => 'array', 'items.*.name' => ['string', $rule]], $data));
+}
+
+it('runs no custom rule before the request validates', function (): void {
+    $runs = [];
+    $validator = countedRequestValidator($runs, ['items' => [['name' => 'a'], ['name' => 'b']]]);
+
+    expect($validator->getData())->toBe(['items' => [['name' => 'a'], ['name' => 'b']]])
+        ->and($runs)
+        ->toBeEmpty()
+        ->and($validator->passes())->toBeTrue()
+        ->and($runs)->toBe(['items.0.name', 'items.1.name']);
+});
+
+it('runs a custom rule once when code changes the validator before it validates', function (Closure $change, array $errors): void {
+    $runs = [];
+    $validator = countedRequestValidator($runs, ['items' => [['name' => 'a'], ['name' => 'bad']], 'age' => 'x']);
+    $change($validator);
+
+    expect($validator->errors()->keys())->toBe($errors)
+        ->and($runs)->toBe(['items.0.name', 'items.1.name']);
+})->with([
+    'a new rule' => [static fn (Validator $validator) => $validator->sometimes('age', 'integer', static fn (): bool => true), ['items.1.name', 'age']],
+    'an after hook' => [static fn (Validator $validator) => $validator->after(static fn (Validator $validator) => $validator->errors()->add('hook', 'No.')), ['items.1.name', 'hook']],
+    'a read of the rules' => [static fn (Validator $validator): array => $validator->getRules(), ['items.1.name']],
+    'stopOnFirstFailure' => [static fn (Validator $validator) => $validator->stopOnFirstFailure(), ['items.1.name']],
+]);
+
+it('stops at the first failure when code sets that option on the validator of a request', function (): void {
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(['items.*.name' => 'string|min:3'], ['items' => [['name' => 'a'], ['name' => 'b']]]));
+
+    expect($validator->stopOnFirstFailure()->errors()->keys())->toBe(['items.0.name']);
+});
+
+it('runs the custom rules again when code validates a request again', function (string $last, bool $passes): void {
+    $runs = [];
+    $validator = countedRequestValidator($runs, ['items' => [['name' => 'a'], ['name' => $last]]]);
+
+    expect($validator->passes())->toBe($passes)
+        ->and($validator->passes())->toBe($passes)
+        ->and($runs)->toBe(['items.0.name', 'items.1.name', 'items.0.name', 'items.1.name']);
+})->with(['a pass' => ['b', true], 'a failure' => ['bad', false]]);
 
 /** @return array<string, array<string, mixed>> */
 function ruleSetFirstFullPathRules(): array
@@ -110,6 +246,8 @@ function ruleSetFirstFullPathRules(): array
         'an exclude_with rule after another rule' => ['items.*.name' => 'string|exclude_with:items.*.type'],
         'an exists rule' => ['items.*.name' => 'string|exists:users,name'],
         'a rule of Validator::extend()' => ['items.*.name' => 'string|always_passes'],
+        'a custom rule in Rule::when()' => ['items.*.name' => ['string', Rule::when(true, static fn (): array => [rejectsBad()])]],
+        'a custom rule that the field lists twice' => ['items.*.name' => array_fill(0, 2, rejectsBad())],
         'a closure that gets the validator' => ['items.*.name' => ['string', static function (string $attribute, mixed $value, Closure $fail, Validator $validator): void {}]],
         'a rule that reads the data' => ['items.*.name' => ['string', new class implements DataAwareRule, ValidationRule {
             /** @param  array<mixed>  $data */
@@ -275,7 +413,7 @@ it('takes the path in RuleSet first for a bare name in a string rule', function 
 })->with(array_keys(ruleSetFirstStringBareNameCases()));
 
 it('leaves a bare name that only Laravel reads correctly to the full path', function (array $rules): void {
-    expect(RuleSetFirstGate::allows($rules))->toBeFalse();
+    expect(RuleSetFirstGate::allows(stringKeyed($rules)))->toBeFalse();
 })->with([
     'a tuple' => [['items.*.code' => [['same', 'code']]]],
     'a Laravel rule object' => [['items.*.end' => [Rule::date()->before('start')]]],

@@ -2,6 +2,7 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
@@ -35,7 +36,7 @@ final class ItemPath
     }
 
     /** Does a value pass a custom rule? The rule runs once for a field of the item. */
-    public function passes(ValidationRule $rule, string $field, mixed $value): bool
+    public function passes(Closure|ValidationRule $rule, string $field, mixed $value): bool
     {
         return $this->runs->messages($rule, $this->of($field), $value) === [];
     }

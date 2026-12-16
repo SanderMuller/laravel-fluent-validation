@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\AnyOf;
@@ -13,7 +14,6 @@ use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rules\Unique;
-use ReflectionFunction;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 
 /**
@@ -72,16 +72,22 @@ final readonly class WholeDataRules
      * object of a class outside Laravel and this package, or a rule of
      * `Validator::extend()`? Such a rule can give another result on a second
      * run, for example when it uses up a token.
+     *
+     * @param  bool  $exceptKept  leave out a closure and a `ValidationRule`: the engine keeps their errors, see {@see CustomRuleRuns}
      */
-    public function holdsApplicationCode(mixed $rule): bool
+    public function holdsApplicationCode(mixed $rule, bool $exceptKept = false): bool
     {
         foreach ($this->parts($rule) as $part) {
+            if ($exceptKept && ($part instanceof Closure || $part instanceof ValidationRule)) {
+                continue;
+            }
+
             if (is_object($part) ? ! FieldLocalRules::isLaravelOrFluentRule($part) : $this->isExtension($part)) {
                 return true;
             }
         }
 
-        return false;
+        return $exceptKept && $this->existIn($rule);
     }
 
     /**
@@ -156,9 +162,7 @@ final readonly class WholeDataRules
     private function getsMoreThanValue(object $rule): bool
     {
         if ($rule instanceof Closure) {
-            $function = new ReflectionFunction($rule);
-
-            return $function->getNumberOfParameters() > 3 || $function->isVariadic();
+            return CustomRuleFastCheck::takesValidator($rule);
         }
 
         if (! $this->isLaravelRule($rule)) {

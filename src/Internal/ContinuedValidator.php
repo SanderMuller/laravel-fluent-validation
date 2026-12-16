@@ -18,8 +18,6 @@ final class ContinuedValidator extends OptimizedValidator
 {
     private ?TopLevelResult $topLevel = null;
 
-    private ?CustomRuleRuns $runs = null;
-
     /** @var array<string, true> the attributes whose result the validator takes */
     private array $validatedAttributes = [];
 
@@ -29,7 +27,7 @@ final class ContinuedValidator extends OptimizedValidator
     {
         $this->topLevel = $topLevel;
         $this->validatedAttributes = array_fill_keys(str_replace('\.', '.', array_map(strval(...), array_keys($topLevel->rules))), true);
-        $this->runs = $runs;
+        $this->setCustomRuleRuns($runs);
 
         return $this;
     }
@@ -40,7 +38,7 @@ final class ContinuedValidator extends OptimizedValidator
             return parent::passes();
         } finally {
             $this->topLevel = null;
-            $this->runs = null;
+            $this->setCustomRuleRuns(null);
         }
     }
 
@@ -70,31 +68,5 @@ final class ContinuedValidator extends OptimizedValidator
         if (in_array($attribute, $topLevel->excluded, true)) {
             $this->excludeAttribute($attribute);
         }
-    }
-
-    /**
-     * Laravel calls this right before it runs a rule, with the parsed rule. A
-     * custom rule that ran on the attribute gives its errors here, and
-     * Laravel does not run it.
-     *
-     * @param  object|string  $rule
-     * @param  string  $attribute
-     * @param  mixed  $value
-     */
-    protected function isValidatable($rule, $attribute, $value): bool
-    {
-        if (! parent::isValidatable($rule, $attribute, $value)) {
-            return false;
-        }
-
-        $kept = is_object($rule) ? $this->runs?->kept($rule, $this->replacePlaceholderInString($attribute)) : null;
-
-        if ($kept === null) {
-            return true;
-        }
-
-        $this->validateUsingCustomRule($attribute, $value, $kept);
-
-        return false;
     }
 }

@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ClosureValidationRule;
 use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\Validator as BaseValidator;
 
@@ -66,8 +67,14 @@ final class TopLevelValidation
             }
 
             foreach ($rule as $index => $part) {
-                if ($part instanceof ValidationRule) {
-                    $rule[$index] = $runs->kept(InvokableValidationRule::make($part), (string) $field) ?? $part;
+                $customRule = match (true) {
+                    $part instanceof ValidationRule => InvokableValidationRule::make($part),
+                    $part instanceof Closure => new ClosureValidationRule($part),
+                    default => null,
+                };
+
+                if ($customRule !== null) {
+                    $rule[$index] = $runs->kept($customRule, (string) $field) ?? $part;
                 }
             }
 
@@ -92,10 +99,7 @@ final class TopLevelValidation
         $validator = Validator::make($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
 
         if (! $validator->fails()) {
-            /** @var array<string, mixed> $validated */
-            $validated = $validator->validated();
-
-            return new TopLevelResult($rules, $validated, excluded: self::excludedAttributes($validator));
+            return self::passed($validator, $rules);
         }
 
         /** @var array<string, list<string>> $errors */
@@ -106,6 +110,30 @@ final class TopLevelValidation
         }
 
         return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator));
+    }
+
+    /**
+     * The result when every rule passes, or null. The custom rules wait in
+     * `$runs`, and pass until they run.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $rules  compiled
+     */
+    public static function passing(array $data, array $rules, CustomRuleRuns $runs): ?TopLevelResult
+    {
+        $validator = ItemValidator::makeMemoizingValidator($data, $rules, [], [], $runs);
+        $validator->setPlaceholderAttribute(static fn (string $attribute): string => $attribute);
+
+        return $validator->fails() ? null : self::passed($validator, $rules);
+    }
+
+    /** @param  array<string, mixed>  $rules  compiled */
+    private static function passed(ValidatorContract $validator, array $rules): TopLevelResult
+    {
+        /** @var array<string, mixed> $validated */
+        $validated = $validator->validated();
+
+        return new TopLevelResult($rules, $validated, excluded: self::excludedAttributes($validator));
     }
 
     /**

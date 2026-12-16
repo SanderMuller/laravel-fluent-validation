@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use SanderMuller\FluentValidation\FluentRule;
@@ -214,3 +215,42 @@ it('keeps the custom message of a fluent enum rule', function (): void {
     expect(RuleSet::from($rules)->check(['items' => [['v' => 'active'], ['v' => 'nope']]])->errors()->toArray())
         ->toBe(['items.1.v' => ['Bad status.']]);
 });
+
+it('fast-checks a closure, and gives it the value only when Laravel does', function (array $strings, array $data, bool $passes, int $runs): void {
+    $count = 0;
+    $closure = static function (string $attribute, mixed $value, Closure $fail) use (&$count): void {
+        $count++;
+
+        if ($value === 'bad') {
+            $fail('Bad.');
+        }
+    };
+    $rule = [...$strings, $closure];
+    [$checks, $rest] = CustomRuleFastCheck::split(['v' => $rule]);
+
+    expect($rest)
+        ->toBeEmpty()
+        ->and($checks['v'](stringKeyed($data)))->toBe($passes)
+        ->and($count)->toBe($runs)
+        ->and(validator($data, ['v' => $rule])->passes())->toBe($passes)
+        ->and($count)->toBe(2 * $runs);
+})->with([
+    'a value that passes' => [['required', 'string'], ['v' => 'a'], true, 1],
+    'a value that fails' => [['required', 'string'], ['v' => 'bad'], false, 1],
+    'an absent field' => [[], [], true, 0],
+    'a blank string' => [[], ['v' => ' '], true, 0],
+    'null without nullable' => [[], ['v' => null], true, 1],
+    'null with nullable' => [['nullable'], ['v' => null], true, 0],
+]);
+
+it('leaves a closure that takes the validator to Laravel', function (Closure $makeClosure): void {
+    $closure = $makeClosure();
+    [$checks, $rest] = CustomRuleFastCheck::split(['v' => ['required', $closure]]);
+
+    expect($checks)
+        ->toBeEmpty()
+        ->and($rest)->toBe(['v' => ['required', $closure]]);
+})->with([
+    'as its fourth parameter' => [static fn (): Closure => static fn (string $attribute, mixed $value, Closure $fail, ValidatorContract $validator): bool => $validator->fails()],
+    'in a variadic parameter' => [static fn (): Closure => static fn (mixed ...$arguments): int => count($arguments)],
+]);

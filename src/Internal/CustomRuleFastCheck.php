@@ -7,30 +7,31 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Validation\Rules\Enum;
+use ReflectionFunction;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 
 /**
  * Fast-checks a flat field whose rule list mixes fast-checkable strings with
- * plain `ValidationRule` objects, such as `['required', 'string', new
- * MinWords(100)]`. The check calls the `validate()` of each such object as
- * Laravel's InvokableValidationRule does, and only when Laravel would run
- * it: the field is present, not a blank string, and not null under
- * `nullable`.
+ * closures and plain `ValidationRule` objects, such as `['required', 'string',
+ * new MinWords(100)]`. The check calls each of them as Laravel does, and only
+ * when Laravel would run it: the field is present, not a blank string, and not
+ * null under `nullable`.
  *
  * An item that fails goes to Laravel for its messages. Laravel then takes
- * the errors of an object that ran here, and does not run it again, see
+ * the errors of a custom rule that ran here, and does not run it again, see
  * {@see CustomRuleRuns}.
  *
- * Objects that read the validator or its data (`DataAwareRule`,
- * `ValidatorAwareRule`) and implicit rules (an `implicit` property, as
- * InvokableValidationRule::make() reads it) stay with Laravel.
+ * Rules that read the validator or its data (`DataAwareRule`,
+ * `ValidatorAwareRule`, a closure with a fourth parameter) and implicit rules
+ * (an `implicit` property, as InvokableValidationRule::make() reads it) stay
+ * with Laravel.
  *
  * Laravel's own `Enum` rule is the exception: it is fast-checked through
  * its `passes()`. It is validator-aware only for its message, and a failed
  * item gets that from Laravel. A subclass can read the validator, so it
  * stays with Laravel.
  *
- * @internal Implementation detail of `ItemRuleCompiler::buildFastChecks` and `OptimizedValidator::buildFastChecks`.
+ * @internal Implementation detail of `ItemRuleCompiler::buildFastChecks`, `OptimizedValidator::buildFastChecks` and `WholeDataRules`.
  */
 final class CustomRuleFastCheck
 {
@@ -132,7 +133,7 @@ final class CustomRuleFastCheck
 
     /**
      * @param  Closure(mixed): bool  $valueCheck
-     * @param  list<ValidationRule|Enum>  $objects
+     * @param  list<Closure|ValidationRule|Enum>  $objects
      * @return Closure(array<string, mixed>): bool
      */
     private static function check(string $field, Closure $valueCheck, array $objects, bool $nullable, ItemPath $path): Closure
@@ -166,7 +167,7 @@ final class CustomRuleFastCheck
 
     /**
      * @param  array<int|string, mixed>  $rule
-     * @return array{0: list<string>, 1: list<ValidationRule|Enum>}|null strings and objects, or null for any other part
+     * @return array{0: list<string>, 1: list<Closure|ValidationRule|Enum>}|null strings and objects, or null for any other part
      */
     private static function partition(array $rule): ?array
     {
@@ -187,11 +188,23 @@ final class CustomRuleFastCheck
         return [$strings, $objects];
     }
 
+    /** Does a closure take the validator, which Laravel gives it as the fourth argument? */
+    public static function takesValidator(Closure $rule): bool
+    {
+        $function = new ReflectionFunction($rule);
+
+        return $function->getNumberOfParameters() > 3 || $function->isVariadic();
+    }
+
     /**
-     * @phpstan-assert-if-true ValidationRule $rule
+     * @phpstan-assert-if-true Closure|ValidationRule $rule
      */
     private static function isPlainRule(mixed $rule): bool
     {
+        if ($rule instanceof Closure) {
+            return ! self::takesValidator($rule);
+        }
+
         return $rule instanceof ValidationRule
             && ! $rule instanceof DataAwareRule
             && ! $rule instanceof ValidatorAwareRule
