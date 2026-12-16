@@ -159,3 +159,28 @@ it('names the field that a rule on the item itself names', function (string $rul
         'items.0' => ['The items.0 field is prohibited when items.0.kind is x.'],
     ]],
 ]);
+
+it('throws as Laravel does when a rule names a field below more wildcards than its key has', function (array $rules, string $message): void {
+    $rules = stringKeyed($rules);
+    $data = ['items' => [['code' => 'a', 'subs' => [['code' => 'a', 'type' => 'a', 'parts' => [['code' => 'a']]]]]]];
+
+    expect(static fn (): array => validator($data, $rules)->validate())->toThrow(ValueError::class, $message)
+        ->and(static fn (): array => RuleSet::from($rules)->validate($data))->toThrow(ValueError::class, $message)
+        ->and(static fn () => createFormRequest($rules, $data)->validateResolved())->toThrow(ValueError::class, $message);
+})->with([
+    'a rule on the item' => [['items.*' => 'same:items.*.subs.*.code'], 'must contain 2 items, 1 given'],
+    'a rule on an item field' => [['items.*.code' => 'same:items.*.subs.*.code'], 'must contain 2 items, 1 given'],
+    'a rule on an item field, and the named field has a rule' => [['items.*.code' => 'same:items.*.subs.*.code', 'items.*.subs.*.code' => 'string'], 'must contain 2 items, 1 given'],
+    'a rule on a nested field' => [['items.*.subs.*.code' => 'same:items.*.subs.*.parts.*.code'], 'must contain 3 items, 2 given'],
+    'a wildcard directly below the item' => [['items.*.code' => 'same:items.*.*', 'items.*' => 'array'], 'must contain 2 items, 1 given'],
+    'the field of a condition' => [['items.*.code' => [['required_if', 'items.*.subs.*.type', 'a']]], 'must contain 2 items, 1 given'],
+    'the second field of a rule' => [['items.*.code' => 'required_with:items.*.code,items.*.subs.*.code'], 'must contain 2 items, 1 given'],
+    'a date rule' => [['items.*.code' => 'before:items.*.subs.*.code'], 'must contain 2 items, 1 given'],
+]);
+
+it('does not throw when Laravel does not reach the rule with too many wildcards', function (string $rule, array $data, bool $passes): void {
+    assertEntryPointParity(['items' => 'array', 'items.*.code' => $rule], stringKeyed($data), $passes);
+})->with([
+    'no items' => ['same:items.*.subs.*.code', ['items' => []], true],
+    'an earlier rule with bail fails' => ['bail|integer|same:items.*.subs.*.code', ['items' => [['code' => 'a']]], false],
+]);

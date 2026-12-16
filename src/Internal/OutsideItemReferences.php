@@ -13,9 +13,10 @@ use Illuminate\Support\Arr;
  * field has that name.
  * A path into another wildcard (`same:other.*.x`), and a sibling path whose
  * stripped name Laravel parses as a date (`after:items.*.now` becomes
- * `after:now`), also change meaning per item. `in_array` always reads its
- * path from the full data, and {@see OtherKeyReads} finds the fields whose
- * rules have another key. RuleSet validates such a group with full expansion.
+ * `after:now`), also change meaning per item. Laravel throws for a path with
+ * more wildcards than the rule key has. `in_array` always reads its path from
+ * the full data, and {@see OtherKeyReads} finds the fields whose rules have
+ * another key. RuleSet validates such a group with full expansion.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -107,7 +108,7 @@ final class OutsideItemReferences
         $parts = [];
         $others = [];
 
-        foreach (self::ruleParts($groupRules) as [$name, $parameters]) {
+        foreach (self::ruleParts($groupRules) as $ruleKey => [$name, $parameters]) {
             if ($name === 'InArray') {
                 return true;
             }
@@ -126,7 +127,7 @@ final class OutsideItemReferences
                 // field. The per-item checks split an escaped dot in a field.
                 if ($prefix === null || ! str_starts_with($field, $prefix) || str_contains($field, '\\.')) {
                     $others[] = [$name, $field];
-                } elseif (self::becomesDate($name, $field, $prefix, $data)) {
+                } elseif (OwnItemReferences::hasMoreWildcards(substr($field, strlen($prefix)), $ruleKey) || self::becomesDate($name, $field, $prefix, $data)) {
                     return true;
                 }
             }
@@ -184,22 +185,32 @@ final class OutsideItemReferences
     }
 
     /**
+     * The rules of each rule key, with the key.
+     *
      * @param  array<string, mixed>  $groupRules
-     * @return iterable<array{0: string, 1: list<string>}>
+     * @return iterable<string, array{0: string, 1: list<string>}>
      */
     private static function ruleParts(array $groupRules): iterable
     {
-        foreach ($groupRules as $rule) {
-            if (is_object($rule) && method_exists($rule, 'compiledRules')) {
-                $rule = $rule->compiledRules();
+        foreach ($groupRules as $ruleKey => $rule) {
+            foreach (self::partsOf($rule) as $part) {
+                yield (string) $ruleKey => $part;
             }
+        }
+    }
 
-            // One part at a time, so an object in a rule list hides only itself.
-            // A part without parameters names no field.
-            foreach (is_array($rule) ? $rule : [$rule] as $part) {
-                if (! is_string($part) || str_contains($part, ':')) {
-                    yield from FieldLocalRules::parts(is_array($rule) ? [$part] : $part) ?? [];
-                }
+    /** @return iterable<array{0: string, 1: list<string>}> */
+    private static function partsOf(mixed $rule): iterable
+    {
+        if (is_object($rule) && method_exists($rule, 'compiledRules')) {
+            $rule = $rule->compiledRules();
+        }
+
+        // One part at a time, so an object in a rule list hides only itself.
+        // A part without parameters names no field.
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            if (! is_string($part) || str_contains($part, ':')) {
+                yield from FieldLocalRules::parts(is_array($rule) ? [$part] : $part) ?? [];
             }
         }
     }
