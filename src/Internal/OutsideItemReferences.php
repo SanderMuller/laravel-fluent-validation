@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rules\Unique;
 
 /**
  * Finds wildcard groups whose rules name a field that the per-item validator
@@ -14,7 +15,8 @@ use Illuminate\Support\Arr;
  * A path into another wildcard (`same:other.*.x`), and a sibling path whose
  * stripped name Laravel parses as a date (`after:items.*.now` becomes
  * `after:now`), also change meaning per item. Laravel throws for a path with
- * more wildcards than the rule key has. `in_array` always reads its path from
+ * more wildcards than the rule key has, and formats the parameters that
+ * {@see FormattedParameters} finds. `in_array` always reads its path from
  * the full data, and {@see OtherKeyReads} finds the fields whose rules have
  * another key. RuleSet validates such a group with full expansion.
  *
@@ -109,18 +111,23 @@ final class OutsideItemReferences
         $others = [];
 
         foreach (self::ruleParts($groupRules) as $ruleKey => [$name, $parameters]) {
-            if ($name === 'InArray') {
+            $fields = match (true) {
+                ! isset($fieldRules[$name]) => [],
+                isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) => array_slice($parameters, 0, 1),
+                default => $parameters,
+            };
+
+            if (self::onlyLaravelReads($name, $parameters, $fields)) {
                 return true;
             }
 
-            if (! isset($fieldRules[$name])) {
+            if ($fields === []) {
                 continue;
             }
 
             $parts[] = [$name, $parameters];
-            $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
 
-            foreach (array_slice($parameters, 0, $count) as $parameter) {
+            foreach ($fields as $parameter) {
                 $field = trim($parameter);
 
                 // The per-item rewrite strips the prefix of a dependent rule's
@@ -143,6 +150,16 @@ final class OutsideItemReferences
         }
 
         return false;
+    }
+
+    /**
+     * @param  list<string>  $parameters
+     * @param  list<string>  $fields  the parameters that name a field
+     */
+    private static function onlyLaravelReads(string $name, array $parameters, array $fields): bool
+    {
+        return $name === 'InArray'
+            || (($fields !== [] || $name === 'Unique') && FormattedParameters::exist(array_slice($parameters, count($fields)), $fields));
     }
 
     /**
@@ -209,7 +226,9 @@ final class OutsideItemReferences
         // One part at a time, so an object in a rule list hides only itself.
         // A part without parameters names no field.
         foreach (is_array($rule) ? $rule : [$rule] as $part) {
-            if (! is_string($part) || str_contains($part, ':')) {
+            if ($part instanceof Unique) {
+                yield from FieldLocalRules::parts([(string) $part]) ?? [];
+            } elseif (! is_string($part) || str_contains($part, ':')) {
                 yield from FieldLocalRules::parts(is_array($rule) ? [$part] : $part) ?? [];
             }
         }

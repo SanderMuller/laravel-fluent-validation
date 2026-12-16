@@ -36,6 +36,7 @@ return Architecture::define()
         'src/Internal/ExcludeConditionExtractor.php',
         'src/Internal/ExcludeRuleFinder.php',
         'src/Internal/ExcludeRuleParents.php',
+        'src/Internal/FormattedParameters.php',
         'src/PresenceConditionalReducer.php',
         'src/ValueConditionalReducer.php',
     ])
@@ -67,6 +68,7 @@ return Architecture::define()
             'src/Internal/LoopRules.php',
             'src/Internal/LoopDescendants.php',
             'src/Internal/ErrorOutsideItem.php',
+            'src/Internal/FormattedParameters.php',
             'src/Internal/ItemFieldRule.php',
             'src/Internal/ItemMessageSources.php',
             'src/Internal/ItemPath.php',

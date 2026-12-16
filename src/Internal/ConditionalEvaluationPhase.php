@@ -73,6 +73,11 @@ final class ConditionalEvaluationPhase
             if ($attributeRules !== $previousRules) {
                 $previousRules = $attributeRules;
                 $tuples = ExcludeConditionExtractor::extract($attributeRules);
+
+                // Laravel runs the rules of an attribute with a condition that only it can run.
+                if (array_filter($tuples, ExcludeConditionExtractor::isFormatted(...)) !== []) {
+                    $tuples = [];
+                }
             }
 
             if ($tuples !== []) {
@@ -251,7 +256,7 @@ final class ConditionalEvaluationPhase
         $values = array_slice($parameters, 1);
         $field = $parameters[0] ?? null;
 
-        if (! isset(self::PRESENCE_RULES[$name]) || ! is_string($field) || str_contains($field, '\\') || $values === [] || array_filter($values, is_string(...)) !== $values) {
+        if (! isset(self::PRESENCE_RULES[$name]) || ! is_string($field) || str_contains($field, '\\') || $values === [] || array_filter($values, is_string(...)) !== $values || FormattedParameters::exist($values, [$field])) {
             return null;
         }
 

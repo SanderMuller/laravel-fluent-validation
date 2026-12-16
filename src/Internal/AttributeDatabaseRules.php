@@ -8,7 +8,8 @@ use Illuminate\Validation\Rules\Unique;
 /**
  * Finds the `exists` and `unique` rules of an attribute for the batch: its
  * rule objects, and the rule objects that StringDatabaseRule reads from its
- * string rules.
+ * string rules. A `unique` rule that Laravel formats per attribute is left
+ * out, see {@see FormattedParameters}.
  *
  * @internal
  */
@@ -45,7 +46,7 @@ final class AttributeDatabaseRules
                 $rule = array_key_exists($rule, $parsed) ? $parsed[$rule] : ($parsed[$rule] = StringDatabaseRule::toRule($rule));
             }
 
-            if ($rule instanceof Exists || $rule instanceof Unique) {
+            if ($rule instanceof Exists || ($rule instanceof Unique && ! FormattedParameters::exist([(string) $rule]))) {
                 $databaseRules[] = $rule;
             }
         }

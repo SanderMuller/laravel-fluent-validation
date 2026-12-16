@@ -178,8 +178,9 @@ trait SelfValidates
             }
 
             // An escaped dot names a data key that holds a dot, which
-            // Arr::get() cannot read: the inner validator decides it.
-            if (str_contains($field, '\\')) {
+            // Arr::get() cannot read, and Laravel can throw for a `%`: the
+            // inner validator decides it.
+            if (strpbrk($field, '\\%') !== false) {
                 return false;
             }
 

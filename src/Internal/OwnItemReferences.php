@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 
 /**
  * A quick test before the exact one of {@see OutsideItemReferences}. It
@@ -13,6 +14,9 @@ use Illuminate\Support\Str;
  */
 final class OwnItemReferences
 {
+    /** @var array<string, string> the studly name per rule name, because the same few names come back for each field */
+    private static array $studlyNames = [];
+
     /**
      * Does each rule name no field, or one field by the wildcard path of the
      * item, with a rule key of its own? False also when only the exact test
@@ -31,7 +35,7 @@ final class OwnItemReferences
 
             foreach (is_array($rule) ? $rule : explode('|', $rule) as $part) {
                 // A rule without parameters names no field.
-                if ((is_string($part) ? str_contains($part, ':') : is_array($part)) && ! self::staysInItem($part, $prefix, $fieldRules, $groupRules, (string) $key)) {
+                if ((is_string($part) ? str_contains($part, ':') : is_array($part) || $part instanceof Unique) && ! self::staysInItem($part, $prefix, $fieldRules, $groupRules, (string) $key)) {
                     return false;
                 }
             }
@@ -52,22 +56,26 @@ final class OwnItemReferences
     }
 
     /**
-     * @param  string|array<array-key, mixed>  $part  a rule with parameters, as a string or a tuple
+     * @param  string|array<array-key, mixed>|Unique  $part  a rule with parameters, as a string, a tuple or an object
      * @param  array<string, int>  $fieldRules
      * @param  array<string, mixed>  $groupRules
      */
-    private static function staysInItem(string|array $part, string $prefix, array $fieldRules, array $groupRules, string $ruleKey): bool
+    private static function staysInItem(string|array|Unique $part, string $prefix, array $fieldRules, array $groupRules, string $ruleKey): bool
     {
+        if ($part instanceof Unique) {
+            return ! FormattedParameters::exist([(string) $part]);
+        }
+
         [$name, $field] = is_string($part) ? explode(':', $part, 2) : [$part[0] ?? null, $part[1] ?? null];
 
         if (! is_string($name)) {
             return false;
         }
 
-        $name = Str::studly(trim($name));
+        $name = self::$studlyNames[$name] ??= Str::studly(trim($name));
 
         if (! isset($fieldRules[$name])) {
-            return $name !== 'InArray';
+            return $name !== 'InArray' && ($name !== 'Unique' || ! FormattedParameters::exist((array) $part));
         }
 
         if (! is_string($field) || ! str_starts_with($field, $prefix) || isset(OutsideItemReferences::DATE_RULES[$name])) {
@@ -79,7 +87,23 @@ final class OwnItemReferences
 
         return isset($groupRules[$itemField])
             && (! str_contains($itemField, '*') || ! self::hasMoreWildcards($itemField, $ruleKey))
+            && ! self::isFormatted($part, $field, $itemField, $start)
             && (isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name])
                 || (is_string($part) ? ! str_contains($field, ',') : count($part) === 2));
+    }
+
+    /**
+     * @param  string|array<array-key, mixed>  $part
+     * @param  string  $field  with the values after it, when the part is a string
+     */
+    private static function isFormatted(string|array $part, string $field, string $itemField, int $start): bool
+    {
+        if (is_array($part)) {
+            return FormattedParameters::exist(array_slice($part, 2), [$itemField]);
+        }
+
+        // One call settles most strings.
+        return strpbrk(substr($field, $start), '*%') !== false
+            && FormattedParameters::exist([substr($field, $start + strlen($itemField))], [$itemField]);
     }
 }

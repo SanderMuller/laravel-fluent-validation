@@ -144,7 +144,7 @@ final class ExcludeConditionExtractor
         foreach (self::segments($ruleValue) as $segment) {
             $condition = self::parseSegment($segment, self::ACTIONS);
 
-            if ($condition !== null) {
+            if ($condition !== null && ! self::isFormatted($condition)) {
                 if ($other) {
                     return null;
                 }
@@ -162,7 +162,7 @@ final class ExcludeConditionExtractor
 
             $conditionalRule = self::parseSegment($segment, self::CONDITIONAL_RULES);
 
-            if ($conditionalRule === null) {
+            if ($conditionalRule === null || self::isFormatted($conditionalRule)) {
                 $other = true;
             } else {
                 $pending[] = $conditionalRule;
@@ -178,6 +178,18 @@ final class ExcludeConditionExtractor
         }
 
         return $conditions;
+    }
+
+    /**
+     * Can only Laravel run the condition, see {@see FormattedParameters}? It
+     * can throw, so it counts as a rule that can fail. The item engine does
+     * not get such a rule.
+     *
+     * @param  array{action: string, field: string, values: list<string>}  $condition
+     */
+    public static function isFormatted(array $condition): bool
+    {
+        return FormattedParameters::exist($condition['values'], [$condition['field']]);
     }
 
     /**

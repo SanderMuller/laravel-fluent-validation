@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Illuminate\Support\Str;
+use ValueError;
 
 /**
  * Replaces each `*` in the parameters of a dependent rule with the wildcard
@@ -46,7 +47,7 @@ final class DependentParameterKeys
                 $resolved[$attribute] = true;
                 $rule = $rules[$attribute];
 
-                if ((is_string($rule) && ! str_contains($rule, '*')) || preg_match($regex, $attribute, $keys) !== 1) {
+                if ((is_string($rule) && strpbrk($rule, '*%') === false) || preg_match($regex, $attribute, $keys) !== 1) {
                     continue;
                 }
 
@@ -71,7 +72,7 @@ final class DependentParameterKeys
     private static function resolveRule(mixed $rule, array $keys, array $dependentRules): mixed
     {
         if (is_string($rule)) {
-            if (! str_contains($rule, '*')) {
+            if (strpbrk($rule, '*%') === false) {
                 return $rule;
             }
 
@@ -90,7 +91,7 @@ final class DependentParameterKeys
                 $rule[$index] = self::resolveString($part, $keys, $dependentRules);
             } elseif (is_array($part) && isset($part[0]) && is_string($part[0]) && isset($dependentRules[Str::studly(trim($part[0]))])) {
                 // ['exclude_if', 'items.*.type', 'a'] => ['exclude_if', 'items.1.type', 'a']
-                $rule[$index] = array_map(static fn (mixed $parameter): mixed => is_string($parameter) ? self::replaceAsterisks($parameter, $keys) : $parameter, $part);
+                $rule[$index] = array_map(static fn (mixed $parameter): mixed => is_string($parameter) ? self::format($parameter, $keys) : $parameter, $part);
             }
         }
 
@@ -107,11 +108,11 @@ final class DependentParameterKeys
     {
         $pieces = explode(':', $rule, 2);
 
-        if (! isset($pieces[1]) || ! str_contains($pieces[1], '*') || ! isset($dependentRules[Str::studly(trim($pieces[0]))])) {
+        if (! isset($pieces[1]) || strpbrk($pieces[1], '*%') === false || ! isset($dependentRules[Str::studly(trim($pieces[0]))])) {
             return $rule;
         }
 
-        $parameters = array_map(static fn (?string $parameter): string => self::quote(self::replaceAsterisks($parameter ?? '', $keys)), self::parameters($pieces[1]));
+        $parameters = array_map(static fn (?string $parameter): string => self::quote(self::format($parameter ?? '', $keys)), self::parameters($pieces[1]));
 
         return $pieces[0] . ':' . implode(',', $parameters);
     }
@@ -133,6 +134,25 @@ final class DependentParameterKeys
     private static function quote(string $parameter): string
     {
         return strpbrk($parameter, ',"') === false ? $parameter : '"' . str_replace('"', '""', $parameter) . '"';
+    }
+
+    /**
+     * Laravel throws for a `%` that is no format, but only when it runs the
+     * rule. Here the rule may never run, so the `%` stays.
+     *
+     * @param  list<string>  $keys
+     */
+    private static function format(string $parameter, array $keys): string
+    {
+        if (! str_contains($parameter, '%')) {
+            return self::replaceAsterisks($parameter, $keys);
+        }
+
+        try {
+            return vsprintf(str_replace('*', '%s', $parameter), $keys);
+        } catch (ValueError) {
+            return self::replaceAsterisks($parameter, $keys);
+        }
     }
 
     /**
