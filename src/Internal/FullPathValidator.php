@@ -34,11 +34,13 @@ final class FullPathValidator
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
+     * @param  TopLevelResult|null  $topLevel  the result of the rules without a wildcard, when the engine started the validation, see {@see ContinuedValidator}
+     * @param  CustomRuleRuns  $runs  the custom rules that the engine ran
      * @return array<string, mixed>|null
      *
      * @throws ValidationException
      */
-    public static function validate(array $flatRules, Closure $prepare, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $excludeUnvalidatedArrayKeys): ?array
+    public static function validate(array $flatRules, Closure $prepare, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $excludeUnvalidatedArrayKeys, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): ?array
     {
         $base = ValidatorFacade::make([], []);
 
@@ -46,7 +48,7 @@ final class FullPathValidator
             return null;
         }
 
-        $validator = self::make($base, $prepare($data, $flatRules), array_keys($flatRules), $data, $messages, $attributes)
+        $validator = self::make($base, $prepare($data, $flatRules), array_keys($flatRules), $data, $messages, $attributes, $topLevel, $runs)
             ->stopOnFirstFailure($stopOnFirstFailure);
         RulesForData::set($validator, static fn (array $data): PreparedRules => $prepare($data, $flatRules));
         $validator->excludeUnvalidatedArrayKeys = $excludeUnvalidatedArrayKeys || $validator->excludeUnvalidatedArrayKeys;
@@ -62,7 +64,7 @@ final class FullPathValidator
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    private static function make(Validator $base, PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes): OptimizedValidator
+    private static function make(Validator $base, PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes, ?TopLevelResult $topLevel, CustomRuleRuns $runs): OptimizedValidator
     {
         $messages += $prepared->messages;
         $attributes += $prepared->attributes;
@@ -72,7 +74,9 @@ final class FullPathValidator
             $base = ValidatorFacade::make([], [], $messages, $attributes);
         }
 
-        $validator = new OptimizedValidator($base->getTranslator(), $data, [], $messages, $attributes);
+        $validator = $topLevel instanceof TopLevelResult
+            ? (new ContinuedValidator($base->getTranslator(), $data, [], $messages, $attributes))->continueFrom($topLevel, $runs)
+            : new OptimizedValidator($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
         FullPathRules::apply($validator, $prepared, $ruleKeys, $data);
 

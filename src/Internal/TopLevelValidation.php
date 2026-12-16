@@ -27,9 +27,10 @@ final class TopLevelValidation
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $compiled
+     * @param  CustomRuleRuns  $runs  gets the runs of the custom rules
      * @return array{0: array<string, mixed>|null, 1: array<string, mixed>}
      */
-    public static function fastValidated(ItemRuleCompiler $compiler, array $data, array $compiled): array
+    public static function fastValidated(ItemRuleCompiler $compiler, array $data, array $compiled, CustomRuleRuns $runs = new CustomRuleRuns()): array
     {
         foreach (array_keys($compiled) as $key) {
             // PHP stores a key such as '1' as an integer.
@@ -38,8 +39,7 @@ final class TopLevelValidation
             }
         }
 
-        $path = new ItemPath();
-        [$fastChecks, $slowRules] = $compiler->buildFastChecks($compiled, $path);
+        [$fastChecks, $slowRules] = $compiler->buildFastChecks($compiled, new ItemPath(runs: $runs));
 
         if ($slowRules !== [] || $fastChecks === []) {
             return [null, $compiled];
@@ -47,7 +47,7 @@ final class TopLevelValidation
 
         foreach ($fastChecks as $check) {
             if (! $check($data)) {
-                return [null, self::withErrorsOfRuns($compiled, $path)];
+                return [null, self::withErrorsOfRuns($compiled, $runs)];
             }
         }
 
@@ -58,7 +58,7 @@ final class TopLevelValidation
      * @param  array<string, mixed>  $rules
      * @return array<string, mixed>
      */
-    private static function withErrorsOfRuns(array $rules, ItemPath $path): array
+    private static function withErrorsOfRuns(array $rules, CustomRuleRuns $runs): array
     {
         foreach ($rules as $field => $rule) {
             if (! is_array($rule)) {
@@ -66,10 +66,8 @@ final class TopLevelValidation
             }
 
             foreach ($rule as $index => $part) {
-                $errors = $part instanceof ValidationRule ? $path->errors($part, (string) $field) : null;
-
-                if ($errors !== null) {
-                    $rule[$index] = new ItemFieldRule(InvokableValidationRule::make($part), (string) $field, $errors);
+                if ($part instanceof ValidationRule) {
+                    $rule[$index] = $runs->kept(InvokableValidationRule::make($part), (string) $field) ?? $part;
                 }
             }
 
@@ -80,18 +78,16 @@ final class TopLevelValidation
     }
 
     /**
-     * The validated data, the errors and the attributes an exclude rule
-     * removed. With stopOnFirstFailure a failure calls `$fail`, because
-     * Laravel then reports no wildcard error.
+     * With stopOnFirstFailure a failure calls `$fail`, because Laravel then
+     * reports no wildcard error.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  Closure(array<string, list<string>>): never  $fail  throws the errors
-     * @return array{0: array<string, mixed>, 1: array<string, list<string>>, 2: list<string>}
      */
-    public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure, Closure $fail): array
+    public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure, Closure $fail): TopLevelResult
     {
         $validator = Validator::make($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
 
@@ -99,7 +95,7 @@ final class TopLevelValidation
             /** @var array<string, mixed> $validated */
             $validated = $validator->validated();
 
-            return [$validated, [], self::excludedAttributes($validator)];
+            return new TopLevelResult($rules, $validated, excluded: self::excludedAttributes($validator));
         }
 
         /** @var array<string, list<string>> $errors */
@@ -109,7 +105,7 @@ final class TopLevelValidation
             $fail($errors);
         }
 
-        return [[], $errors, self::excludedAttributes($validator)];
+        return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator));
     }
 
     /**

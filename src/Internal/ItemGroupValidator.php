@@ -29,6 +29,7 @@ final readonly class ItemGroupValidator
         /** @var list<string> the item fields that a wildcard reference names */
         private array $references = [],
         private ?ItemMessageSources $sources = null,
+        private CustomRuleRuns $runs = new CustomRuleRuns(),
     ) {}
 
     /**
@@ -65,7 +66,7 @@ final readonly class ItemGroupValidator
         }
 
         $nestedParents = $this->nestedConditionParents($conditionalFields);
-        $itemValidator = new ItemValidator($this->compiler, $this->errors, $this->stopAt, $this->references, $this->sources);
+        $itemValidator = new ItemValidator($this->compiler, $this->errors, $this->stopAt, $this->references, $this->sources, $this->runs);
 
         if ($nestedParents === []) {
             return $itemValidator->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $conditionalFields, $excludedFields);
@@ -154,7 +155,7 @@ final readonly class ItemGroupValidator
             }
 
             if (! $validator instanceof BaseValidator) {
-                $validator = ItemValidator::makeMemoizingValidator($item, $split->nestedRules, $itemMessages, $itemAttributes);
+                $validator = ItemValidator::makeMemoizingValidator($item, $split->nestedRules, $itemMessages, $itemAttributes, $this->runs);
             } else {
                 // passes() does not reset the exclusions of the previous item.
                 (fn () => $this->excludeAttributes = [])->call($validator);
@@ -332,7 +333,7 @@ final readonly class ItemGroupValidator
      */
     private function validateWhole(int|string $index, array $itemData, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, ItemAttributeNames $names, array &$excludedFields, array &$errors): bool
     {
-        $validator = ItemValidator::makeMemoizingValidator($itemData, $itemRules, $itemMessages, $itemAttributes);
+        $validator = ItemValidator::makeMemoizingValidator($itemData, $itemRules, $itemMessages, $itemAttributes, $this->runs);
 
         $names->forItem($validator, $index, $itemData);
 

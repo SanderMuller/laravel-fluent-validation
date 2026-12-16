@@ -78,13 +78,14 @@ final class ItemRulePlan
      * @param  array<string, mixed>  $itemRules
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
+     * @param  CustomRuleRuns  $runs  gets the runs of the custom rules; a kept plan has no such rule
      */
-    public static function for(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar): self
+    public static function for(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar, CustomRuleRuns $runs = new CustomRuleRuns()): self
     {
         $key = self::cacheKey($itemRules, $conditionalFields, $itemMessages, $isScalar);
 
         if ($key === null) {
-            return self::build($compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar);
+            return self::build($compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $runs);
         }
 
         if (! isset(self::$plans[$key]) && count(self::$plans) >= self::PLANS_MAX) {
@@ -92,7 +93,7 @@ final class ItemRulePlan
         }
 
         if (! isset(self::$plans[$key])) {
-            self::$plans[$key] = self::build($compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar);
+            self::$plans[$key] = self::build($compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, new CustomRuleRuns());
             self::$plans[$key]->kept = true;
         }
 
@@ -262,11 +263,11 @@ final class ItemRulePlan
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
      */
-    private static function build(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar): self
+    private static function build(ItemRuleCompiler $compiler, array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar, CustomRuleRuns $runs): self
     {
         $itemRules = PlainRuleJoiner::joinAll($itemRules, $conditionalFields);
         $siblingFields = PresenceConditionalReducer::fields($itemRules) + ValueConditionalReducer::fields($itemRules);
-        $path = new ItemPath($isScalar);
+        $path = new ItemPath($isScalar, $runs);
         [$fastChecks, $slowRules] = $compiler->buildFastChecks($itemRules, $path);
         $passChecks = $compiler->passChecks($itemRules, $fastChecks);
 

@@ -7,20 +7,18 @@ use Illuminate\Validation\InvokableValidationRule;
 /**
  * Runs a custom rule object on a field of a wildcard item with the full path
  * of the field, such as `items.0.end`. The item's validator knows only `end`.
- * When a fast check already ran the rule on the field, it gives the errors
- * of that run instead, once.
+ * When the rule already ran on the field, it gives the errors of that run
+ * instead. When code runs the validator again, the rule runs again.
  *
- * @internal Implementation detail of `MemoizingValidator` and `TopLevelValidation`.
- *
- * @phpstan-import-type RuleErrors from ItemPath
+ * @internal Implementation detail of `CustomRuleRuns`.
  */
 final class ItemFieldRule extends InvokableValidationRule
 {
     /**
      * @param  string  $path  the full path of the field
-     * @param  RuleErrors|null  $errors  {@see ItemPath::errors()}
+     * @param  CustomRuleRuns|null  $runs  null after the first run
      */
-    public function __construct(InvokableValidationRule $rule, private readonly string $path, private ?array $errors = null)
+    public function __construct(InvokableValidationRule $rule, private readonly string $path, private ?CustomRuleRuns $runs)
     {
         parent::__construct($rule->invokable());
     }
@@ -31,21 +29,13 @@ final class ItemFieldRule extends InvokableValidationRule
      */
     public function passes($attribute, $value): bool
     {
-        if ($this->errors === null) {
+        if (! $this->runs instanceof CustomRuleRuns) {
             return parent::passes($this->path, $value);
         }
 
-        $this->failed = $this->errors !== [];
-
-        foreach ($this->errors as [$key, $message]) {
-            if ($key === null) {
-                $this->messages[] = $message->toString();
-            } else {
-                $this->messages[$key] = $message->toString();
-            }
-        }
-
-        $this->errors = null;
+        $this->messages = $this->runs->messages($this->invokable, $this->path, $value);
+        $this->failed = $this->messages !== [];
+        $this->runs = null;
 
         return ! $this->failed;
     }

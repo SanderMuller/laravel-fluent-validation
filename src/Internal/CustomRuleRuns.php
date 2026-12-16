@@ -1,0 +1,105 @@
+<?php declare(strict_types=1);
+
+namespace SanderMuller\FluentValidation\Internal;
+
+use Closure;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Translation\PotentiallyTranslatedString;
+use Illuminate\Validation\ClosureValidationRule;
+use Illuminate\Validation\InvokableValidationRule;
+use Stringable;
+
+/**
+ * The custom rules that ran in one validation of `RuleSet`, with their
+ * errors. More than one validator can need the result of a rule: the fast
+ * check of an item, Laravel's validator of that item, and the validator of
+ * the expanded rules. A rule runs once for a field, because a second run can
+ * give another result, for example for a rule that uses up a token.
+ *
+ * @internal Implementation detail of `RuleSet`.
+ */
+final class CustomRuleRuns
+{
+    /** @var array<int, array<string, array<array-key, string>>> the messages by id of the rule and full path of the field, keyed as Laravel's rule classes key them */
+    private array $messages = [];
+
+    /**
+     * The messages of a custom rule for a field, empty when the value passes.
+     *
+     * @param  ValidationRule|callable-object  $rule
+     * @param  string  $path  the full path of the field
+     * @return array<array-key, string>
+     */
+    public function messages(object $rule, string $path, mixed $value): array
+    {
+        return $this->messages[spl_object_id($rule)][$path] ??= $this->run($rule, $path, $value);
+    }
+
+    /**
+     * Laravel's rule, as one that gives the errors of the run for this field,
+     * or null when it did not run.
+     */
+    public function kept(object $rule, string $path): ClosureValidationRule|InvokableValidationRule|null
+    {
+        $custom = match (true) {
+            $rule instanceof ClosureValidationRule => $rule->callback,
+            $rule instanceof InvokableValidationRule => $rule->invokable(),
+            default => null,
+        };
+
+        return $custom !== null && isset($this->messages[spl_object_id($custom)][$path]) ? $this->once($rule, $path) : null;
+    }
+
+    /**
+     * Laravel's rule, as one that runs once for this field and gets the full
+     * path of the field, or null for a rule of another class.
+     */
+    public function once(object $rule, string $path): ClosureValidationRule|InvokableValidationRule|null
+    {
+        if ($rule instanceof ClosureValidationRule) {
+            $callback = $rule->callback;
+
+            return new ClosureValidationRule(function (string $attribute, mixed $value, Closure $fail) use ($callback, $path): void {
+                foreach ($this->messages($callback, $path, $value) as $key => $message) {
+                    is_string($key) ? $fail($key, $message) : $fail($message);
+                }
+            });
+        }
+
+        return $rule instanceof InvokableValidationRule ? new ItemFieldRule($rule, $path, $this) : null;
+    }
+
+    /**
+     * @param  ValidationRule|callable-object  $rule
+     * @return array<array-key, string>
+     */
+    private function run(object $rule, string $path, mixed $value): array
+    {
+        $errors = [];
+
+        // Laravel also takes a number or an object with text as the message.
+        $fail = static function (string|int|float|Stringable $attribute, string|int|float|Stringable|null $message = null) use (&$errors): PotentiallyTranslatedString {
+            $error = new PotentiallyTranslatedString((string) ($message ?? $attribute), Container::getInstance()->make(Translator::class));
+            // With one argument, that is the message for the field itself.
+            $errors[] = [$message === null ? null : (string) $attribute, $error];
+
+            return $error;
+        };
+
+        $rule instanceof ValidationRule ? $rule->validate($path, $value, $fail) : $rule($path, $value, $fail);
+
+        $messages = [];
+
+        foreach ($errors as [$key, $error]) {
+            if ($key === null) {
+                $messages[] = $error->toString();
+            } else {
+                $messages[$key] = $error->toString();
+            }
+        }
+
+        return $messages;
+    }
+}

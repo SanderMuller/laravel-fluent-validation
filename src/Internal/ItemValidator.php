@@ -31,6 +31,7 @@ final readonly class ItemValidator
         /** @var list<string> the item fields that a wildcard reference names */
         private array $references = [],
         private ?ItemMessageSources $sources = null,
+        private CustomRuleRuns $runs = new CustomRuleRuns(),
     ) {}
 
     /**
@@ -44,7 +45,7 @@ final readonly class ItemValidator
      */
     public function validate(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array $conditionalFields, array &$excludedFields = []): array
     {
-        $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar);
+        $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $this->runs);
         $itemRules = $plan->itemRules;
         $plan->path->parent = $parent;
         $siblingFields = $plan->siblingFields;
@@ -68,7 +69,7 @@ final readonly class ItemValidator
             $batchVerifier = $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar);
         }
 
-        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier, $plan->path);
+        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier, $this->runs);
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {
@@ -194,8 +195,9 @@ final readonly class ItemValidator
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
+     * @param  CustomRuleRuns  $runs  gets the runs of the custom rules, and has those of the fast checks
      */
-    public static function makeMemoizingValidator(array $data, array $rules, array $messages, array $attributes): MemoizingValidator
+    public static function makeMemoizingValidator(array $data, array $rules, array $messages, array $attributes, CustomRuleRuns $runs): MemoizingValidator
     {
         $base = Validator::make($data, $rules, $messages, $attributes);
 
@@ -204,6 +206,7 @@ final readonly class ItemValidator
         $memoizing = new MemoizingValidator($base->getTranslator(), $data, [], $messages, $attributes);
 
         ValidatorStateCopier::copy($base, $memoizing);
+        $memoizing->setCustomRuleRuns($runs);
 
         return $memoizing;
     }

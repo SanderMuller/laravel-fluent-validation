@@ -42,12 +42,21 @@ final readonly class WholeDataRules
         $this->extensions = $extensions;
     }
 
-    /** Does the rule of a field hold one? */
+    /**
+     * Does the rule of a field hold one? A list that holds one object twice
+     * counts too: Laravel runs it twice, and the engine once for a field.
+     */
     public function existIn(mixed $rule): bool
     {
+        $objects = [];
+
         foreach ($this->parts($rule) as $part) {
-            if (is_object($part) ? $this->getsMoreThanValue($part) : $this->isExtension($part)) {
+            if (is_object($part) ? in_array($part, $objects, true) || $this->getsMoreThanValue($part) : $this->isExtension($part)) {
                 return true;
+            }
+
+            if (is_object($part)) {
+                $objects[] = $part;
             }
         }
 

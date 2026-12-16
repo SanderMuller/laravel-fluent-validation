@@ -19,7 +19,7 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  *
  * An item that fails goes to Laravel for its messages. Laravel then takes
  * the errors of an object that ran here, and does not run it again, see
- * {@see ItemPath}.
+ * {@see CustomRuleRuns}.
  *
  * Objects that read the validator or its data (`DataAwareRule`,
  * `ValidatorAwareRule`) and implicit rules (an `implicit` property, as

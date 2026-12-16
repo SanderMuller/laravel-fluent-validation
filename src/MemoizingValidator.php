@@ -7,16 +7,13 @@ use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Translation\Translator;
-use Illuminate\Validation\ClosureValidationRule;
-use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\ValidationData;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\DataFreeExplode;
 use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
-use SanderMuller\FluentValidation\Internal\ItemFieldRule;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
-use SanderMuller\FluentValidation\Internal\ItemPath;
 use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
 
 /**
@@ -101,8 +98,8 @@ class MemoizingValidator extends Validator
      */
     private ?Closure $placeholderAttribute = null;
 
-    /** The item that the fast checks ran custom rules on. */
-    private ?ItemPath $itemPath = null;
+    /** The runs of the custom rules in this validation of `RuleSet`. */
+    private ?CustomRuleRuns $customRuleRuns = null;
 
     /** The attribute whose message getMessage() looks up. */
     private ?string $messageAttribute = null;
@@ -509,7 +506,7 @@ class MemoizingValidator extends Validator
             return $validatable;
         }
 
-        $itemRule = $this->withItemPath($rule, ($this->placeholderAttribute)($attribute));
+        $itemRule = $this->customRuleRuns?->once($rule, ($this->placeholderAttribute)($attribute));
 
         if ($itemRule === null) {
             return true;
@@ -524,17 +521,6 @@ class MemoizingValidator extends Validator
         return false;
     }
 
-    private function withItemPath(object $rule, string $path): InvokableValidationRule|ClosureValidationRule|null
-    {
-        if ($rule instanceof ClosureValidationRule) {
-            $callback = $rule->callback;
-
-            return new ClosureValidationRule(static fn (string $attribute, mixed $value, Closure $fail): mixed => $callback($path, $value, $fail));
-        }
-
-        return $rule instanceof InvokableValidationRule ? new ItemFieldRule($rule, $path, $this->itemPath?->errors($rule->invokable(), $path)) : null;
-    }
-
     /**
      * @internal Set by the per-item path of `RuleSet`.
      *
@@ -546,9 +532,9 @@ class MemoizingValidator extends Validator
     }
 
     /** @internal Set by the per-item path of `RuleSet`. */
-    public function setItemPath(ItemPath $itemPath): void
+    public function setCustomRuleRuns(CustomRuleRuns $runs): void
     {
-        $this->itemPath = $itemPath;
+        $this->customRuleRuns = $runs;
     }
 
     /** @internal Set by the per-item path of `RuleSet`. */

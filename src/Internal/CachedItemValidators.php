@@ -29,7 +29,7 @@ final class CachedItemValidators
         private readonly array $messages,
         private readonly array $attributes,
         private readonly ?PrecomputedPresenceVerifier $verifier,
-        private readonly ItemPath $path,
+        private readonly CustomRuleRuns $runs,
     ) {}
 
     /**
@@ -48,8 +48,7 @@ final class CachedItemValidators
         if ($validator instanceof BaseValidator) {
             $validator->setData($itemData);
         } else {
-            $validator = $this->validators[$key] = ItemValidator::makeMemoizingValidator($itemData, $rules, $this->messages, $this->attributes);
-            $validator->setItemPath($this->path);
+            $validator = $this->validators[$key] = ItemValidator::makeMemoizingValidator($itemData, $rules, $this->messages, $this->attributes, $this->runs);
 
             if ($this->verifier instanceof PrecomputedPresenceVerifier) {
                 $validator->setPresenceVerifier($this->verifier);

@@ -66,8 +66,9 @@ final class RuleSetFirstGate
 
         foreach ($compiledRules as $key => $rule) {
             $key = (string) $key;
+            $parts = self::parts($rule);
 
-            if (! self::allowsKey($key) || ! self::allowsRule($rule) || $wholeDataRules->holdsApplicationCode($rule) || (str_contains($key, '*') && self::namesTopLevelField($rule, $fieldLocalRules, $compiledRules))) {
+            if (! self::allowsKey($key) || ! self::allowsParts($parts) || $wholeDataRules->holdsApplicationCode($rule) || (str_contains($key, '*') && self::namesTopLevelField($parts, $fieldLocalRules, $compiledRules))) {
                 return false;
             }
         }
@@ -84,16 +85,17 @@ final class RuleSetFirstGate
         return (! str_contains($key, '*') || str_contains($key, '.*')) && ! str_contains($key, '\\');
     }
 
-    private static function allowsRule(mixed $rule): bool
+    /**
+     * @param  list<array{0: string, 1: mixed}>  $parts  {@see parts()}
+     */
+    private static function allowsParts(array $parts): bool
     {
         $other = false;
 
-        foreach (self::parts($rule) as $part) {
-            if ($part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
+        foreach ($parts as [$name, $part]) {
+            if (is_object($part) && ($part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique)) {
                 return false;
             }
-
-            $name = self::name($part);
 
             if ($name === 'exists' || $name === 'unique') {
                 return false;
@@ -114,39 +116,28 @@ final class RuleSetFirstGate
     }
 
     /**
+     * @param  list<array{0: string, 1: mixed}>  $parts  {@see parts()}
      * @param  array<array-key, mixed>  $compiledRules
      */
-    private static function namesTopLevelField(mixed $rule, FieldLocalRules $fieldLocalRules, array $compiledRules): bool
+    private static function namesTopLevelField(array $parts, FieldLocalRules $fieldLocalRules, array $compiledRules): bool
     {
-        $reads = [];
-        $fromString = [];
-
-        foreach (self::parts($rule) as $object) {
-            $parts = self::asLaravelReads($object);
-
-            if ($parts === null) {
-                return true;
-            }
-
-            foreach ($parts as $part) {
-                $reads[] = $part;
-                $fromString[] = is_string($object);
-            }
-        }
-
-        $format = self::dateFormat($reads);
-
-        foreach ($reads as $index => $part) {
-            $isDateRule = isset(self::DATE_RULES[self::name($part)]);
-
+        foreach ($parts as [$name, $rule]) {
             // RuleSet reads a bare name in a string rule as Laravel does, see OutsideItemReferences.
-            if ($fromString[$index] && ! $isDateRule) {
+            if (is_string($rule) && ! isset(self::DATE_RULES[$name])) {
                 continue;
             }
 
-            foreach ($fieldLocalRules->references([$part]) as $field) {
-                if (! str_contains($field, '*') && (! $isDateRule || ! self::isLiteralDate($field, $format, $compiledRules))) {
-                    return true;
+            $reads = self::asLaravelReads($rule);
+
+            if ($reads === null) {
+                return true;
+            }
+
+            foreach ($reads as $read) {
+                foreach ($fieldLocalRules->references([$read]) as $field) {
+                    if (! str_contains($field, '*') && (! isset(self::DATE_RULES[self::name($read)]) || ! self::isLiteralDate($field, self::dateFormat($parts), $compiledRules))) {
+                        return true;
+                    }
                 }
             }
         }
@@ -182,20 +173,22 @@ final class RuleSetFirstGate
     /**
      * The first `date_format` parameter, as Laravel's `getDateFormat()` reads it.
      *
-     * @param  list<mixed>  $reads
+     * @param  list<array{0: string, 1: mixed}>  $parts  {@see parts()}
      */
-    private static function dateFormat(array $reads): ?string
+    private static function dateFormat(array $parts): ?string
     {
-        foreach ($reads as $part) {
-            if (self::name($part) !== 'date_format') {
-                continue;
-            }
+        foreach ($parts as [, $rule]) {
+            foreach (self::asLaravelReads($rule) ?? [] as $read) {
+                if (self::name($read) !== 'date_format') {
+                    continue;
+                }
 
-            if (is_string($part)) {
-                return str_getcsv(explode(':', $part, 2)[1] ?? '', escape: '\\')[0];
-            }
+                if (is_string($read)) {
+                    return str_getcsv(explode(':', $read, 2)[1] ?? '', escape: '\\')[0];
+                }
 
-            return is_array($part) && is_string($part[1] ?? null) ? $part[1] : null;
+                return is_array($read) && is_string($read[1] ?? null) ? $read[1] : null;
+            }
         }
 
         return null;
@@ -245,7 +238,9 @@ final class RuleSetFirstGate
     }
 
     /**
-     * @return list<mixed>
+     * The name and the rule of each part, with an empty name for an object.
+     *
+     * @return list<array{0: string, 1: mixed}>
      */
     private static function parts(mixed $rule): array
     {
@@ -253,7 +248,9 @@ final class RuleSetFirstGate
 
         foreach (is_array($rule) ? $rule : [$rule] as $part) {
             // Splitting a regex on `|` only gives names that are no exclude rule.
-            array_push($parts, ...(is_string($part) ? explode('|', $part) : [$part]));
+            foreach (is_string($part) ? explode('|', $part) : [$part] as $single) {
+                $parts[] = [self::name($single), $single];
+            }
         }
 
         return $parts;
