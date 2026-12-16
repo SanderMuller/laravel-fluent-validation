@@ -3,7 +3,6 @@
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -128,29 +127,6 @@ function attributeReadingRules(): array
     ];
 }
 
-/**
- * assertEntryPointParity() without a FluentValidator, which does not know the
- * extensions of the factory.
- *
- * @param  array<string, mixed>  $rules
- * @param  array<string, mixed>  $data
- */
-function assertExtensionParity(array $rules, array $data, bool $passes): void
-{
-    $native = validator($data, $rules);
-    $expected = $native->passes() ? $native->validated() : $native->errors()->toArray();
-    $outcome = static fn (FormRequest $request): array => validationOutcome(static function () use ($request): array {
-        $request->validateResolved();
-
-        return (array) $request->validated();
-    });
-
-    expect($native->passes())->toBe($passes)
-        ->and(validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data)))->toBe($expected)
-        ->and($outcome(createFormRequest($rules, $data)))->toBe($expected)
-        ->and($outcome(createFormRequestWithHook($rules, $data)))->toBe($expected);
-}
-
 it('gives a custom rule the full path of a wildcard field', function (string $rule, array $rules, array $data): void {
     $custom = attributeReadingRules()[$rule];
     $rules = stringKeyed(array_map(static fn (mixed $fieldRules): mixed => is_array($fieldRules) ? [...$fieldRules, $custom()] : $fieldRules, $rules));
@@ -243,8 +219,8 @@ it('gives an extension on a wildcard field the full path and all of the data', f
     Validator::extendDependent('above', static fn (string $attribute, mixed $value, array $parameters, BaseValidator $validator): bool => $value > data_get($validator->getData(), is_string($parameters[0]) ? $parameters[0] : '') && $value < ($validator->getData()['max'] ?? 0), 'The :attribute is not above.');
     $data = ['max' => $max, 'items' => [3 => ['start' => 1, 'end' => 5], 4 => ['start' => 2, 'end' => 4]]];
 
-    assertExtensionParity(['items' => 'array', 'items.*.end' => $rule], $data, $passes);
-    assertExtensionParity(['items' => 'array', 'items.*.end' => explode('|', $rule)], $data, $passes);
+    assertEntryPointParity(['items' => 'array', 'items.*.end' => $rule], $data, $passes);
+    assertEntryPointParity(['items' => 'array', 'items.*.end' => explode('|', $rule)], $data, $passes);
 })->with([
     'extend' => ['below_max'],
     'extend in studly case' => ['required|BelowMax'],
@@ -258,8 +234,8 @@ it('gives an extension on a wildcard field the full path and all of the data', f
 it('gives an extension the index of the item', function (): void {
     Validator::extend('not_first', static fn (string $attribute): bool => ! str_contains($attribute, '.0.'), 'The :attribute is the first one.');
 
-    assertExtensionParity(['items' => 'array', 'items.*.f' => 'string|not_first'], ['items' => [['f' => 'a'], ['f' => 'b']]], passes: false);
-    assertExtensionParity(['items' => 'array', 'items.*.f' => 'string|not_first'], ['items' => [1 => ['f' => 'a'], 2 => ['f' => 'b']]], passes: true);
+    assertEntryPointParity(['items' => 'array', 'items.*.f' => 'string|not_first'], ['items' => [['f' => 'a'], ['f' => 'b']]], passes: false);
+    assertEntryPointParity(['items' => 'array', 'items.*.f' => 'string|not_first'], ['items' => [1 => ['f' => 'a'], 2 => ['f' => 'b']]], passes: true);
 });
 
 it('keeps the error that a custom rule puts on another field', function (array $rule): void {

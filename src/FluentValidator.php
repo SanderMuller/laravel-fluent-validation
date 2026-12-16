@@ -9,6 +9,7 @@ use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
 use SanderMuller\FluentValidation\Internal\ReferencedAttributes;
 use SanderMuller\FluentValidation\Internal\RulesForData;
+use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 
 /**
  * Base class for custom Validators that use FluentRules.
@@ -66,6 +67,7 @@ abstract class FluentValidator extends OptimizedValidator
             $attributes + $prepared->attributes,
         );
 
+        ValidatorStateCopier::addFactorySetup($this);
         OptimizedRules::set($this, $preparedRules);
 
         $this->withFastChecks(...$fastCheckMaps)

@@ -3,6 +3,9 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
+use Illuminate\Container\Container;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
+use Illuminate\Validation\Factory;
 use Illuminate\Validation\Validator;
 use ReflectionFunction;
 use ReflectionObject;
@@ -97,6 +100,34 @@ final class ValidatorStateCopier
                 $reflected->setValue($to, $value);
             }
         }
+    }
+
+    /**
+     * Gives a validator that the application makes with `new` the container,
+     * and the extensions, replacers and fallback messages of the factory, as
+     * the factory does for the validators it makes. The ones that the class of
+     * the validator declares win. A custom resolver does not run: it makes
+     * another validator.
+     */
+    public static function addFactorySetup(Validator $validator): void
+    {
+        $validator->setContainer(Container::getInstance());
+
+        $factory = ValidatorFacade::getFacadeRoot();
+
+        if (! $factory instanceof Factory) {
+            return;
+        }
+
+        [$extensions, $replacers, $messages] = [$validator->extensions, $validator->replacers, $validator->fallbackMessages];
+
+        (function () use ($validator): void {
+            $this->addExtensions($validator);
+        })->call($factory);
+
+        $validator->extensions = $extensions + $validator->extensions;
+        $validator->replacers = $replacers + $validator->replacers;
+        $validator->fallbackMessages = $messages + $validator->fallbackMessages;
     }
 
     /**
