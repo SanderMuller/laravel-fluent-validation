@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
+use ReflectionProperty;
 
 /**
  * Fast checks and the validators of the package act as Laravel's validator
@@ -68,12 +69,37 @@ final class LaravelValidatorClass
     {
         $factory = ValidatorFacade::getFacadeRoot();
 
-        if ($factory instanceof Factory && $factory::class === Factory::class && (fn (): mixed => $this->resolver)->call($factory) === null) {
+        if ($factory instanceof Factory && self::hasNoResolver($factory)) {
             return true;
         }
 
         $validator = ValidatorFacade::make([], []);
 
         return $validator instanceof Validator && self::is($validator);
+    }
+
+    /**
+     * The names of the rules that `Validator::extend()`, `extendImplicit()`
+     * and `extendDependent()` added, as the application wrote them. A
+     * resolver can add more to the validator.
+     *
+     * @return list<string>
+     */
+    public static function extensionNames(): array
+    {
+        $factory = ValidatorFacade::getFacadeRoot();
+
+        if ($factory instanceof Factory && self::hasNoResolver($factory)) {
+            return (fn (): array => array_map(strval(...), array_keys($this->extensions + $this->implicitExtensions + $this->dependentExtensions)))->call($factory);
+        }
+
+        $validator = ValidatorFacade::make([], []);
+
+        return $validator instanceof Validator ? array_map(strval(...), array_keys($validator->extensions)) : [];
+    }
+
+    private static function hasNoResolver(Factory $factory): bool
+    {
+        return $factory::class === Factory::class && (new ReflectionProperty(Factory::class, 'resolver'))->getValue($factory) === null;
     }
 }

@@ -206,9 +206,11 @@ final class WildcardGroupPasses
         // Nested wildcards (chapters.*.title) are fine — the per-item validator
         // handles them within each item's scope. So is an exclude rule, unless a
         // rule that can fail comes before it: only Laravel runs those in order.
-        // The closure of Rule::forEach() reads the full path and data.
+        // The closure of Rule::forEach() and the WholeDataRules read all of the data.
+        $wholeDataRules = new WholeDataRules();
+
         foreach ($compiledRules as $compiledRule) {
-            if ($compiledRule instanceof CompilableRules) {
+            if ($compiledRule instanceof CompilableRules || $wholeDataRules->existIn($compiledRule)) {
                 return true;
             }
 

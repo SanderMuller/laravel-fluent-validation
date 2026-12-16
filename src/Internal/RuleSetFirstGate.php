@@ -27,8 +27,11 @@ use Stringable;
  *
  * - RuleSet removes an excluded field before its rules run. Laravel runs the
  *   rules that come before the exclude rule, and they can add an error.
- * - A rule object that reads the data or the validator can see other data in
- *   RuleSet's per-item validator.
+ * - A rule object that reads the validator can see other rules in RuleSet,
+ *   which validates the top-level fields and the items apart.
+ * - RuleSet expands all the rules for a wildcard rule that can read all of
+ *   the data, see {@see WholeDataRules}. That is the work of the full path,
+ *   but without its fast checks.
  * - A database rule would run its query twice when the request fails: once
  *   in RuleSet and once on the full path. So would the closure of
  *   `Rule::forEach()`, which can also return each rule above.
@@ -60,11 +63,12 @@ final class RuleSetFirstGate
     public static function allows(array $compiledRules): bool
     {
         $fieldLocalRules = new FieldLocalRules();
+        $wholeDataRules = new WholeDataRules();
 
         foreach ($compiledRules as $key => $rule) {
             $key = (string) $key;
 
-            if (! self::allowsKey($key) || ! self::allowsRule($rule) || (str_contains($key, '*') && self::namesTopLevelField($rule, $fieldLocalRules, $compiledRules))) {
+            if (! self::allowsKey($key) || ! self::allowsRule($rule) || (str_contains($key, '*') && ($wholeDataRules->existIn($rule) || self::namesTopLevelField($rule, $fieldLocalRules, $compiledRules)))) {
                 return false;
             }
         }

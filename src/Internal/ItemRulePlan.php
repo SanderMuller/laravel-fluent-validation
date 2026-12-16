@@ -71,6 +71,7 @@ final class ItemRulePlan
         public readonly array $slowRules,
         public readonly Closure $laravelFields,
         public readonly array $rulesBelow,
+        public readonly ItemPath $path,
     ) {}
 
     /**
@@ -167,7 +168,7 @@ final class ItemRulePlan
      */
     private function withChecks(array $rules): array
     {
-        [$fastChecks, $slowRules] = $this->compiler->buildFastChecks($rules);
+        [$fastChecks, $slowRules] = $this->compiler->buildFastChecks($rules, $this->path);
 
         return [$rules, $fastChecks, $slowRules, WildcardValidatedData::excludedTree(array_diff_key($this->conditionalFields, $rules)), $this->passAllOf($rules, $fastChecks)];
     }
@@ -265,7 +266,8 @@ final class ItemRulePlan
     {
         $itemRules = PlainRuleJoiner::joinAll($itemRules, $conditionalFields);
         $siblingFields = PresenceConditionalReducer::fields($itemRules) + ValueConditionalReducer::fields($itemRules);
-        [$fastChecks, $slowRules] = $compiler->buildFastChecks($itemRules);
+        $path = new ItemPath($isScalar);
+        [$fastChecks, $slowRules] = $compiler->buildFastChecks($itemRules, $path);
         $passChecks = $compiler->passChecks($itemRules, $fastChecks);
 
         return new self(
@@ -279,6 +281,7 @@ final class ItemRulePlan
             $slowRules,
             self::laravelFieldFilter($isScalar, $itemRules, $fastChecks, $passChecks),
             ItemRuleCompiler::rulesBelow($itemRules, $conditionalFields),
+            $path,
         );
     }
 

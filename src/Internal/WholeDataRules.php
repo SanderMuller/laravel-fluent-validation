@@ -1,0 +1,106 @@
+<?php declare(strict_types=1);
+
+namespace SanderMuller\FluentValidation\Internal;
+
+use Closure;
+use Illuminate\Contracts\Validation\DataAwareRule;
+use Illuminate\Contracts\Validation\ValidatorAwareRule;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Email;
+use Illuminate\Validation\Rules\File;
+use Illuminate\Validation\Rules\Password;
+use ReflectionFunction;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
+
+/**
+ * Finds the rules of the application that can read more than the attribute
+ * and the value. The validator of one wildcard item has only the data and
+ * the rules of the item, so a wildcard rule set with such a rule needs the
+ * validator of the expanded rules.
+ *
+ * That is a rule object that gets the data or the validator, a closure that
+ * takes the validator as its fourth argument, and a rule of
+ * `Validator::extend()`, which always gets it. An older rule class, with a
+ * passes() method, counts too: the validator of an item cannot give it the
+ * full path of its field.
+ *
+ * @internal Implementation detail of `WildcardGroupPasses` and `RuleSetFirstGate`.
+ */
+final readonly class WholeDataRules
+{
+    /** @var array<string, true> the studly names of the rules of `Validator::extend()` */
+    private array $extensions;
+
+    public function __construct()
+    {
+        $extensions = [];
+
+        foreach (LaravelValidatorClass::extensionNames() as $name) {
+            $extensions[Str::studly($name)] = true;
+        }
+
+        $this->extensions = $extensions;
+    }
+
+    /** Does the rule of a field hold one? */
+    public function existIn(mixed $rule): bool
+    {
+        if (is_string($rule)) {
+            $rule = $this->extensions === [] ? [] : explode('|', $rule);
+        }
+
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            if (is_object($part) ? $this->getsMoreThanValue($part) : $this->isExtension($part)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Is the rule a class of Laravel itself? The name of an anonymous
+     * subclass starts with the name of its parent.
+     */
+    private function isLaravelRule(object $rule): bool
+    {
+        return str_starts_with($rule::class, 'Illuminate\\Validation\\Rules\\') && ! str_contains($rule::class, '@anonymous');
+    }
+
+    private function getsMoreThanValue(object $rule): bool
+    {
+        if ($rule instanceof Closure) {
+            $function = new ReflectionFunction($rule);
+
+            return $function->getNumberOfParameters() > 3 || $function->isVariadic();
+        }
+
+        if (! $this->isLaravelRule($rule)) {
+            return $rule instanceof DataAwareRule || $rule instanceof ValidatorAwareRule || method_exists($rule, 'passes');
+        }
+
+        // Laravel runs the rules of their rules() method in a validator of their own, which does not know the path of the item.
+        return ($rule instanceof Email || $rule instanceof File || $rule instanceof Password)
+            && $this->holdCustomRule((fn (): array => $this->customRules)->call($rule));
+    }
+
+    /** @param  array<array-key, mixed>  $rules */
+    private function holdCustomRule(array $rules): bool
+    {
+        foreach ($rules as $rule) {
+            if (is_object($rule) ? ! $this->isLaravelRule($rule) || $this->getsMoreThanValue($rule) : $this->isExtension($rule)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  mixed  $rule  one rule: `name:a,b` or `['name', 'a', 'b']` */
+    private function isExtension(mixed $rule): bool
+    {
+        $name = is_array($rule) ? $rule[0] ?? null : $rule;
+
+        return $this->extensions !== [] && is_string($name) && isset($this->extensions[Str::studly(trim(explode(':', $name, 2)[0]))]);
+    }
+}

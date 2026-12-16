@@ -90,6 +90,7 @@ it('runs a custom rule object that has a text', function (array $rules): void {
     'on a fluent email rule' => [['email' => FluentRule::email()->rule(new TextualRejectingRule())]],
     'an older rule class on a fluent email rule' => [['email' => FluentRule::email()->rule(new OlderRule(static fn (): bool => false))]],
     'on an item field with an exclude rule' => [['items' => 'required|array', 'items.*.email' => ['exclude_if:items.*.type,none', new TextualRejectingRule()]]],
+    'an older rule class on an item field with an exclude rule' => [['items' => 'required|array', 'items.*.email' => ['exclude_if:items.*.type,none', new OlderRule(static fn (): bool => false)]]],
 ]);
 
 it('keeps a rule with a pipe on a fluent email rule as one rule', function (): void {

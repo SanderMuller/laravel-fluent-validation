@@ -256,12 +256,13 @@ final class ItemRuleCompiler
      * for an item that passes them: {@see FieldLocalRules::withReadReferences()}.
      *
      * @param  array<string, mixed>  $compiledRules
+     * @param  ItemPath|null  $path  {@see CustomRuleFastCheck::split()}
      * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the slow rules
      */
-    public function buildFastChecks(array $compiledRules): array
+    public function buildFastChecks(array $compiledRules, ?ItemPath $path = null): array
     {
         [$readableRules, $slowRules] = PathFastCheck::splitUnreadable($compiledRules);
-        [$checks, $readableRules] = CustomRuleFastCheck::split($readableRules);
+        [$checks, $readableRules] = CustomRuleFastCheck::split($readableRules, $path);
 
         foreach ($readableRules as $field => $rule) {
             // A numeric rule key such as `0` is an integer array key.

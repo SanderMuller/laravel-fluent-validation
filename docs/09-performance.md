@@ -38,7 +38,7 @@ The conditional rules are resolved per item: they become `required` or `prohibit
 
 A `string|max:255` rule becomes `is_string($v) && strlen($v) <= 255`. Values that pass never reach the validator. Values that fail go to Laravel, so the error messages stay the same. Fast-checks apply to wildcard rules and to flat top-level rules.
 
-With `RuleSet`, a field that mixes rule strings with plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check. Closures, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. With `RuleSet`, an item with such a rule goes to Laravel with all its fields. Elsewhere, the validator gives such a rule the rules that Laravel holds at that point.
+With `RuleSet`, a field that mixes rule strings with plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check. Closures, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. The validator gives such a rule the rules that Laravel holds at that point.
 
 ## Batched database validation
 
@@ -83,6 +83,7 @@ The form request uses only the full path when:
 - the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`
 - a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`
+- a wildcard rule is a closure that takes the validator as its fourth argument, a rule from `Validator::extend()`, or an older rule class with a `passes()` method
 - a rule key is a top-level `*` or holds an escaped dot
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
 - a wildcard rule holds a custom rule object that Laravel reads as a string or a tuple
@@ -97,6 +98,7 @@ These cases get little or no speedup:
 - **`date_format` + date field-ref.** Laravel parses both sides with the declared format and has lenient missing-ref handling our strtotime-based closure can't match. Falls through to Laravel.
 - **Multi-param `different:a,b,c`.** Single-field `different:a` is fast-checked; comma-list forms fall through.
 - **Closures, and custom `ValidationRule` objects outside `RuleSet` or that read the validator or its data.** Opaque to the fast-check compiler. Performance depends on what the rule does.
+- **Custom rules on a wildcard field that can read all of the data, in `RuleSet`.** That is a rule object that reads the data or the validator, a closure that takes the validator as its fourth argument, a rule from `Validator::extend()`, and an older rule class with a `passes()` method. `RuleSet` validates each item on its own, so a rule set with such a rule runs in Laravel's own validator instead. A form request keeps its fast checks for the other fields.
 - **`distinct` rules.** Require comparing values across all items in the array, not per-item.
 - **`items.*.*`, and two rule keys that reach the same field.** These run in Laravel's own validator, so the rules merge as they do in Laravel.
 - **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes` and the `required_if` family may come before it.

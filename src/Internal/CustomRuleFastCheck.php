@@ -38,14 +38,15 @@ final class CustomRuleFastCheck
 {
     /**
      * @param  array<string, mixed>  $rules
+     * @param  ItemPath|null  $path  the path of the item that the rules validate, null for top-level fields
      * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the other rules
      */
-    public static function split(array $rules): array
+    public static function split(array $rules, ?ItemPath $path = null): array
     {
         $checks = [];
 
         foreach ($rules as $field => $rule) {
-            $check = is_array($rule) ? self::build((string) $field, $rule) : null;
+            $check = is_array($rule) ? self::build((string) $field, $rule, $path) : null;
 
             if ($check instanceof Closure) {
                 $checks[$field] = $check;
@@ -109,7 +110,7 @@ final class CustomRuleFastCheck
      * @param  array<int|string, mixed>  $rule
      * @return (Closure(array<string, mixed>): bool)|null
      */
-    private static function build(string $field, array $rule): ?Closure
+    private static function build(string $field, array $rule, ?ItemPath $path): ?Closure
     {
         if (str_contains($field, '.') || str_contains($field, '*')) {
             return null;
@@ -128,9 +129,17 @@ final class CustomRuleFastCheck
             return null;
         }
 
-        $nullable = in_array('nullable', $strings, true);
+        return self::check($field, $valueCheck, $objects, in_array('nullable', $strings, true), $path);
+    }
 
-        return static function (array $data) use ($field, $valueCheck, $objects, $nullable): bool {
+    /**
+     * @param  Closure(mixed): bool  $valueCheck
+     * @param  list<ValidationRule|Enum>  $objects
+     * @return Closure(array<string, mixed>): bool
+     */
+    private static function check(string $field, Closure $valueCheck, array $objects, bool $nullable, ?ItemPath $path): Closure
+    {
+        return static function (array $data) use ($field, $valueCheck, $objects, $nullable, $path): bool {
             $value = $data[$field] ?? null;
 
             if (! $valueCheck($value)) {
@@ -143,7 +152,12 @@ final class CustomRuleFastCheck
             }
 
             foreach ($objects as $object) {
-                if (! self::passes($object, $field, $value)) {
+                // Laravel's enum rule does not read the attribute, so it needs no path.
+                $passes = $object instanceof Enum
+                    ? $object->passes($field, $value)
+                    : self::passes($object, $path instanceof ItemPath ? $path->of($field) : $field, $value);
+
+                if (! $passes) {
                     return false;
                 }
             }
@@ -193,15 +207,11 @@ final class CustomRuleFastCheck
         return $rule instanceof Enum && $rule::class === Enum::class;
     }
 
-    private static function passes(ValidationRule|Enum $rule, string $field, mixed $value): bool
+    private static function passes(ValidationRule $rule, string $attribute, mixed $value): bool
     {
-        if ($rule instanceof Enum) {
-            return $rule->passes($field, $value);
-        }
-
         $failed = false;
 
-        $rule->validate($field, $value, static function (string $attribute, ?string $message = null) use (&$failed): PotentiallyTranslatedString {
+        $rule->validate($attribute, $value, static function (string $attribute, ?string $message = null) use (&$failed): PotentiallyTranslatedString {
             $failed = true;
 
             return new PotentiallyTranslatedString($message ?? $attribute, Container::getInstance()->make(Translator::class));

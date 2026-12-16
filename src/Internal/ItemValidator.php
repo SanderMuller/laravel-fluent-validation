@@ -46,6 +46,7 @@ final readonly class ItemValidator
     {
         $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar);
         $itemRules = $plan->itemRules;
+        $plan->path->parent = $parent;
         $siblingFields = $plan->siblingFields;
         $reducedRules = null;
         /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> $byReduced */
@@ -71,6 +72,7 @@ final readonly class ItemValidator
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {
+            $plan->path->index = $index;
             /** @var array<string, mixed> $itemData */
             $itemData = $isScalar ? ['_v' => $item] : (is_array($item) ? $item : []);
 

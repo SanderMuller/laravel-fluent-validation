@@ -9,6 +9,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
@@ -108,6 +109,8 @@ function ruleSetFirstFullPathRules(): array
         'an exclude rule after required_if' => ['items.*.name' => ['required_if:items.*.type,a', 'exclude_unless:items.*.type,b']],
         'an exclude_with rule after another rule' => ['items.*.name' => 'string|exclude_with:items.*.type'],
         'an exists rule' => ['items.*.name' => 'string|exists:users,name'],
+        'a rule of Validator::extend()' => ['items.*.name' => 'string|always_passes'],
+        'a closure that gets the validator' => ['items.*.name' => ['string', static function (string $attribute, mixed $value, Closure $fail, Validator $validator): void {}]],
         'a rule that reads the data' => ['items.*.name' => ['string', new class implements DataAwareRule, ValidationRule {
             /** @param  array<mixed>  $data */
             public function setData(array $data): static
@@ -121,6 +124,7 @@ function ruleSetFirstFullPathRules(): array
 }
 
 it('takes the full path for a rule that a pass in RuleSet does not cover', function (string $case): void {
+    ValidatorFacade::extend('always_passes', static fn (): bool => true);
     // The batch of the exists rule queries the table when the validator is made.
     Schema::create('users', static function (Blueprint $table): void {
         $table->id();

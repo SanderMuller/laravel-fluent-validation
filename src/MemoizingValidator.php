@@ -7,11 +7,16 @@ use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Translation\Translator;
+use Illuminate\Validation\ClosureValidationRule;
+use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\ValidationData;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
+use SanderMuller\FluentValidation\Internal\ItemFieldRule;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
+use SanderMuller\FluentValidation\Internal\WholeDataRules;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
@@ -491,6 +496,53 @@ class MemoizingValidator extends Validator
         $candidates = $this->localCandidates('attributes', $attributes, [$attribute]);
 
         return $candidates === [] ? null : parent::getAttributeFromLocalArray($attribute, $candidates);
+    }
+
+    /**
+     * Laravel calls this right before it runs a rule, with the parsed rule. A
+     * custom rule on a field of a wildcard item must get the full path of the
+     * field, so it runs here with that path, and Laravel does not run it
+     * again. Laravel's own rule objects read their field in the data of the
+     * item, and {@see WholeDataRules} leaves no other rule object to it.
+     *
+     * @param  object|string  $rule
+     * @param  string  $attribute
+     * @param  mixed  $value
+     *
+     * @throws ErrorOutsideItem when the rule puts an error on a field that it names itself
+     */
+    protected function isValidatable($rule, $attribute, $value): bool
+    {
+        $validatable = parent::isValidatable($rule, $attribute, $value);
+
+        if (! $validatable || is_string($rule) || ! $this->placeholderAttribute instanceof Closure) {
+            return $validatable;
+        }
+
+        $itemRule = $this->withItemPath($rule, ($this->placeholderAttribute)($attribute));
+
+        if ($itemRule === null) {
+            return true;
+        }
+
+        $this->validateUsingCustomRule($attribute, $value, $itemRule);
+
+        if (array_filter(array_keys($itemRule->message()), is_string(...)) !== []) {
+            throw new ErrorOutsideItem();
+        }
+
+        return false;
+    }
+
+    private function withItemPath(object $rule, string $path): InvokableValidationRule|ClosureValidationRule|null
+    {
+        if ($rule instanceof ClosureValidationRule) {
+            $callback = $rule->callback;
+
+            return new ClosureValidationRule(static fn (string $attribute, mixed $value, Closure $fail): mixed => $callback($path, $value, $fail));
+        }
+
+        return $rule instanceof InvokableValidationRule ? new ItemFieldRule($rule, $path) : null;
     }
 
     /**

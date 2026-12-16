@@ -20,6 +20,7 @@ use LogicException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\Internal\CompiledWildcardRules;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
+use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
 use SanderMuller\FluentValidation\Internal\FullPathRules;
@@ -701,7 +702,13 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         $excludedFields = [];
-        $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
+
+        try {
+            $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
+        } catch (ErrorOutsideItem) {
+            return $this->validateStandard($data, $messages, $attributes);
+        }
+
         // The validated data can be a copy of a large array, so the rules of the groups go first.
         unset($groupPasses, $compiledGroups, $wildcardGroups, $flatRules);
         $errors = WildcardErrorOrder::merge($topErrors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
