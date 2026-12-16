@@ -264,6 +264,37 @@ it('reads a field below an excluded field as Laravel does', function (string $or
     'exclude_if after the field, where the address comes last' => ['address.same, billing, address', 'boolean', 'exclude_if:item.address.same,true|string', 'x', 'drops'],
 ]);
 
+it('reads an excluded field without the data of the fields below it, as Laravel does', function (array $rules, array $item, bool $passes): void {
+    $order = ['type' => 'pickup', 'address' => ['street' => 'Main St'], ...$item];
+    $rules = stringKeyed(['orders' => 'array', 'orders.*.type' => 'required|string', ...$rules]);
+
+    assertEntryPointParity($rules, ['orders' => [$order]], $passes);
+})->with(static function (): iterable {
+    $address = ['orders.*.address' => 'exclude_unless:orders.*.type,delivery|array', 'orders.*.address.street' => 'required|string'];
+
+    // Laravel removes the street, so the address is empty for the rules after it.
+    yield 'required_without, and no value' => [[...$address, 'orders.*.pickup_point' => 'required_without:orders.*.address|string'], [], false];
+    yield 'required_without, and a value' => [[...$address, 'orders.*.pickup_point' => 'required_without:orders.*.address|string'], ['pickup_point' => 'A1'], true];
+    yield 'required_with' => [[...$address, 'orders.*.note' => 'required_with:orders.*.address'], [], true];
+    yield 'exclude_without' => [[...$address, 'orders.*.note' => 'exclude_without:orders.*.address|string'], ['note' => 'x'], true];
+    yield 'a rule in a tuple' => [[...$address, 'orders.*.note' => [['required_with', 'orders.*.address'], 'string']], [], true];
+    yield 'an exclude rule that Laravel decides' => [['orders.*.address' => 'exclude_with:orders.*.type', 'orders.*.address.street' => 'string', 'orders.*.note' => 'required_with:orders.*.address'], [], true];
+    yield 'a nested field' => [['orders.*.to.address' => 'exclude', 'orders.*.to.address.street' => 'string', 'orders.*.note' => 'required_with:orders.*.to.address'], ['to' => ['address' => ['street' => 'Main St']]], true];
+    yield 'a field of one nested item' => [['orders.*.parts.*' => 'exclude', 'orders.*.parts.*.size' => 'integer', 'orders.*.note' => 'required_with:orders.*.parts.0'], ['parts' => [['size' => 1]]], true];
+    yield 'a data key without a rule stays' => [[...$address, 'orders.*.note' => 'required_with:orders.*.address'], ['address' => ['street' => 'Main St', 'city' => 'Utrecht']], false];
+    yield 'the rule comes before the address' => [['orders.*.note' => 'required_with:orders.*.address', ...$address], [], false];
+    yield 'the rule comes before the street' => [['orders.*.address' => $address['orders.*.address'], 'orders.*.note' => 'required_with:orders.*.address', 'orders.*.address.street' => 'required|string'], [], false];
+});
+
+it('keeps the per-item path when no rule reads an excluded field that can lose data', function (array $rules): void {
+    expect(ExcludedParentReads::existIn(stringKeyed($rules)))->toBeFalse();
+})->with([
+    // Laravel skips these rules when it excludes the address.
+    'only a field below it reads it' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'required_with:address|string']],
+    'no field below it has a rule' => [['to.address' => 'exclude_unless:type,delivery|array', 'note' => 'required_with:to.address']],
+    'a rule names a value with the same text' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'string', 'type' => 'in:address,other']],
+]);
+
 it('reads an item field with a number as its name next to an excluded field as Laravel does', function (mixed $value, bool $passes): void {
     $rules = ['items' => 'array', 'items.*.box' => 'exclude_if:items.*.type,a|array', 'items.*.box.size' => 'integer', 'items.*.0' => 'string'];
 

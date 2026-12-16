@@ -3,8 +3,8 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 /**
- * Finds the rules of an item that read a field below another field with an
- * exclude rule, or that the item's validator runs on the wrong side of it.
+ * Finds the rules of an item that read a field with an exclude rule or a
+ * field below it, or that the item's validator runs on the wrong side of it.
  *
  * @internal Implementation detail of `WildcardGroupPasses`.
  */
@@ -12,9 +12,10 @@ final class ExcludedParentReads
 {
     /**
      * Does a rule of an item read a field below another field with an exclude
-     * rule? Laravel removes that field when it reaches it, so only Laravel
-     * gives the rule the right value. The same holds for a field of one nested
-     * item (`tags.0.name`) below an exclude rule for every nested item.
+     * rule, or that other field? Laravel removes the field below when it
+     * reaches it, so only Laravel gives the rule the right value. The same
+     * holds for a field of one nested item (`tags.0.name`) below an exclude
+     * rule for every nested item.
      *
      * @param  array<string, mixed>  $itemRules
      */
@@ -32,11 +33,12 @@ final class ExcludedParentReads
             }
         }
 
+        $names = ['.', ...array_filter(array_map(strval(...), array_keys($parents)), static fn (string $parent): bool => ! str_contains($parent, '.'))];
         $fieldLocalRules = null;
 
         foreach ($itemRules as $field => $rule) {
             $field = (string) $field;
-            $reads = FieldLocalRules::namesNestedField($rule) ? ($fieldLocalRules ??= new FieldLocalRules())->references($rule) : [];
+            $reads = self::mayName($rule, $names) ? ($fieldLocalRules ??= new FieldLocalRules())->references($rule) : [];
 
             if (str_contains($field, '.')) {
                 $reads[] = $field;
@@ -46,7 +48,32 @@ final class ExcludedParentReads
                 $segments = explode('.', $read);
 
                 foreach ($parents as $parent => $parentSegments) {
-                    if ($field !== (string) $parent && ! str_starts_with($field, $parent . '.') && self::isBelow($segments, $parentSegments)) {
+                    if ($field !== (string) $parent && ! str_starts_with($field, $parent . '.') && self::isAtOrBelow($segments, $parentSegments)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Can the rule name a parent or a nested field? This test leaves out most
+     * rules without a parse.
+     *
+     * @param  list<string>  $names  a dot, and each parent without a dot in its name
+     */
+    private static function mayName(mixed $rule, array $names): bool
+    {
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            foreach (is_array($part) ? $part : [$part] as $text) {
+                if (! is_string($text)) {
+                    continue;
+                }
+
+                foreach ($names as $name) {
+                    if (str_contains($text, $name)) {
                         return true;
                     }
                 }
@@ -126,10 +153,14 @@ final class ExcludedParentReads
 
         foreach ($nested === [] ? [] : $itemRules as $parent => $rule) {
             $segments = explode('.', (string) $parent);
-            $candidates = $segments[0] === '*' ? array_merge(...array_values($nested)) : [...$nested[$segments[0]] ?? [], ...$nested['*'] ?? []];
+            $candidates = match (true) {
+                $segments[0] === '*' => array_merge(...array_values($nested)),
+                isset($nested['*']) => [...$nested[$segments[0]] ?? [], ...$nested['*']],
+                default => $nested[$segments[0]] ?? [],
+            };
 
             foreach ($candidates as $field) {
-                if (self::isBelow($field, $segments)) {
+                if (count($field) > count($segments) && self::isAtOrBelow($field, $segments)) {
                     if (ExcludeRuleFinder::canExclude([$rule])) {
                         $parents[$parent] = $segments;
                     }
@@ -143,14 +174,14 @@ final class ExcludedParentReads
     }
 
     /**
-     * Can the field be below the parent, with a `*` for any key?
+     * Can the field be the parent or below it, with a `*` for any key?
      *
      * @param  list<string>  $field
      * @param  list<string>  $parent
      */
-    private static function isBelow(array $field, array $parent): bool
+    private static function isAtOrBelow(array $field, array $parent): bool
     {
-        if (count($field) <= count($parent)) {
+        if (count($field) < count($parent)) {
             return false;
         }
 
