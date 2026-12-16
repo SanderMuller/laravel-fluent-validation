@@ -2,8 +2,6 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Stringable;
-
 /**
  * Removes the exclude rules from a field that an item keeps, so the rules
  * that remain can compile to a fast check.
@@ -44,9 +42,9 @@ final class ExcludeRuleStripper
                 continue;
             }
 
-            // Stringify Stringable objects (Rule::in, Rule::notIn) so the
-            // result can be fast-checked as a pipe-joined string.
-            $stripped[] = $rule instanceof Stringable ? (string) $rule : $rule;
+            // Stringify objects such as Rule::in and Rule::notIn so the result
+            // can be fast-checked as a pipe-joined string.
+            $stripped[] = RuleObjectText::isWholeRule($rule) ? (string) $rule : $rule;
         }
 
         return self::join($stripped);

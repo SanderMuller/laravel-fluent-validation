@@ -8,10 +8,10 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Macroable;
 use Illuminate\Validation\Rules\Email;
 use SanderMuller\FluentValidation\Contracts\FluentRuleContract;
+use SanderMuller\FluentValidation\Internal\RuleObjectText;
 use SanderMuller\FluentValidation\Rules\Concerns\HasEmbeddedRules;
 use SanderMuller\FluentValidation\Rules\Concerns\HasFieldModifiers;
 use SanderMuller\FluentValidation\Rules\Concerns\SelfValidates;
-use Stringable;
 
 class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 {
@@ -116,15 +116,17 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
     public function compiledRules(): string|array
     {
         $allRules = $this->buildValidationRules();
+        $texts = [];
 
-        foreach ($allRules as $allRule) {
-            if (is_object($allRule) && ! $allRule instanceof Stringable) {
+        foreach ($allRules as $rule) {
+            if (! is_string($rule) && ! RuleObjectText::isWholeRule($rule)) {
                 return $allRules;
             }
+
+            $texts[] = (string) $rule;
         }
 
-        /** @var list<string|Stringable> $allRules */
-        return implode('|', array_map(static fn (Stringable|string $r): string => (string) $r, $allRules));
+        return self::anyContainsPipe($texts) ? $allRules : implode('|', $texts);
     }
 
     /** @return list<string|object> */

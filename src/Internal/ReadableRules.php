@@ -2,18 +2,13 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
-use Illuminate\Contracts\Validation\CompilableRules;
 use Illuminate\Contracts\Validation\ParameterizedRule;
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Rules\ArrayRule;
 use Illuminate\Validation\Rules\Date;
-use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Numeric;
 use Illuminate\Validation\Rules\StringRule;
-use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationRuleParser;
-use Stringable;
 
 /**
  * Writes the rule objects that Laravel reads as plain rules in their plain
@@ -102,7 +97,7 @@ final class ReadableRules
         return match (true) {
             $part instanceof ParameterizedRule => [$part->toArray()],
             $part instanceof ArrayRule, $part instanceof Date, $part instanceof Numeric, $part instanceof StringRule => explode('|', (string) $part),
-            $part instanceof Stringable && self::isReadAsString($part) => [(string) $part],
+            is_object($part) && self::isCustom($part) && RuleObjectText::isWholeRule($part) => [(string) $part],
             default => [$part],
         };
     }
@@ -111,21 +106,5 @@ final class ReadableRules
     private static function isCustom(object $part): bool
     {
         return ! str_starts_with($part::class, 'Illuminate\\Validation\\') || str_contains($part::class, '@anonymous');
-    }
-
-    /**
-     * Does Laravel make a string of the application's own object? Not of one
-     * that it runs: a `ValidationRule`, or an older rule class, which has a
-     * passes() or an __invoke() method.
-     */
-    private static function isReadAsString(Stringable $part): bool
-    {
-        return self::isCustom($part)
-            && ! $part instanceof ValidationRule
-            && ! $part instanceof CompilableRules
-            && ! $part instanceof Exists
-            && ! $part instanceof Unique
-            && ! method_exists($part, 'passes')
-            && ! method_exists($part, '__invoke');
     }
 }

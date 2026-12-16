@@ -17,9 +17,9 @@ use SanderMuller\FluentValidation\Internal\ExcludedRules;
 use SanderMuller\FluentValidation\Internal\ExcludeRuleParents;
 use SanderMuller\FluentValidation\Internal\LoopDescendants;
 use SanderMuller\FluentValidation\Internal\LoopRules;
+use SanderMuller\FluentValidation\Internal\RuleObjectText;
 use SanderMuller\FluentValidation\Internal\ValidatedRuleKeys;
 use SanderMuller\FluentValidation\Internal\WildcardFastChecks;
-use Stringable;
 
 /**
  * Validator subclass that fast-checks expanded wildcard attributes
@@ -620,9 +620,9 @@ class OptimizedValidator extends MemoizingValidator
             return $rule;
         }
 
-        // Stringable objects like Rule::in(), Rule::notIn() — stringify
-        // them so FastCheckCompiler can handle them.
-        if ($rule instanceof Stringable) {
+        // Objects like Rule::in(), Rule::notIn() — stringify them so
+        // FastCheckCompiler can handle them.
+        if (RuleObjectText::isWholeRule($rule)) {
             return (string) $rule;
         }
 
