@@ -238,6 +238,23 @@ it('gives an extension the index of the item', function (): void {
     assertEntryPointParity(['items' => 'array', 'items.*.f' => 'string|not_first'], ['items' => [1 => ['f' => 'a'], 2 => ['f' => 'b']]], passes: true);
 });
 
+it('gives each item only the messages of its own custom rule', function (string $rule): void {
+    $rules = [
+        'a closure' => static fn (string $attribute, string $value, Closure $fail) => $value === 'ok' ? null : $fail("{$attribute}: {$value}"),
+        'a rule object' => new class implements ValidationRule {
+            public function validate(string $attribute, mixed $value, Closure $fail): void
+            {
+                if (is_string($value) && $value !== 'ok') {
+                    $fail("{$attribute}: {$value}");
+                }
+            }
+        },
+    ];
+    $items = array_map(static fn (string $value): array => ['f' => $value], ['a', 'b', 'ok', 'c', 'd']);
+
+    assertEntryPointParity(['items' => 'array', 'items.*.f' => ['string', $rules[$rule]]], ['items' => $items], passes: false);
+})->with(['a closure', 'a rule object']);
+
 it('keeps the error that a custom rule puts on another field', function (array $rule): void {
     assertEntryPointParity(
         ['total' => 'integer|max:1', 'items' => 'array', 'items.*.f' => $rule, 'items.*.g' => 'integer'],

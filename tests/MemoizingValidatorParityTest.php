@@ -1,6 +1,7 @@
 <?php declare(strict_types=1);
 
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Fluent;
 use Illuminate\Translation\ArrayLoader;
@@ -308,7 +309,31 @@ it('matches native when setData changes the data', function (array $rules, array
     'array rules' => [['name' => ['required', 'string'], 'tags' => ['array']], ['name' => 'a', 'tags' => []], ['tags' => 'x']],
     'a wildcard key' => [['items' => 'array', 'items.*.id' => 'required|integer'], ['items' => [['id' => 1]]], ['items' => [['id' => 1], ['id' => 'x'], []]]],
     'a rule object' => [['name' => ['required', Rule::in(['a', 'b'])]], ['name' => 'a'], ['name' => 'c']],
+    'a rule tuple' => [['name' => ['required', ['in', 'a', 'b']], 'code' => [['required_if', 'name', 'c'], 'nullable']], ['name' => 'a'], ['name' => 'c']],
     'a conditional rule' => [['name' => 'nullable', 'code' => [Rule::when(fn (Fluent $input): bool => $input['name'] === 'x', ['required'])]], ['name' => 'y'], ['name' => 'x']],
+]);
+
+it('gives each set of data only the messages of its own custom rules, as native does', function (array $rules): void {
+    $translator = new Translator(new ArrayLoader(), 'en');
+    $native = new BaseValidator($translator, [], $rules);
+    $memoizing = new MemoizingValidator($translator, [], $rules);
+
+    foreach (['a', 'b', 'c', 'd'] as $value) {
+        $native->setData(['name' => $value]);
+        $memoizing->setData(['name' => $value]);
+
+        expect($memoizing->passes())->toBe($native->passes())
+            ->and($memoizing->errors()->toArray())->toBe($native->errors()->toArray())
+            ->and($native->errors()->toArray())->toBe(['name' => ["{$value} is wrong."]]);
+    }
+})->with([
+    'a closure' => [['name' => [static fn (string $attribute, string $value, Closure $fail) => $fail("{$value} is wrong.")]]],
+    'a rule object' => [['name' => [new class implements ValidationRule {
+        public function validate(string $attribute, mixed $value, Closure $fail): void
+        {
+            $fail((is_string($value) ? $value : '') . ' is wrong.');
+        }
+    }]]],
 ]);
 
 it('matches native when setRules or sometimes changes the rules between setData calls', function (): void {

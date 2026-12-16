@@ -8,10 +8,10 @@ use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 
 /**
- * Makes the validator of expanded wildcard rules, and gives it the wildcard
- * pattern of each attribute. It looks up the values of each `exists` or
- * `unique` rule under one wildcard in one query, as the item validators of
- * `RuleSet` do.
+ * Makes the validator of a custom resolver for expanded wildcard rules, and
+ * gives it the wildcard pattern of each attribute. It looks up the values of
+ * each `exists` or `unique` rule under one wildcard in one query, as the item
+ * validators of `RuleSet` do.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -24,12 +24,9 @@ final class ExpandedValidatorSetup
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    public static function make(array $data, array $rules, array $implicitAttributes, array $messages, array $attributes, bool $withResolverClass): Validator
+    public static function make(array $data, array $rules, array $implicitAttributes, array $messages, array $attributes): Validator
     {
-        // The package's validator finds the messages and excluded attributes of many items in linear time.
-        $validator = $withResolverClass
-            ? ValidatorFacade::make($data, $rules, $messages, $attributes)
-            : ItemValidator::makeMemoizingValidator($data, $rules, $messages, $attributes);
+        $validator = ValidatorFacade::make($data, $rules, $messages, $attributes);
 
         self::apply($validator, $rules, $implicitAttributes, $data);
 

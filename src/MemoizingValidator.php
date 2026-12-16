@@ -12,6 +12,7 @@ use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\ValidationData;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\Internal\DataFreeExplode;
 use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ItemFieldRule;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
@@ -140,7 +141,7 @@ class MemoizingValidator extends Validator
 
     /**
      * Sets the data, and reuses the rules the first call exploded when the
-     * explode does not read the data: string rules on keys without a `*`.
+     * explode does not read the data, see {@see DataFreeExplode}.
      * Byte-identical to the parent otherwise.
      *
      * @param  array<array-key, mixed>  $data
@@ -164,7 +165,7 @@ class MemoizingValidator extends Validator
             // which clears the known result.
             $readsData = $this->rulesWithoutData === false;
             parent::setData($data);
-            $this->rulesWithoutData = $readsData || $this->explodeReadsData($this->initialRules) ? false : $this->rules;
+            $this->rulesWithoutData = $readsData || ! DataFreeExplode::isPossible($this->initialRules, $this->placeholderAttribute instanceof Closure) ? false : $this->rules;
 
             return $this;
         }
@@ -202,20 +203,6 @@ class MemoizingValidator extends Validator
         $this->rulesForData = $rulesForData;
 
         return $this;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $rules
-     */
-    private function explodeReadsData(array $rules): bool
-    {
-        foreach ($rules as $attribute => $rule) {
-            if (str_contains((string) $attribute, '*') || ! is_string($rule) && (! is_array($rule) || array_filter($rule, is_string(...)) !== $rule)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

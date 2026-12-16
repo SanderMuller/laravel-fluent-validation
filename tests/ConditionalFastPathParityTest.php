@@ -522,3 +522,13 @@ it('throws as Laravel does when the first rule of a list holds a pipe and an exc
     expect(static fn (): array => validator($data, $rules)->validate())->toThrow(BadMethodCallException::class)
         ->and(static fn (): array => RuleSet::from($rules)->validate($data))->toThrow(BadMethodCallException::class);
 });
+
+it('compares a NAN value in a condition without a cast to string, which PHP 8.5 warns about', function (string $rule, bool $passes): void {
+    assertEntryPointParity(['items.*.b' => "{$rule}:items.*.d,0"], ['items' => [['d' => NAN]]], $passes);
+    assertEntryPointParity(['b' => "{$rule}:d,0"], ['d' => NAN], $passes);
+})->with([
+    'required_if' => ['required_if', true],
+    'required_unless' => ['required_unless', false],
+    'exclude_if' => ['exclude_if', true],
+    'exclude_unless' => ['exclude_unless', true],
+]);

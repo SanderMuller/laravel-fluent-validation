@@ -79,7 +79,8 @@ final class ConditionalValueMatcher
      */
     private static function scalarLooseIn(int|float|string $other, array $values): bool
     {
-        $otherStr = (string) $other;
+        // PHP 8.5 warns about a cast of NAN, but not about the loose comparison that Laravel does.
+        $otherStr = is_float($other) && is_nan($other) ? 'NAN' : (string) $other;
 
         foreach ($values as $v) {
             $matched = match (true) {

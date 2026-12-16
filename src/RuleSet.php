@@ -24,6 +24,7 @@ use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
 use SanderMuller\FluentValidation\Internal\ExpandedRuleMerger;
 use SanderMuller\FluentValidation\Internal\ExpandedValidatorSetup;
 use SanderMuller\FluentValidation\Internal\FullPathRules;
+use SanderMuller\FluentValidation\Internal\FullPathValidator;
 use SanderMuller\FluentValidation\Internal\ItemErrorCollector;
 use SanderMuller\FluentValidation\Internal\ItemGroupValidator;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
@@ -31,7 +32,6 @@ use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\NativeValidatedData;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\Internal\ReadableRules;
-use SanderMuller\FluentValidation\Internal\ResolverStateValidator;
 use SanderMuller\FluentValidation\Internal\RuleMetadata;
 use SanderMuller\FluentValidation\Internal\RulesForData;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
@@ -662,8 +662,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // Item validators cannot run the hooks of a resolver once, and a copy
         // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return ResolverStateValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields)
-                ?? $this->validateStandard($data, $messages, $attributes, withResolverClass: true);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
         if ($wildcardGroups === []) {
@@ -679,7 +678,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         if (WildcardShape::needsFullExpansion(array_map(strval(...), array_keys($topRules)), $wildcardKeys)) {
-            return $this->validateStandard($data, $messages, $attributes);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
         $plainRules = ReadableRules::of(self::compile($flatRules), $data);
@@ -689,7 +688,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $groupPasses = WildcardGroupPasses::forGroups($compiledGroups, $wildcardGroups, $topCompiled, $uncoveredGroups, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
         if ($groupPasses === null) {
-            return $this->validateStandard($data, $messages, $attributes);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
         $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
@@ -706,7 +705,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         try {
             $allErrors = $this->validateWildcardGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topExcluded);
         } catch (ErrorOutsideItem) {
-            return $this->validateStandard($data, $messages, $attributes);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
         }
 
         // The validated data can be a copy of a large array, so the rules of the groups go first.
@@ -741,7 +740,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         if (! ValidatorStateCopier::canReplace($base, $data)) {
             // The class of a custom resolver can have rules that a copy does not have.
-            $validator = $this->standardValidator($data, $messages, $attributes, $flatRules, withResolverClass: true);
+            $validator = $this->standardValidator($data, $messages, $attributes, $flatRules);
             $unknownFields?->hookInto($validator);
             $validator->passes();
 
@@ -884,29 +883,38 @@ final class RuleSet implements Arrayable, IteratorAggregate
     }
 
     /**
+     * Validate the expanded rules in one validator.
+     *
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
+     * @param  array<string, mixed>  $flatRules
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validateStandard(array $data, array $messages, array $attributes, bool $withResolverClass = false): array
+    private function validateExpanded(array $data, array $messages, array $attributes, array $flatRules): array
     {
+        $validated = FullPathValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         /** @var array<string, mixed> */
-        return $this->standardValidator($data, $messages, $attributes, $this->flatten(), $withResolverClass)
-            ->validate();
+        return $this->standardValidator($data, $messages, $attributes, $flatRules)->validate();
     }
 
     /**
-     * A validator with the expanded rules, as Laravel makes it.
+     * A validator of the factory with the expanded rules. Only the class of a
+     * custom resolver needs it: it can have rules that a copy does not have.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  array<string, mixed>  $flatRules
      */
-    private function standardValidator(array $data, array $messages, array $attributes, array $flatRules, bool $withResolverClass): BaseValidator
+    private function standardValidator(array $data, array $messages, array $attributes, array $flatRules): BaseValidator
     {
         [$rules, $implicitAttributes] = $this->expand($data, $flatRules);
 
@@ -914,7 +922,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
 
-        $validator = $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes, $withResolverClass));
+        $validator = $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes));
 
         RulesForData::setFor(
             $validator,

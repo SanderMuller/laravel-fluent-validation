@@ -3,8 +3,10 @@
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\Rules\ArrayRule;
 use SanderMuller\FluentValidation\Rules\DateRule;
 use SanderMuller\FluentValidation\Rules\EmailRule;
@@ -106,6 +108,26 @@ it('passes the inline message to distinct() and inArray()', function (string $bu
 // =========================================================================
 // inArrayKeys() — the value itself must be an array with one of the keys
 // =========================================================================
+
+it('keeps the fast checks of the other fields when a rule needs all items', function (array $rules): void {
+    $data = ['items' => [['code' => 'a', 'name' => 'x'], ['code' => 'a', 'name' => 1]]];
+    $validator = null;
+
+    try {
+        RuleSet::from(stringKeyed($rules))->validate($data);
+    } catch (ValidationException $validationException) {
+        $validator = $validationException->validator;
+    }
+
+    // Only the package's OptimizedValidator has fast checks.
+    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
+        ->and($validator->errors()->toArray())->toBe(validator($data, stringKeyed($rules))->errors()->toArray())
+        ->and($validator->errors()->keys())->toContain('items.1.name');
+})->with([
+    'distinct' => [['items' => 'array', 'items.*.code' => 'distinct', 'items.*.name' => 'string']],
+    'a closure that gets the validator' => [['items' => 'array', 'items.*.code' => [static function (string $attribute, mixed $value, Closure $fail, Validator $validator): void {}], 'items.*.name' => 'string']],
+    'an exclude rule after a rule that can fail' => [['items' => 'array', 'items.*.code' => 'string|exclude_if:items.*.name,x', 'items.*.name' => 'string']],
+]);
 
 dataset('arrayValuedBuilders', [
     'array' => ['array'],

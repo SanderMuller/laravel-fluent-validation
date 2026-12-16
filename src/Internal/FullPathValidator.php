@@ -5,19 +5,25 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
+use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\PreparedRules;
 
 /**
- * Validates a rule set in one package validator when a custom
- * `Validator::resolver()` gives Laravel's class hooks, messages or other
- * state. The validator gets a copy of that state and keeps the fast checks,
- * as the full path of a form request does. The engine of `RuleSet` validates
- * each item in its own validator, so it cannot run an after hook once.
+ * Validates a rule set in one package validator with the expanded rules, fast
+ * checks and batched database queries, as the full path of a form request
+ * does. `RuleSet` uses it when it cannot validate each item on its own:
+ *
+ * - A rule needs more than its item, such as `distinct`, or an exclude rule
+ *   after a rule that can fail.
+ * - A custom `Validator::resolver()` gives Laravel's class hooks, messages or
+ *   other state. The validator gets a copy of that state, and runs an after
+ *   hook once.
  *
  * @internal Implementation detail of `RuleSet`.
  */
-final class ResolverStateValidator
+final class FullPathValidator
 {
     /**
      * The validated data, or null when a validator with a copy of the state
@@ -34,11 +40,13 @@ final class ResolverStateValidator
      */
     public static function validate(array $flatRules, Closure $prepare, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $excludeUnvalidatedArrayKeys): ?array
     {
-        if (! ValidatorStateCopier::canReplace(ValidatorFacade::make([], []), $data)) {
+        $base = ValidatorFacade::make([], []);
+
+        if (! ValidatorStateCopier::canReplace($base, $data)) {
             return null;
         }
 
-        $validator = (new self())->validator($prepare($data, $flatRules), array_keys($flatRules), $data, $messages, $attributes)
+        $validator = self::make($base, $prepare($data, $flatRules), array_keys($flatRules), $data, $messages, $attributes)
             ->stopOnFirstFailure($stopOnFirstFailure);
         RulesForData::set($validator, static fn (array $data): PreparedRules => $prepare($data, $flatRules));
         $validator->excludeUnvalidatedArrayKeys = $excludeUnvalidatedArrayKeys || $validator->excludeUnvalidatedArrayKeys;
@@ -48,17 +56,23 @@ final class ResolverStateValidator
     }
 
     /**
+     * @param  Validator  $base  the validator of the factory to copy the setup of
      * @param  list<array-key>  $ruleKeys
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    private function validator(PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes): OptimizedValidator
+    private static function make(Validator $base, PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes): OptimizedValidator
     {
-        // The resolver gets the messages and attribute names, as on Laravel's path.
-        $base = ValidatorFacade::make([], [], $messages + $prepared->messages, $attributes + $prepared->attributes);
+        $messages += $prepared->messages;
+        $attributes += $prepared->attributes;
 
-        $validator = new OptimizedValidator($base->getTranslator(), $data, []);
+        if (LaravelValidatorClass::hasResolverState($base)) {
+            // The resolver gets the messages and attribute names, as on Laravel's path.
+            $base = ValidatorFacade::make([], [], $messages, $attributes);
+        }
+
+        $validator = new OptimizedValidator($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
         FullPathRules::apply($validator, $prepared, $ruleKeys, $data);
 
