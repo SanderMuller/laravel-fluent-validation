@@ -125,6 +125,56 @@ it('throws the validator of Laravel from a rule set', function (string $case): v
     expect($state)->toBe(resultValidatorState($laravel));
 })->with(array_keys(resultValidatorCases()));
 
+/**
+ * What a validator gives when code runs it again.
+ *
+ * @return array<string, mixed>
+ */
+function rerunOutcome(BaseValidator $validator): array
+{
+    try {
+        $passes = $validator->passes();
+    } catch (Throwable $throwable) {
+        return ['exception' => $throwable::class];
+    }
+
+    return ['passes' => $passes, 'errors' => $validator->errors()->toArray(), 'validated' => $passes ? $validator->validated() : null];
+}
+
+it('runs all rules again when code runs the validator of a check that passed, as Laravel does', function (Closure $change): void {
+    $runs = 0;
+    $rules = [
+        'size' => 'numeric|max:5000000',
+        'items' => 'array',
+        'items.*.name' => ['string', static function () use (&$runs): void {
+            $runs++;
+        }],
+        'items.*.type' => 'string',
+        'items.*.extra' => 'exclude_unless:items.*.type,keep|integer',
+    ];
+    $data = ['size' => '1e5', 'items' => [['name' => 'a', 'type' => 'keep', 'extra' => 1], ['name' => 'b', 'type' => 'drop', 'extra' => 'x']]];
+    $laravel = Validator::make($data, $rules);
+    $laravel->passes();
+    $change($laravel);
+    $runs = 0;
+    $laravelOutcome = rerunOutcome($laravel);
+    $laravelRuns = $runs;
+
+    $validator = RuleSet::from($rules)->check($data)->validator();
+    assert($validator instanceof BaseValidator);
+    $change($validator);
+    $runs = 0;
+
+    expect(rerunOutcome($validator))->toBe($laravelOutcome)
+        ->and($runs)->toBe($laravelRuns);
+})->with([
+    'without a change' => [static fn (BaseValidator $validator): BaseValidator => $validator],
+    'after a new exponent check' => [static fn (BaseValidator $validator): BaseValidator => $validator->ensureExponentWithinAllowedRangeUsing(static fn (int $scale): bool => $scale <= 2)],
+    'after a new after hook' => [static fn (BaseValidator $validator): BaseValidator => $validator->after(static function (BaseValidator $validator): void {
+        $validator->errors()->add('size', 'The size is too big.');
+    })],
+]);
+
 final class ShoutedRuleValidator extends BaseValidator
 {
     public function validateShouted(string $attribute, mixed $value): bool

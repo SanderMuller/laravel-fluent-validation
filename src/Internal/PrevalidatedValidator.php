@@ -173,15 +173,16 @@ final class PrevalidatedValidator extends OptimizedValidator
      * rules of the full path before. When the data fails there, those rules
      * give Laravel's errors. They take the errors of the custom rules that the
      * engine ran. When code runs the validator again, or changed its setup
-     * before the run, all rules run in Laravel's loop.
+     * before the run, all rules run in Laravel's loop. The validator of a
+     * `RuleSet` result ran, so all its rules run.
      */
     private function runEngine(): void
     {
-        if (! $this->engine instanceof Closure || ! $this->fullPath instanceof Closure) {
+        if (! $this->fullPath instanceof Closure) {
             return;
         }
 
-        if ($this->messages instanceof MessageBag || $this->engineSetup !== $this->setup()) {
+        if (! $this->engine instanceof Closure || $this->messages instanceof MessageBag || $this->engineSetup !== $this->setup()) {
             $this->settleBeforeChange();
 
             return;
