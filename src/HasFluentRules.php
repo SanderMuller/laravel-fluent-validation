@@ -201,14 +201,15 @@ trait HasFluentRules
 
         /** @var Validator $base */
         $base = $factory->make([], []);
+        $compiled = RuleSet::compile($flatRules);
         // The fast path and the full path read the same results.
-        $conditions = new ConditionResults(static fn (): array => $base->parseData($data), RuleSet::compile($flatRules));
+        $conditions = new ConditionResults(static fn (): array => $base->parseData($data), $compiled);
 
         if (! ValidatorStateCopier::canReplace($base, $data)) {
             return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data, $conditions);
         }
 
-        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions)
+        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $compiled, $data, $conditions)
             ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions);
     }
 
@@ -347,9 +348,10 @@ trait HasFluentRules
      * rules, such as a hook of the request, gets the rules of the full path.
      *
      * @param  array<string, mixed>  $flatRules
+     * @param  array<string, mixed>  $compiledRules  the flat rules, compiled
      * @param  array<string, mixed>  $data
      */
-    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ConditionResults $conditions): ?PrevalidatedValidator
+    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $compiledRules, array $data, ConditionResults $conditions): ?PrevalidatedValidator
     {
         if ($this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
@@ -359,7 +361,7 @@ trait HasFluentRules
             return null;
         }
 
-        $compiled = $conditions->rules(RuleSet::compile($flatRules));
+        $compiled = $conditions->rules($compiledRules);
 
         if (! RuleSetFirstGate::allows($compiled, $data)) {
             return null;

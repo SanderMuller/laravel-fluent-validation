@@ -18,6 +18,7 @@ final readonly class RuleOrderPlan
      * @param  RuleOrderPlan|null  $star  the plan of each key that `*` reaches
      * @param  array<array-key, RuleOrderPlan>  $own  the plan of each key that a rule key names
      * @param  list<string>|null  $keys  the keys in the order Laravel sets them, when no rule key holds `*` here and the rule keys of each key follow each other
+     * @param  bool  $readsInput  whether the order at this level or below depends on the data that was validated
      */
     public function __construct(
         public ?array $fields,
@@ -26,5 +27,6 @@ final readonly class RuleOrderPlan
         public ?RuleOrderPlan $star = null,
         public array $own = [],
         public ?array $keys = null,
+        public bool $readsInput = false,
     ) {}
 }

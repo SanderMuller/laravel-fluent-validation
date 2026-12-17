@@ -31,15 +31,16 @@ final class RuleOrderedData
     }
 
     /**
-     * The node in the data that was validated, or the validated node when the data has no array there.
+     * The node in the data that was validated, or null when the data has no array there.
      *
-     * @param  array<array-key, mixed>  $input
-     * @param  array<array-key, mixed>  $value
-     * @return array<array-key, mixed>
+     * @param  array<array-key, mixed>|null  $input
+     * @return array<array-key, mixed>|null
      */
-    private static function inputAt(array $input, int|string $key, array $value): array
+    private static function inputAt(?array $input, int|string $key): ?array
     {
-        return is_array($input[$key] ?? null) ? $input[$key] : $value;
+        $value = $input[$key] ?? null;
+
+        return is_array($value) ? $value : null;
     }
 
     /**
@@ -100,14 +101,43 @@ final class RuleOrderedData
             }
         }
 
+        $star = $shared === [] ? null : self::plan($shared);
+        $ownPlans = array_map(static fn (array $keyPatterns): RuleOrderPlan => self::plan(self::merged($shared, $keyPatterns)), $own);
+
         return new RuleOrderPlan(
             null,
             $whole,
             $touches,
-            $shared === [] ? null : self::plan($shared),
-            array_map(static fn (array $keyPatterns): RuleOrderPlan => self::plan(self::merged($shared, $keyPatterns)), $own),
+            $star,
+            $ownPlans,
             $shared === [] ? self::fixedKeys($touches) : null,
+            self::readsInput($touches, $star, $ownPlans),
         );
+    }
+
+    /**
+     * Does the order at this level or below depend on the data that was
+     * validated? It does for a rule key that ends in `*` here, see
+     * {@see RuleOrderTouches::firstKeys()}.
+     *
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
+     * @param  array<array-key, RuleOrderPlan>  $own
+     */
+    private static function readsInput(array $touches, ?RuleOrderPlan $star, array $own): bool
+    {
+        foreach ($touches as [$segment, $rest]) {
+            if ($segment === '*' && ($rest === [] || end($rest) === '*')) {
+                return true;
+            }
+        }
+
+        foreach ($own as $plan) {
+            if ($plan->readsInput) {
+                return true;
+            }
+        }
+
+        return $star instanceof RuleOrderPlan && $star->readsInput;
     }
 
     /**
@@ -139,11 +169,11 @@ final class RuleOrderedData
      * copied.
      *
      * @param  array<array-key, mixed>  $node
-     * @param  array<array-key, mixed>  $input  the node in the data that was validated
+     * @param  array<array-key, mixed>|null  $input  the node in the data that was validated, or null when the plan does not read it
      * @param  bool  $changed  set to true when a key at this level or below moved
      * @return array<array-key, mixed>
      */
-    private static function order(array $node, array $input, RuleOrderPlan $plan, bool &$changed): array
+    private static function order(array $node, ?array $input, RuleOrderPlan $plan, bool &$changed): array
     {
         if ($plan->fields !== null) {
             return self::orderFields($node, $plan->fields, $changed);
@@ -169,7 +199,7 @@ final class RuleOrderedData
 
             $value = $node[$key];
             $childPlan = $plan->own[$key] ?? $plan->star;
-            $ordered[$key] = is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, self::inputAt($input, $key, $value), $childPlan, $changed) : $value;
+            $ordered[$key] = is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, $childPlan->readsInput ? self::inputAt($input, $key) : null, $childPlan, $changed) : $value;
         }
 
         // A key that no rule key reaches keeps its place after the others.
@@ -180,10 +210,10 @@ final class RuleOrderedData
      * Orders the children of a node whose own keys are in order.
      *
      * @param  array<array-key, mixed>  $node
-     * @param  array<array-key, mixed>  $input
+     * @param  array<array-key, mixed>|null  $input  the node in the data that was validated
      * @return array<array-key, mixed>
      */
-    private static function orderChildren(array $node, array $input, RuleOrderPlan $plan, bool &$changed): array
+    private static function orderChildren(array $node, ?array $input, RuleOrderPlan $plan, bool &$changed): array
     {
         if ((! $plan->star instanceof RuleOrderPlan || $plan->star->whole) && $plan->own === []) {
             return $node;
@@ -197,7 +227,7 @@ final class RuleOrderedData
             }
 
             $childChanged = false;
-            $child = self::order($value, self::inputAt($input, $key, $value), $childPlan, $childChanged);
+            $child = self::order($value, $childPlan->readsInput ? self::inputAt($input, $key) : null, $childPlan, $childChanged);
 
             if ($childChanged) {
                 $node[$key] = $child;

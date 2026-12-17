@@ -17,22 +17,24 @@ use WeakMap;
  */
 final class ConditionResults
 {
-    /** @var WeakMap<ConditionalRules, array<string, ConditionalRules>> the result per rule key */
-    private WeakMap $results;
+    /** @var WeakMap<ConditionalRules, array<string, ConditionalRules>>|null the result per rule key */
+    private ?WeakMap $results = null;
 
     /** @var array<array-key, mixed>|null */
     private ?array $data = null;
 
-    private readonly bool $holdsConditions;
+    /** @var (Closure(): array<array-key, mixed>)|null null when the rules hold no `Rule::when()` */
+    private readonly ?Closure $parsedData;
 
     /**
      * @param  Closure(): array<array-key, mixed>  $parsedData  gives the data as Laravel's validator has it
      * @param  array<string, mixed>|null  $compiledRules  the rules before the wildcard expansion, if known: the expanded rules hold a `Rule::when()` only when these do, because the expansion resolves one that `Rule::forEach()` gives
      */
-    public function __construct(private readonly Closure $parsedData, ?array $compiledRules = null)
+    public function __construct(Closure $parsedData, ?array $compiledRules = null)
     {
-        $this->results = new WeakMap();
-        $this->holdsConditions = $compiledRules === null || $this->withConditions($compiledRules, []) !== [];
+        // No rule holds a Rule::when() before PHP loads its class.
+        $holdsConditions = class_exists(ConditionalRules::class, false) && ($compiledRules === null || $this->withConditions($compiledRules, []) !== []);
+        $this->parsedData = $holdsConditions ? $parsedData : null;
 
         if ($compiledRules !== null) {
             // Laravel runs them for each rule key, also for one that matches no data.
@@ -47,7 +49,9 @@ final class ConditionResults
      */
     public function rules(array $rules, array $implicitAttributes = []): array
     {
-        if (! $this->holdsConditions) {
+        $parsedData = $this->parsedData;
+
+        if (! $parsedData instanceof Closure) {
             return $rules;
         }
 
@@ -59,7 +63,7 @@ final class ConditionResults
             $rule = $rules[$attribute];
 
             if ($rule instanceof ConditionalRules) {
-                $rules[$attribute] = $this->result($rule, $ruleKey);
+                $rules[$attribute] = $this->result($rule, $ruleKey, $parsedData);
 
                 continue;
             }
@@ -70,7 +74,7 @@ final class ConditionResults
 
             foreach ($rule as $index => $part) {
                 if ($part instanceof ConditionalRules) {
-                    $rule[$index] = $this->result($part, $ruleKey);
+                    $rule[$index] = $this->result($part, $ruleKey, $parsedData);
                 }
             }
 
@@ -151,15 +155,17 @@ final class ConditionResults
         return $ruleKeys;
     }
 
-    private function result(ConditionalRules $rule, string $ruleKey): ConditionalRules
+    /** @param  Closure(): array<array-key, mixed>  $parsedData */
+    private function result(ConditionalRules $rule, string $ruleKey, Closure $parsedData): ConditionalRules
     {
-        $results = $this->results[$rule] ?? [];
+        $resultMap = $this->results ??= new WeakMap();
+        $results = $resultMap[$rule] ?? [];
 
         if (isset($results[$ruleKey])) {
             return $results[$ruleKey];
         }
 
-        $this->data ??= ($this->parsedData)();
+        $this->data ??= $parsedData();
         $passes = (bool) $rule->passes($this->data);
         $rules = $passes ? $rule->rules($this->data) : $rule->defaultRules($this->data);
         // A result that ConditionalRules reads again, such as a string, keeps the rule as it is.
@@ -168,7 +174,7 @@ final class ConditionResults
             : $rule;
 
         $results[$ruleKey] = $result;
-        $this->results[$rule] = $results;
+        $resultMap[$rule] = $results;
 
         return $result;
     }
