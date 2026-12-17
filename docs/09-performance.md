@@ -96,7 +96,7 @@ A form request with a `withValidator()` or `after()` method validates with `Rule
 - An `after()` method, or a callback that `withValidator()` adds with `$validator->after()`, keeps all of it when it adds an error or reads `validated()` or `safe()`.
 - A `withValidator()` method that reads or changes the rules, or changes the data, for example with `getRules()`, `sometimes()` or `setData()`, makes the request use the full path.
 - A `withValidator()` method that validates, for example with `fails()`, `validated()` or `errors()`, validates the data twice, as in Laravel. The second time uses the full path.
-- The `customMessages` and `customAttributes` properties hold the messages and labels of `FluentRule` objects only on the full path. A hook that reads or assigns these properties after a pass sees no such message or label; `getDisplayableAttribute()` and `setCustomMessages()` work as on the full path.
+- Until the data fails, the `customMessages` and `customAttributes` properties do not hold the messages and labels of `FluentRule` objects. A hook that reads these properties does not see them, and a hook that assigns the properties does not remove them. Use `getDisplayableAttribute()`, `setCustomMessages()` and `setAttributeNames()`, which work as on the full path.
 
 ## When this won't help
 
