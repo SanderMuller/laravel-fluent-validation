@@ -7,6 +7,7 @@ use Illuminate\Support\MessageBag;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\OptimizedValidator;
+use Throwable;
 
 /**
  * A validator for data that RuleSet's own engine validates. It starts
@@ -14,10 +15,11 @@ use SanderMuller\FluentValidation\OptimizedValidator;
  * loop runs the rules of the full path only when the data fails there. After
  * a pass, `validated()` gives RuleSet's result while no hook added an error.
  *
- * Code that reads or changes the rules or the data gets the validator of
- * the full path: the validator first builds those rules on itself. After a
- * pass, Laravel removed the data and rules of the excluded attributes, so
- * the first read runs only the exclude rules of the full path. The engine
+ * Code that reads or changes the rules, or changes the data, gets the
+ * validator of the full path: the validator first builds those rules on
+ * itself. After a pass, Laravel removed the data and rules of the excluded
+ * attributes, so the first read of the data or the rules runs only the
+ * exclude rules of the full path, when it has those. The engine
  * does not know what code changes on the validator, such as an extension that
  * a `withValidator()` method adds, so the rules of the full path run then.
  *
@@ -60,16 +62,22 @@ final class PrevalidatedValidator extends OptimizedValidator
     /** Whether the validator runs only the exclude rules, see {@see runExcludeRules()}. */
     private bool $onlyExcludeRules = false;
 
+    /** Whether code replaced the attribute names, so that the full path adds no label of a rule. */
+    private bool $attributeNamesReplaced = false;
+
+    /** @var array{0: array<array-key, mixed>, 1: array<array-key, mixed>} the messages and attribute names that the validator got, before code changed them */
+    private array $givenNames = [[], []];
+
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
-     * @param  Closure(CustomRuleRuns, bool): (array<array-key, mixed>|null)  $engine  gives the validated data of RuleSet, or null when the rules of the full path must run
+     * @param  (Closure(CustomRuleRuns, bool): (array<array-key, mixed>|null))|null  $engine  gives the validated data of RuleSet, or null when the rules of the full path must run; null for a result of `RuleSet`
      * @param  array<array-key, mixed>  $compiledRules  the rules before the wildcard expansion
      * @param  array<array-key, mixed>  $messages
      * @param  array<array-key, mixed>  $attributes
      * @param  Closure(self): void  $fullPath
      */
-    public static function make(Validator $base, array $data, Closure $engine, array $compiledRules, array $messages, array $attributes, Closure $fullPath): self
+    public static function make(Validator $base, array $data, ?Closure $engine, array $compiledRules, array $messages, array $attributes, Closure $fullPath): self
     {
         $validator = new self($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
@@ -77,6 +85,7 @@ final class PrevalidatedValidator extends OptimizedValidator
         $validator->compiledRules = $compiledRules;
         $validator->fullPath = $fullPath;
         $validator->engineSetup = $validator->setup();
+        $validator->givenNames = [$validator->customMessages, $validator->customAttributes];
 
         return $validator;
     }
@@ -95,8 +104,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public static function ofResult(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath, array $errors): self
     {
-        $validator = self::make($base, [], static fn (): null => null, $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
-        $validator->engine = null;
+        $validator = self::make($base, [], null, $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
         $validator->takeResult($errors === [] ? $validated : []);
         $validator->unparsedData = $data;
         $validator->messages = new MessageBag($errors);
@@ -131,7 +139,15 @@ final class PrevalidatedValidator extends OptimizedValidator
             $this->buildFullPath();
         }
 
-        $this->runEngine();
+        try {
+            $this->runEngine();
+        } catch (Throwable $throwable) {
+            // Laravel's validator has a message bag after a rule threw, and runs all rules in the next run.
+            $this->messages = new MessageBag();
+            $this->buildFullPath();
+
+            throw $throwable;
+        }
 
         try {
             $passes = parent::passes();
@@ -180,7 +196,8 @@ final class PrevalidatedValidator extends OptimizedValidator
     /**
      * The state of the validator that can change the result, and that code can
      * set without a call to {@see settleBeforeChange()}. The engine uses the
-     * state that the factory gives to a validator.
+     * state that the factory gives to a validator, and gets the option
+     * `stopOnFirstFailure` itself.
      *
      * @return list<mixed>
      */
@@ -325,6 +342,29 @@ final class PrevalidatedValidator extends OptimizedValidator
         return parent::hasRule($attribute, $rules);
     }
 
+    /**
+     * The full path has the labels of the rules, and the wildcard attributes.
+     *
+     * @param  string  $attribute
+     */
+    public function getDisplayableAttribute($attribute): mixed
+    {
+        // Laravel's loop calls this for each message, after the rules of the full path are there.
+        if ($this->fullPath instanceof Closure) {
+            $this->settleBeforeChange();
+        }
+
+        return parent::getDisplayableAttribute($attribute);
+    }
+
+    /** @param  array<array-key, mixed>  $attributes */
+    public function setAttributeNames(array $attributes): static
+    {
+        $this->attributeNamesReplaced = true;
+
+        return parent::setAttributeNames($attributes);
+    }
+
     public function setRules(array $rules): static
     {
         $this->settleBeforeChange();
@@ -354,8 +394,9 @@ final class PrevalidatedValidator extends OptimizedValidator
     }
 
     /**
-     * Code changes a validator that ran: the change starts from the data and
-     * rules of the run, on the validator of the full path.
+     * Builds the rules of the full path before code changes the validator,
+     * reads what those rules decide, or runs it again. After a run, that
+     * starts from the data and rules of the run.
      */
     private function settleBeforeChange(): void
     {
@@ -454,8 +495,12 @@ final class PrevalidatedValidator extends OptimizedValidator
             return;
         }
 
-        $build = $this->fullPath;
+        [$build, $messages, $attributes] = [$this->fullPath, $this->customMessages, $this->customAttributes];
         $this->fullPath = null;
+        // The full path adds the messages and names of the rules to those that the validator got. Changes of code come after them.
+        [$this->customMessages, $this->customAttributes] = $this->givenNames;
         $build($this);
+        $this->customMessages = array_replace($this->customMessages, $messages);
+        $this->customAttributes = $this->attributeNamesReplaced ? $attributes : array_replace($this->customAttributes, $attributes);
     }
 }

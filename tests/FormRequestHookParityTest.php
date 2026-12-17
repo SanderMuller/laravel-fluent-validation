@@ -4,10 +4,14 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Exceptions\MathException;
 use Illuminate\Support\MessageBag;
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
+use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 
 // =========================================================================
@@ -68,6 +72,20 @@ final class NativeHookedRequest extends FormRequest
 final class FluentHookedRequest extends FluentFormRequest
 {
     use HasTestHooks;
+}
+
+/** The trait is on this class, so that the class can replace a private method of it. */
+final class FullPathHookedRequest extends FormRequest
+{
+    use HasFluentRules;
+    use HasTestHooks {
+        HasTestHooks::rules insteadof HasFluentRules;
+    }
+
+    protected function prevalidatedValidator(mixed ...$arguments): null
+    {
+        return null;
+    }
 }
 
 final class HookedCustomRule implements ValidationRule
@@ -206,6 +224,13 @@ it('gives a hook what the validator of Laravel gives it', function (bool $ruleSe
     'attributes()' => [static fn (Validator $validator): array => $validator->attributes()],
 ]);
 
+it('gives a hook the name that Laravel shows for an item field', function (string $hook, Closure $action): void {
+    assertHookParity(static fn (): array => ['items.*.first_name' => 'required|string'], ['items' => [['first_name' => 'x']]], $hook, $action);
+})->with(['withValidator', 'after'])->with([
+    'getDisplayableAttribute()' => [static fn (Validator $validator): string => $validator->getDisplayableAttribute('items.0.first_name')],
+    'makeReplacements()' => [static fn (Validator $validator): string => $validator->makeReplacements('No :attribute.', 'items.0.first_name', 'String', [])],
+]);
+
 it('counts a change that a hook makes before the validation', function (array $data, Closure $change): void {
     assertHookParity(hookedItemRules(...), stringKeyed($data), 'withValidator', static function (Validator $validator) use ($change): void {
         $change($validator);
@@ -230,6 +255,123 @@ it('counts a change that a hook makes before the validation', function (array $d
         $validator->errors()->add('items', 'Late.');
     })],
 ]);
+
+it('gives a hook the labels and messages of the rules', function (string $hook, Closure $action, mixed $expected): void {
+    $rules = static fn (): array => ['items' => FluentRule::array()->each([
+        'size' => FluentRule::integer('The size')->message('Give :attribute as a number.')->max(5),
+        'code' => FluentRule::string('The code')->nullable(),
+    ])];
+
+    expect(hookedRequestOutcome(FluentHookedRequest::class, $rules, ['items' => [['size' => 3, 'code' => 'x']]], $hook, $action)['seen'])->toBe($expected);
+})->with(['withValidator', 'after'])->with([
+    'getDisplayableAttribute()' => [static fn (Validator $validator): string => $validator->getDisplayableAttribute('items.0.code'), 'The code'],
+    'makeReplacements()' => [static fn (Validator $validator): string => $validator->makeReplacements('No :attribute.', 'items.0.code', 'String', []), 'No The code.'],
+    'addFailure() with the message of the rule' => [static function (Validator $validator): array {
+        $validator->addFailure('items.0.size', 'Integer');
+
+        return $validator->errors()->all();
+    }, ['Give The size as a number.']],
+    'addFailure() with the message of Laravel' => [static function (Validator $validator): array {
+        $validator->addFailure('items.0.code', 'String');
+
+        return $validator->errors()->all();
+    }, ['The The code field must be a string.']],
+    'setAttributeNames()' => [static function (Validator $validator): array {
+        $validator->setAttributeNames(['items.0.code' => 'own name']);
+
+        return [$validator->getDisplayableAttribute('items.0.code'), $validator->getDisplayableAttribute('items.0.size')];
+    }, ['own name', 'items.0.size']],
+]);
+
+it('does not bring back the labels of the rules that a hook replaces', function (string $hook, int $size, Closure $action, string $name): void {
+    $rules = static fn (): array => ['items' => FluentRule::array()->each(['size' => FluentRule::integer('The size')->max(5)])];
+
+    $result = hookedRequestOutcome(FluentHookedRequest::class, $rules, ['items' => [['size' => $size]]], $hook, static function (Validator $validator) use ($action): void {
+        $validator->setAttributeNames(['items.0.code' => 'own name']);
+        $action($validator);
+    });
+
+    expect($result['outcome']['errors'] ?? null)->toBe(['items.0.size' => ["The {$name} field must not be greater than 5."]]);
+})->with([
+    'before a failure of the rules' => ['withValidator', 9, static function (): void {}, 'items.0.size'],
+    'before a failure that the hook adds' => ['after', 3, static function (Validator $validator): void {
+        $validator->addFailure('items.0.size', 'Max', ['5']);
+    }, 'items.0.size'],
+    'and adds a name' => ['withValidator', 9, static function (Validator $validator): void {
+        $validator->addCustomAttributes(['items.0.size' => 'late size']);
+    }, 'late size'],
+]);
+
+it('gives the messages that a hook adds the place they have on the full path', function (string $hook): void {
+    $rules = static fn (): array => ['items' => FluentRule::array()->each([
+        'a' => FluentRule::string('Label A')->message('Rule message for :attribute.'),
+        'b' => FluentRule::string(),
+    ])];
+    $data = ['items' => [['a' => 1, 'b' => 'x'], ['a' => 'x', 'b' => 2]]];
+    $action = static function (Validator $validator): void {
+        $validator->setCustomMessages(['items.*.a.string' => 'Hook message for :attribute.']);
+    };
+
+    expect(hookedRequestOutcome(FluentHookedRequest::class, $rules, $data, $hook, $action))
+        ->toBe(hookedRequestOutcome(FullPathHookedRequest::class, $rules, $data, $hook, $action));
+})->with(['withValidator', 'after']);
+
+/**
+ * What a hook sees after a custom rule throws, the exception and the number of runs.
+ *
+ * @param  class-string<FormRequest>  $class
+ * @param  array<string, mixed>  $data
+ * @return array{0: string, 1: mixed, 2: int}
+ */
+function hookedThrowOutcome(string $class, array $data): array
+{
+    $runs = 0;
+    $rules = static fn (): array => ['code' => 'string', 'items' => 'array', 'items.*.a' => ['string', static function (string $attribute, mixed $value) use (&$runs): void {
+        $runs++;
+
+        if ($value === 'boom') {
+            throw new RuntimeException("boom at {$attribute}");
+        }
+    }]];
+
+    try {
+        hookedRequestOutcome($class, $rules, $data, 'withValidator', static function (Validator $validator): array {
+            try {
+                $validator->fails();
+            } catch (RuntimeException) {
+            }
+
+            return [$validator->errors()->toArray(), $validator->validated()];
+        });
+    } catch (RuntimeException $runtimeException) {
+        return [$runtimeException->getMessage(), HookedRequests::$seen, $runs];
+    }
+
+    return ['no exception', HookedRequests::$seen, $runs];
+}
+
+it('keeps the state of Laravel after a custom rule throws in a hook', function (array $data): void {
+    expect(hookedThrowOutcome(FluentHookedRequest::class, stringKeyed($data)))->toBe(hookedThrowOutcome(NativeHookedRequest::class, stringKeyed($data)));
+})->with([
+    'on the first item' => [['items' => [['a' => 'boom'], ['a' => 'x']]]],
+    'on a later item' => [['items' => [['a' => 'x'], ['a' => 'boom']]]],
+    'after an error of a field without a wildcard' => [['code' => 5, 'items' => [['a' => 'boom']]]],
+]);
+
+it('takes the translator that a hook sets', function (): void {
+    $rules = static fn (): array => ['items' => 'array', 'items.*.code' => ['string', static function (string $attribute, mixed $value, Closure $fail): void {
+        if ($value === 'bad') {
+            $fail('validation.bad_code')->translate();
+        }
+    }]];
+
+    assertHookParity($rules, ['items' => [['code' => 'x'], ['code' => 'bad']]], 'withValidator', static function (Validator $validator): void {
+        $translator = new Translator(new ArrayLoader(), 'nl');
+        $translator->addLines(['validation.bad_code' => 'Slechte code.'], 'nl');
+
+        $validator->setTranslator($translator);
+    });
+});
 
 it('runs a rule of an extension that a hook adds', function (Closure $add, bool $passes): void {
     $rules = static fn (): array => ['items' => 'array', 'items.*.code' => 'string|known_code'];

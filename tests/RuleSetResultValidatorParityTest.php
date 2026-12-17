@@ -5,6 +5,7 @@ use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as BaseValidator;
+use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
@@ -146,3 +147,22 @@ it('gives the validator of the class of a custom resolver from a check that pass
     expect($validator->passes())->toBeTrue()
         ->and(resultValidatorState($validator))->toBe(resultValidatorState($laravel));
 });
+
+it('gives the validator of a result the names of the rules, until code replaces them', function (int $size): void {
+    $result = static function () use ($size): BaseValidator {
+        $validator = RuleSet::from(['items' => FluentRule::array()->each([
+            'size' => FluentRule::integer('The size')->max(5),
+            'first_name' => FluentRule::string()->nullable(),
+        ])])->check(['items' => [['size' => $size]]])->validator();
+        assert($validator instanceof BaseValidator);
+
+        return $validator;
+    };
+
+    $renamed = $result()->setAttributeNames(['items.*.first_name' => 'name']);
+    $renamed->addFailure('items.0.size', 'Integer');
+
+    expect($result()->getDisplayableAttribute('items.0.size'))->toBe('The size')
+        ->and($result()->getDisplayableAttribute('items.0.first_name'))->toBe('items.0.first_name')
+        ->and($renamed->errors()->get('items.0.size'))->toContain('The items.0.size field must be an integer.');
+})->with(['a pass' => [3], 'a failure' => [9]]);
