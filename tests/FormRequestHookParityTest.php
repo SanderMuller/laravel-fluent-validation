@@ -381,6 +381,47 @@ it('keeps the state of Laravel after a custom rule throws in a hook', function (
     'after an error of a field without a wildcard' => [['code' => 5, 'items' => [['a' => 'boom']]]],
 ]);
 
+it('runs an after callback that another after callback adds, as Laravel does', function (array $data): void {
+    $rules = static fn (): array => ['name' => 'required', 'items.*.a' => 'string'];
+    $action = static function (Validator $validator): void {
+        $validator->after(static function (Validator $validator): void {
+            HookedRequests::$runs[] = 'first';
+            $validator->after(static function (): void {
+                HookedRequests::$runs[] = 'second';
+            });
+        });
+        $validator->invalid();
+    };
+
+    assertHookParity($rules, stringKeyed($data), 'withValidator', $action);
+})->with([
+    'a request that passes' => [['name' => 'x', 'items' => [['a' => 'y']]]],
+    'a request that fails' => [['name' => 'x', 'items' => [['a' => 1]]]],
+    'a request without a wildcard rule' => [['name' => 'x']],
+]);
+
+it('runs an after callback that another after callback adds in FluentValidator, as Laravel does', function (array $data): void {
+    $rules = ['name' => 'required', 'items.*.a' => 'string'];
+    $log = static function (Validator $validator): array {
+        $runs = [];
+        $validator->after(static function (Validator $validator) use (&$runs): void {
+            $runs[] = 'first';
+            $validator->after(static function () use (&$runs): void {
+                $runs[] = 'second';
+            });
+        });
+        $validator->passes();
+        $validator->passes();
+
+        return $runs;
+    };
+
+    expect($log(new class (stringKeyed($data), $rules) extends FluentValidator {}))->toBe($log(validator($data, $rules)));
+})->with([
+    'data that passes' => [['name' => 'x', 'items' => [['a' => 'y']]]],
+    'data that fails' => [['name' => 'x', 'items' => [['a' => 1]]]],
+]);
+
 it('takes the translator that a hook sets', function (): void {
     $rules = static fn (): array => ['items' => 'array', 'items.*.code' => ['string', static function (string $attribute, mixed $value, Closure $fail): void {
         if ($value === 'bad') {

@@ -390,17 +390,18 @@ class OptimizedValidator extends MemoizingValidator
             return parent::passes();
         }
 
-        $after = $this->after;
-        $this->after = [function () use ($removedRules, $originalRules): void {
+        $restore = function () use ($removedRules, $originalRules): void {
             $this->endLoop();
             $this->removeExcludedAttributes();
             $this->restoreRemovedRules($removedRules, $originalRules);
-        }, ...$after];
+        };
+        $this->after = [$restore, ...$this->after];
 
         try {
             return parent::passes();
         } finally {
-            $this->after = $after;
+            // Keeps a callback that code added in the run, as Laravel does.
+            $this->after = array_values(array_filter($this->after, static fn (mixed $after): bool => $after !== $restore));
         }
     }
 
