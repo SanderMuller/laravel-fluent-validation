@@ -9,6 +9,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\ProductImportRequest;
 use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
@@ -54,6 +55,7 @@ final class FailingFormRequestBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('items-500', instructions: '70.01M', cycles: '82.80M', memory: '1.497MiB')]
     public function benchValidate(int $count): void
     {
         $this->validate(clone $this->request);
