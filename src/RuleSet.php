@@ -35,6 +35,7 @@ use SanderMuller\FluentValidation\Internal\TopLevelResult;
 use SanderMuller\FluentValidation\Internal\TopLevelValidation;
 use SanderMuller\FluentValidation\Internal\UnknownFields;
 use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
+use SanderMuller\FluentValidation\Internal\ValidationRules;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
@@ -494,15 +495,16 @@ final class RuleSet implements Arrayable, IteratorAggregate
     {
         $input = $data;
         $data = $this->normalizeInput($data);
+        $rules = $this->validationRules($data);
 
         try {
-            $validated = $this->validate($input, $messages, $attributes);
+            $validated = $this->validateWith($input, $data, $messages, $attributes, $rules);
 
             return new Validated(
                 passes: true,
                 validated: $validated,
                 errors: new MessageBag(),
-                validator: fn (): ValidatorContract => $this->resultValidator($data, $messages, $attributes, [], $validated),
+                validator: fn (): ValidatorContract => $this->resultValidator($data, $messages, $attributes, $rules, [], $validated),
             );
         } catch (ValidationException $validationException) {
             // `validated()` and `safe()` throw when `passes` is false, so
@@ -542,8 +544,31 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function validate(array|Request $data, array $messages = [], array $attributes = []): array
     {
-        $unknownFields = $this->failOnUnknownFields ? UnknownFields::of($data, array_map(strval(...), array_keys($this->flatten()))) : null;
-        $data = $this->normalizeInput($data);
+        $normalized = $this->normalizeInput($data);
+
+        return $this->validateWith($data, $normalized, $messages, $attributes, $this->validationRules($normalized));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function validationRules(array $data): ValidationRules
+    {
+        $flat = $this->flatten();
+
+        return ValidationRules::of($flat, self::compile($flat), $data);
+    }
+
+    /**
+     * @param  array<string, mixed>|Request  $input
+     * @param  array<string, mixed>  $data  the input as an array
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @return TValidated
+     *
+     * @throws ValidationException
+     */
+    private function validateWith(array|Request $input, array $data, array $messages, array $attributes, ValidationRules $rules): array
+    {
+        $unknownFields = $this->failOnUnknownFields ? UnknownFields::of($input, array_map(strval(...), array_keys($rules->flat))) : null;
 
         if ($this->errorBag !== null) {
             // Trap every ValidationException from the inner pipeline and
@@ -551,7 +576,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             // `Validator::validateWithBag`.
             try {
                 /** @var TValidated */
-                return $this->runValidateInternal($data, $messages, $attributes, $unknownFields);
+                return $this->runValidateInternal($data, $messages, $attributes, $unknownFields, $rules);
             } catch (ValidationException $validationException) {
                 $validationException->errorBag = $this->errorBag;
 
@@ -563,7 +588,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // shape a PHPStan extension infers from the rules; that extension
         // must match what the validator returns (no casts, unknown keys dropped).
         /** @var TValidated */
-        return $this->runValidateInternal($data, $messages, $attributes, $unknownFields);
+        return $this->runValidateInternal($data, $messages, $attributes, $unknownFields, $rules);
     }
 
     /**
@@ -597,13 +622,15 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function runValidateInternal(array $data, array $messages, array $attributes, ?UnknownFields $unknownFields): array
+    private function runValidateInternal(array $data, array $messages, array $attributes, ?UnknownFields $unknownFields, ValidationRules $rules): array
     {
-        $validated = $unknownFields instanceof UnknownFields
-            ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields)
-            : $this->validateInternal($data, $messages, $attributes);
+        return $rules->closureResults->runWith(function () use ($data, $messages, $attributes, $unknownFields, $rules): array {
+            $validated = $unknownFields instanceof UnknownFields
+                ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields, $rules)
+                : $this->validateInternal($data, $messages, $attributes, $rules);
 
-        return ValidatedKeyOrder::of($validated, self::compile($this->flatten()), $this->dropUnknownFields, $data);
+            return ValidatedKeyOrder::of($validated, $rules->compiled, $this->dropUnknownFields, $data);
+        });
     }
 
     /**
@@ -617,16 +644,16 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function validateKnownFields(array $data, array $messages, array $attributes, UnknownFields $unknownFields): array
+    private function validateKnownFields(array $data, array $messages, array $attributes, UnknownFields $unknownFields, ValidationRules $rules): array
     {
         try {
-            $validated = $this->validateInternal($data, $messages, $attributes);
+            $validated = $this->validateInternal($data, $messages, $attributes, $rules);
         } catch (ValidationException $validationException) {
             $unknownFields->rethrow($validationException);
         }
 
         if ($unknownFields->errors() !== []) {
-            $unknownFields->throwFor($this->resultValidator($data, $messages, $attributes, $unknownFields->errors(), unknownFields: $unknownFields));
+            $unknownFields->throwFor($this->resultValidator($data, $messages, $attributes, $rules, $unknownFields->errors(), unknownFields: $unknownFields));
         }
 
         return $validated;
@@ -640,13 +667,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function validateInternal(array $data, array $messages, array $attributes): array
+    private function validateInternal(array $data, array $messages, array $attributes, ValidationRules $rules): array
     {
-        $flatRules = $this->flatten();
-        $compiledRules = self::compile($flatRules);
+        $flatRules = $rules->flat;
         // The engine and the full path read the same results.
-        $conditions = new ConditionResults(static fn (): array => Validator::make([], [])->parseData($data), $compiledRules);
-        $compiledRules = $conditions->rules($compiledRules);
+        $compiledRules = $rules->conditions->rules($rules->compiled);
         [$topRules, $wildcardGroups, $wildcardKeys] = EngineRules::separate($flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($topRules);
@@ -656,7 +681,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // Item validators cannot run the hooks of a resolver once, and a copy
         // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions);
+            return $this->validateExpanded($data, $messages, $attributes, $rules);
         }
 
         if ($wildcardGroups === []) {
@@ -675,10 +700,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $engineRules = EngineRules::of($compiledRules, $topRules, $wildcardGroups, $wildcardKeys, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
         if (! $engineRules instanceof EngineRules) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions);
+            return $this->validateExpanded($data, $messages, $attributes, $rules);
         }
 
-        $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
+        $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $rules, $errors));
         $runs = new CustomRuleRuns();
         [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $engineRules->topRules, $runs);
         $topLevel = $topValidated === null
@@ -693,7 +718,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($allErrors === null) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions, $topLevel, $runs);
+            return $this->validateExpanded($data, $messages, $attributes, $rules, $topLevel, $runs);
         }
 
         // The validated data can be a copy of a large array, so the rules of the groups go first.
@@ -716,29 +741,32 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
+     * @param  ValidationRules  $rules  the rules of the validation, with the results of the closures that ran in it
      * @param  array<string, list<string>>  $errors
      * @param  array<array-key, mixed>  $validated
      */
-    private function resultValidator(array $data, array $messages, array $attributes, array $errors, array $validated = [], ?UnknownFields $unknownFields = null): BaseValidator
+    private function resultValidator(array $data, array $messages, array $attributes, ValidationRules $rules, array $errors, array $validated = [], ?UnknownFields $unknownFields = null): BaseValidator
     {
-        $flatRules = $this->flatten();
+        $flatRules = $rules->flat;
         $base = Validator::make([], []);
 
         if (! ValidatorStateCopier::canReplace($base, $data)) {
             // The class of a custom resolver can have rules that a copy does not have.
-            $validator = $this->standardValidator($data, $messages, $attributes, $flatRules);
-            $unknownFields?->hookInto($validator);
-            $validator->passes();
+            return $rules->closureResults->runWith(function () use ($data, $messages, $attributes, $flatRules, $rules, $unknownFields): BaseValidator {
+                $validator = $this->standardValidator($data, $messages, $attributes, $flatRules, $rules->conditions);
+                $unknownFields?->hookInto($validator);
+                $validator->passes();
 
-            return $validator;
+                return $validator;
+            });
         }
 
         $rulesForData = fn (array $data): PreparedRules => $this->prepareForImplicitAttributes($data, $flatRules);
-        $fullPath = static function (PrevalidatedValidator $validator) use ($rulesForData, $flatRules, $data): void {
-            FullPathRules::apply($validator, $rulesForData($data), array_keys($flatRules), $data);
+        $fullPath = static function (PrevalidatedValidator $validator) use ($rulesForData, $flatRules, $data, $rules): void {
+            FullPathRules::apply($validator, $rules->conditions->prepared($rulesForData($data)), array_keys($flatRules), $data, $rules->closureResults);
             RulesForData::set($validator, $rulesForData);
         };
-        $validator = $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, self::compile($flatRules), $messages, $attributes, $fullPath, $errors));
+        $validator = $this->withOptions(PrevalidatedValidator::ofResult($base, $data, $validated, $rules->compiled, $messages, $attributes, $fullPath, $errors));
         $unknownFields?->hookInto($validator);
 
         return $validator;
@@ -766,22 +794,21 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @param  array<string, mixed>  $flatRules
      * @param  TopLevelResult|null  $topLevel  {@see FullPathValidator::validate()}
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validateExpanded(array $data, array $messages, array $attributes, array $flatRules, ConditionResults $conditions, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): array
+    private function validateExpanded(array $data, array $messages, array $attributes, ValidationRules $rules, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): array
     {
-        $validated = FullPathValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $conditions, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields, $topLevel, $runs);
+        $validated = FullPathValidator::validate($rules->flat, $this->prepareForImplicitAttributes(...), $rules->conditions, $rules->closureResults, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields, $topLevel, $runs);
 
         if ($validated !== null) {
             return $validated;
         }
 
         /** @var array<string, mixed> */
-        return $this->standardValidator($data, $messages, $attributes, $flatRules, $conditions)->validate();
+        return $this->standardValidator($data, $messages, $attributes, $rules->flat, $rules->conditions)->validate();
     }
 
     /**

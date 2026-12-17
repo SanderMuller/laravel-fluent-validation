@@ -32,6 +32,7 @@ final class FullPathValidator
      * @param  array<string, mixed>  $flatRules
      * @param  Closure(array<string, mixed>, array<string, mixed>): PreparedRules  $prepare  prepares the flat rules for the data
      * @param  ConditionResults  $conditions  the results of `Rule::when()` for the data
+     * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()` for the data
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
@@ -41,7 +42,7 @@ final class FullPathValidator
      *
      * @throws ValidationException
      */
-    public static function validate(array $flatRules, Closure $prepare, ConditionResults $conditions, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $excludeUnvalidatedArrayKeys, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): ?array
+    public static function validate(array $flatRules, Closure $prepare, ConditionResults $conditions, ConditionClosureResults $closureResults, array $data, array $messages, array $attributes, bool $stopOnFirstFailure, bool $excludeUnvalidatedArrayKeys, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): ?array
     {
         $base = ValidatorFacade::make([], []);
 
@@ -49,7 +50,7 @@ final class FullPathValidator
             return null;
         }
 
-        $validator = self::make($base, $conditions->prepared($prepare($data, $flatRules)), array_keys($flatRules), $data, $messages, $attributes, $topLevel, $runs)
+        $validator = self::make($base, $conditions->prepared($prepare($data, $flatRules)), array_keys($flatRules), $data, $messages, $attributes, $closureResults, $topLevel, $runs)
             ->stopOnFirstFailure($stopOnFirstFailure);
         RulesForData::set($validator, static fn (array $data): PreparedRules => $prepare($data, $flatRules));
         $validator->excludeUnvalidatedArrayKeys = $excludeUnvalidatedArrayKeys || $validator->excludeUnvalidatedArrayKeys;
@@ -65,7 +66,7 @@ final class FullPathValidator
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
-    private static function make(Validator $base, PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes, ?TopLevelResult $topLevel, CustomRuleRuns $runs): OptimizedValidator
+    private static function make(Validator $base, PreparedRules $prepared, array $ruleKeys, array $data, array $messages, array $attributes, ConditionClosureResults $closureResults, ?TopLevelResult $topLevel, CustomRuleRuns $runs): OptimizedValidator
     {
         $messages += $prepared->messages;
         $attributes += $prepared->attributes;
@@ -79,7 +80,7 @@ final class FullPathValidator
             ? (new ContinuedValidator($base->getTranslator(), $data, [], $messages, $attributes))->continueFrom($topLevel, $runs)
             : new OptimizedValidator($base->getTranslator(), $data, [], $messages, $attributes);
         ValidatorStateCopier::copy($base, $validator);
-        FullPathRules::apply($validator, $prepared, $ruleKeys, $data);
+        FullPathRules::apply($validator, $prepared, $ruleKeys, $data, $closureResults);
 
         return $validator;
     }

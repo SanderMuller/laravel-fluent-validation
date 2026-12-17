@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Fluent;
@@ -43,6 +44,55 @@ function rulesWithAConditionalRuleObject(): array
         'Rule::requiredIf() on an item field' => [static fn (Closure $closure): array => ['items.*.a' => [Rule::requiredIf($closure), 'max:3']], $items, $failingItems],
         'Rule::excludeIf() on an item field' => [static fn (Closure $closure): array => ['items.*.a' => [Rule::excludeIf(static fn (): bool => $closure() === false), 'max:3']], $items, $failingItems],
         'Rule::prohibitedIf() on an item field' => [static fn (Closure $closure): array => ['items.*.a' => [Rule::prohibitedIf(static fn (): bool => $closure() === false), 'max:3']], $items, $failingItems],
+        // Laravel runs the closure for each rule key that names the field.
+        'Rule::requiredIf() on a field that a wildcard rule key also names' => [static fn (Closure $closure): array => ['items.*.a' => 'max:3', 'items.0.a' => [Rule::requiredIf($closure), 'string']], $items, $failingItems],
+    ];
+}
+
+/**
+ * Rules where an exclude rule removes a field that has a conditional rule
+ * object, with data that passes and data that fails.
+ *
+ * @return array<string, array{Closure(Closure(): bool): array<string, mixed>, array<string, mixed>, array<string, mixed>}>
+ */
+function rulesThatExcludeAConditionalRuleObject(): array
+{
+    return [
+        'a top-level field' => [
+            static fn (Closure $closure): array => ['kind' => 'string', 'code' => ['exclude_if:kind,a', Rule::requiredIf($closure), 'integer'], 'items.*.a' => 'max:3'],
+            ['kind' => 'a', 'code' => 'x', 'items' => [['a' => 'x']]],
+            ['kind' => 'a', 'code' => 'x', 'items' => [['a' => 'xxxx']]],
+        ],
+        'an item field that its item excludes' => [
+            static fn (Closure $closure): array => ['items.*.a' => ['exclude_if:items.*.k,1', Rule::requiredIf($closure), 'max:3']],
+            ['items' => [['k' => 1, 'a' => 'x'], ['k' => 2, 'a' => 'y'], ['k' => 1, 'a' => 'z']]],
+            ['items' => [['k' => 1, 'a' => 'x'], ['k' => 2, 'a' => 'yyyy'], ['k' => 1, 'a' => 'z'], ['k' => 2, 'a' => 'w']]],
+        ],
+        'item fields that a top-level field excludes' => [
+            static fn (Closure $closure): array => ['kind' => 'string', 'items.*.a' => ['exclude_unless:kind,y', Rule::requiredIf($closure), 'max:3'], 'items.*.b' => 'max:3'],
+            ['kind' => 'a', 'items' => [['a' => 'x'], ['a' => 'y']]],
+            ['kind' => 'a', 'items' => [['a' => 'x', 'b' => 'bbbb'], ['a' => 'y']]],
+        ],
+        'the field below an excluded field' => [
+            static fn (Closure $closure): array => ['kind' => 'string', 'meta' => ['exclude_if:kind,a', 'array'], 'meta.x' => [Rule::requiredIf($closure), 'string'], 'items.*.a' => 'max:3'],
+            ['kind' => 'a', 'meta' => ['x' => 'q'], 'items' => [['a' => 'x']]],
+            ['kind' => 'a', 'meta' => ['x' => 'q'], 'items' => [['a' => 'xxxx']]],
+        ],
+        'the item fields below an excluded item' => [
+            static fn (Closure $closure): array => ['kind' => 'string', 'items.*' => ['exclude_if:kind,a', 'array'], 'items.*.a' => [Rule::requiredIf($closure), 'string'], 'rows.*' => 'max:3'],
+            ['kind' => 'a', 'items' => [['a' => 'q'], ['a' => 'r']], 'rows' => ['x']],
+            ['kind' => 'a', 'items' => [['a' => 'q'], ['a' => 'r']], 'rows' => ['xxxx']],
+        ],
+        'Rule::excludeIf() after an exclude rule' => [
+            static fn (Closure $closure): array => ['items.*.a' => ['exclude_if:items.*.k,1', Rule::excludeIf(static fn (): bool => $closure() === false), 'max:3']],
+            ['items' => [['k' => 1, 'a' => 'x'], ['k' => 2, 'a' => 'y']]],
+            ['items' => [['k' => 1, 'a' => 'x'], ['k' => 2, 'a' => 'yyyy'], ['k' => 2, 'a' => 'z']]],
+        ],
+        'Rule::prohibitedIf() after an exclude rule' => [
+            static fn (Closure $closure): array => ['kind' => 'string', 'code' => ['exclude_if:kind,a', Rule::prohibitedIf(static fn (): bool => $closure() === false)], 'items.*.a' => 'max:3'],
+            ['kind' => 'a', 'code' => 'x', 'items' => [['a' => 'x']]],
+            ['kind' => 'a', 'code' => 'x', 'items' => [['a' => 'xxxx']]],
+        ],
     ];
 }
 
@@ -140,6 +190,74 @@ it('runs the closure of a conditional rule object as often as Laravel', function
     ->with(array_keys(rulesWithAConditionalRuleObject()))
     ->with(array_keys(conditionalRuleValidators()))
     ->with(['data that passes' => true, 'data that fails' => false]);
+
+it('runs the closure of a conditional rule object for a field that an exclude rule removes, as Laravel does', function (string $case, string $validator, bool $passes): void {
+    [$rules, $passingData, $failingData] = rulesThatExcludeAConditionalRuleObject()[$case];
+    [$runs, $laravelRuns] = conditionClosureRuns($rules, $passes ? $passingData : $failingData, $validator);
+
+    expect($runs)->toBe($laravelRuns);
+})
+    ->with(array_keys(rulesThatExcludeAConditionalRuleObject()))
+    ->with(array_keys(conditionalRuleValidators()))
+    ->with(['data that passes' => true, 'data that fails' => false]);
+
+it('runs the closures of conditional rule objects in the order of Laravel', function (string $validator, bool $passes): void {
+    $data = ['code' => $passes ? 1 : 'x', 'items' => [['a' => 'x', 'b' => 'y'], ['a' => 'x', 'b' => 'y']]];
+    $runs = [];
+    $rules = static function () use (&$runs): array {
+        $closure = static function (string $name) use (&$runs): Closure {
+            return static function () use ($name, &$runs): bool {
+                $runs[] = $name;
+
+                return true;
+            };
+        };
+
+        return ['items.*.a' => [Rule::requiredIf($closure('a')), 'string'], 'items.*.b' => [Rule::requiredIf($closure('b')), 'string'], 'code' => [Rule::requiredIf($closure('code')), 'integer']];
+    };
+
+    Validator::make($data, $rules())->passes();
+    $laravelRuns = $runs;
+    $runs = [];
+    conditionalRuleValidators()[$validator]($data, $rules());
+
+    expect($runs)->toBe($laravelRuns);
+})
+    ->with(array_keys(conditionalRuleValidators()))
+    ->with(['data that passes' => true, 'data that fails' => false]);
+
+it('runs no closure of a rule again when code reads and runs the validator again, as Laravel does', function (string $case, string $validator, bool $passes, bool $rulesFirst): void {
+    [$rules, $passingData, $failingData] = [...rulesWithAConditionalRule(), ...rulesThatExcludeAConditionalRuleObject()][$case];
+    $data = $passes ? $passingData : $failingData;
+    $runs = 0;
+    $closure = static function () use (&$runs): bool {
+        $runs++;
+
+        return true;
+    };
+    $validator = match ($validator) {
+        'FluentValidator' => new class ($data, $rules($closure)) extends FluentValidator {},
+        'the validator of RuleSet::check()' => RuleSet::from($rules($closure))->check($data)->validator(),
+        'the validator of a form request' => (fn (): ValidatorContract => $this->getValidatorInstance())->call(createFormRequest($rules($closure), $data)),
+        default => throw new InvalidArgumentException($validator),
+    };
+    assert($validator instanceof LaravelValidator);
+    $runs = 0;
+
+    if ($rulesFirst) {
+        $validator->getRules();
+    }
+
+    $validator->passes();
+    $validator->getRules();
+    $validator->passes();
+
+    expect($runs)->toBe(0);
+})
+    ->with(['Rule::when() on a top-level field', 'Rule::when() on an item field', 'an item field that its item excludes'])
+    ->with(['FluentValidator', 'the validator of RuleSet::check()', 'the validator of a form request'])
+    ->with(['data that passes' => true, 'data that fails' => false])
+    ->with(['a run first' => false, 'a read of the rules first' => true]);
 
 it('runs the closures of Rule::when() again for new data in FluentValidator, as Laravel does', function (string $case): void {
     [$rules, $passingData, $failingData] = rulesWithAConditionalRule()[$case];

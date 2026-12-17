@@ -45,6 +45,7 @@ final class LoopRules
         private readonly array $excludedAttributes,
         private readonly array $data,
         private readonly array $excludedBeforeLoop,
+        private readonly ?ConditionClosureResults $closureResults,
         private readonly ?LoopDescendants $descendants,
     ) {}
 
@@ -101,7 +102,7 @@ final class LoopRules
      */
     private function buildRules(): array
     {
-        $rules = ExcludedRules::restore($this->rulesBeforeFastChecks, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
+        $rules = ExcludedRules::restore($this->rulesBeforeFastChecks, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->closureResults);
         $this->keys = array_map(strval(...), array_keys($rules));
         $this->positions = array_flip($this->keys);
 

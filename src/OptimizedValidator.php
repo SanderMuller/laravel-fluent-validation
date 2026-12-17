@@ -12,6 +12,7 @@ use SanderMuller\FluentValidation\FastCheck\ScientificNotation;
 use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
+use SanderMuller\FluentValidation\Internal\ConditionClosureResults;
 use SanderMuller\FluentValidation\Internal\CustomRuleFastCheck;
 use SanderMuller\FluentValidation\Internal\ExcludeConditionExtractor;
 use SanderMuller\FluentValidation\Internal\ExcludedData;
@@ -50,6 +51,9 @@ class OptimizedValidator extends MemoizingValidator
 
     /** @var array<string, mixed> the rules before an exclude rule removed some, in validation order, empty when it removed none or after the run */
     private array $rulesBeforeExclusion = [];
+
+    /** The results of the closures of rule objects such as `Rule::requiredIf()` in the rules before the exclusion. */
+    private ?ConditionClosureResults $closureResults = null;
 
     /** @var list<string> the attributes below an excluded attribute that the conditional phase of this run removed */
     private array $removedBelowExcluded = [];
@@ -90,8 +94,9 @@ class OptimizedValidator extends MemoizingValidator
      *
      * @param  array<string, mixed>  $rules  the prepared rules, in validation order
      * @param  array<string, mixed>  $kept  the prepared rules that no exclude rule removed
+     * @param  ConditionClosureResults|null  $closureResults  the results of the closures that Laravel ran for the rules, which the rules that come back take
      */
-    public function withExcludedRules(array $rules, array $kept): static
+    public function withExcludedRules(array $rules, array $kept, ?ConditionClosureResults $closureResults = null): static
     {
         // The exclusion only removes rules.
         if (count($kept) === count($rules)) {
@@ -101,6 +106,7 @@ class OptimizedValidator extends MemoizingValidator
         $this->excludedAttributes = array_map(strval(...), array_keys(array_diff_key($rules, $kept)));
         $this->rulesBeforeExclusion = $rules;
         $this->initialRules = $rules;
+        $this->closureResults = $closureResults;
 
         return $this;
     }
@@ -297,7 +303,7 @@ class OptimizedValidator extends MemoizingValidator
             return $this->finalizeWithoutParent();
         }
 
-        $this->loopRules = new LoopRules($originalRules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->excludeAttributes, LoopDescendants::forLoop(
+        $this->loopRules = new LoopRules($originalRules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->excludeAttributes, $this->closureResults, LoopDescendants::forLoop(
             $this->rules,
             $removedRules,
             [$this->rulesBeforeExclusion, $originalRules],
@@ -329,7 +335,7 @@ class OptimizedValidator extends MemoizingValidator
             return;
         }
 
-        $this->rules = ExcludedRules::restore($this->rules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data);
+        $this->rules = ExcludedRules::restore($this->rules, $this->rulesBeforeExclusion, $this->excludedAttributes, $this->data, $this->closureResults);
         $this->rulesBeforeExclusion = [];
         $this->excludedAttributes = [];
     }

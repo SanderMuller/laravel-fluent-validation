@@ -19,17 +19,18 @@ final class FullPathRules
     /**
      * @param  list<array-key>  $ruleKeys  the keys of the rule set before wildcard expansion
      * @param  array<string, mixed>  $data
+     * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()` in the rules
      */
-    public static function apply(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data): void
+    public static function apply(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data, ConditionClosureResults $closureResults): void
     {
-        (new self())->applyTo($validator, $prepared, $ruleKeys, $data);
+        $closureResults->runWith(static fn () => (new self())->applyTo($validator, $prepared, $ruleKeys, $data, $closureResults));
     }
 
     /**
      * @param  list<array-key>  $ruleKeys
      * @param  array<string, mixed>  $data
      */
-    private function applyTo(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data): void
+    private function applyTo(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data, ConditionClosureResults $closureResults): void
     {
         $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
         $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
@@ -41,7 +42,7 @@ final class FullPathRules
 
         OptimizedRules::set($validator, $preparedRules)
             ->withFastChecks(...$fastCheckMaps)
-            ->withExcludedRules($prepared->rules, $preparedRules);
+            ->withExcludedRules($prepared->rules, $preparedRules, $closureResults);
 
         if ($prepared->implicitAttributes !== []) {
             ImplicitAttributes::set($validator, $prepared->implicitAttributes);

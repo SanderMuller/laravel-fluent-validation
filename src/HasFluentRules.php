@@ -203,15 +203,19 @@ trait HasFluentRules
         /** @var Validator $base */
         $base = $factory->make([], []);
         $compiled = RuleSet::compile($flatRules);
+        $parsedData = static fn (): array => $base->parseData($data);
         // The fast path and the full path read the same results.
-        $conditions = new ConditionResults(static fn (): array => $base->parseData($data), $compiled);
+        $conditions = new ConditionResults($parsedData, $compiled);
+        $closureResults = ConditionClosureResults::of($compiled, $parsedData);
 
-        if (! ValidatorStateCopier::canReplace($base, $data)) {
-            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data, $conditions);
-        }
+        return $closureResults->runWith(function () use ($factory, $base, $ruleSet, $flatRules, $compiled, $data, $conditions, $closureResults): Validator {
+            if (! ValidatorStateCopier::canReplace($base, $data)) {
+                return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data, $conditions, $closureResults);
+            }
 
-        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $compiled, $data, $conditions)
-            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions);
+            return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $compiled, $data, $conditions, $closureResults)
+                ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $closureResults);
+        });
     }
 
     /**
@@ -274,8 +278,9 @@ trait HasFluentRules
      * @param  Validator|null  $base  the validator of the factory to copy the setup of
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
+     * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()`, for the rules that an exclude rule removes
      */
-    private function fullPathValidator(ValidationFactory $factory, ?Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ConditionResults $conditions, ?PrevalidatedValidator $into = null): Validator
+    private function fullPathValidator(ValidationFactory $factory, ?Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ConditionResults $conditions, ConditionClosureResults $closureResults, ?PrevalidatedValidator $into = null): Validator
     {
         $prepared = $conditions->prepared($ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
@@ -299,7 +304,7 @@ trait HasFluentRules
         if ($into instanceof PrevalidatedValidator) {
             $validator = $into->withFullPathRules($preparedRules, $prepared->messages, $prepared->attributes)
                 ->withFastChecks(...$fastCheckMaps)
-                ->withExcludedRules($prepared->rules, $preparedRules);
+                ->withExcludedRules($prepared->rules, $preparedRules, $closureResults);
         } elseif (! $base instanceof Validator) {
             // Only an OptimizedValidator takes the pre-excluded attributes,
             // so this validator gets every rule, the excluded ones too.
@@ -309,7 +314,7 @@ trait HasFluentRules
         } elseif ($fastCheckMaps[0] !== [] || $fastCheckMaps[3] !== [] || $preExcluded) {
             $validator = $this->makeOptimizedValidator($base, $data, $preparedRules, $messages, $attributes);
             $validator->withFastChecks(...$fastCheckMaps)
-                ->withExcludedRules($prepared->rules, $preparedRules);
+                ->withExcludedRules($prepared->rules, $preparedRules, $closureResults);
         } else {
             $validator = new MemoizingValidator($base->getTranslator(), $data, $preparedRules, $messages, $attributes);
             ValidatorStateCopier::copy($base, $validator);
@@ -351,8 +356,9 @@ trait HasFluentRules
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $compiledRules  the flat rules, compiled
      * @param  array<string, mixed>  $data
+     * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()`, for the engine and the full path
      */
-    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $compiledRules, array $data, ConditionResults $conditions): ?PrevalidatedValidator
+    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $compiledRules, array $data, ConditionResults $conditions, ConditionClosureResults $closureResults): ?PrevalidatedValidator
     {
         if ($this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
@@ -368,17 +374,15 @@ trait HasFluentRules
             return null;
         }
 
-        $closureResults = ConditionClosureResults::of($compiled);
-
         $validator = PrevalidatedValidator::make(
             $base,
             $data,
-            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => $closureResults->record(static fn (): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure)),
+            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => $closureResults->runWith(static fn (): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure)),
             $compiled,
             $this->messages(),
             $this->attributes(),
             function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data, $conditions, $closureResults): void {
-                $closureResults->replay(fn (): Validator => $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $validator));
+                $closureResults->runWith(fn (): Validator => $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $closureResults, $validator));
             },
         );
 

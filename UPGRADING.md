@@ -19,9 +19,13 @@ releases and the steps to adopt them. For the full per-release log, see
   `Rule::prohibitedIf()` run once per field. A `Rule::when()` closure in
   `RuleSet` gets the data as Laravel's validator has it: a dot or an asterisk
   in a data key is replaced by a placeholder.
-- In a form request that fails, the closures of `Rule::requiredIf()`,
-  `Rule::excludeIf()` and `Rule::prohibitedIf()` run once per field, as in
-  Laravel. Before, they could run twice for each field.
+- The closures of `Rule::requiredIf()`, `Rule::excludeIf()` and
+  `Rule::prohibitedIf()` run once per field and in the order of Laravel, in
+  `FluentValidator`, in `RuleSet` and in a form request. This includes a field
+  that an exclude rule removes. Before, they could run twice for each field in
+  a form request that failed, ran less often for a removed field, and ran in
+  another order. When code reads the rules or runs the validator again, these
+  closures and those of `Rule::when()` do not run again, as in Laravel.
 - When code runs the validator of a `RuleSet::check()` that passed again, all
   rules run, as in Laravel. Before, no rule ran, so a change such as an
   `after()` hook or `ensureExponentWithinAllowedRangeUsing()` had no effect.

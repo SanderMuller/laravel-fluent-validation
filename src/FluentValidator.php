@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Validation\DatabasePresenceVerifier;
+use SanderMuller\FluentValidation\Internal\ConditionClosureResults;
 use SanderMuller\FluentValidation\Internal\ConditionResults;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
@@ -51,15 +52,21 @@ abstract class FluentValidator extends OptimizedValidator
     ) {
         $ruleSet = RuleSet::from($rules);
         $flatRules = $ruleSet->flattenRules();
-        $prepared = (new ConditionResults(fn (): array => $this->parseData($data), RuleSet::compile($flatRules)))
-            ->prepared($ruleSet->prepareForImplicitAttributes($data, $flatRules));
+        $compiledRules = RuleSet::compile($flatRules);
+        $parsedData = fn (): array => $this->parseData($data);
+        $conditions = new ConditionResults($parsedData, $compiledRules);
 
-        // Remaining conditionals (required_if/_unless) are pre-evaluated later
-        // by OptimizedValidator::passes(); this only drops the exclude_* ones.
-        $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
-        $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
+        $closureResults = ConditionClosureResults::of($compiledRules, $parsedData);
+        [$prepared, $preparedRules, $fastCheckMaps] = $closureResults->runWith(function () use ($ruleSet, $flatRules, $conditions, $data): array {
+            $prepared = $conditions->prepared($ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
-        $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
+            // Remaining conditionals (required_if/_unless) are pre-evaluated later
+            // by OptimizedValidator::passes(); this only drops the exclude_* ones.
+            $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
+            $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
+
+            return [$prepared, $preparedRules, $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents)];
+        });
 
         parent::__construct(
             resolve(Translator::class),
@@ -70,10 +77,10 @@ abstract class FluentValidator extends OptimizedValidator
         );
 
         ValidatorStateCopier::addFactorySetup($this);
-        OptimizedRules::set($this, $preparedRules);
+        $closureResults->runWith(fn (): OptimizedValidator => OptimizedRules::set($this, $preparedRules));
 
         $this->withFastChecks(...$fastCheckMaps)
-            ->withExcludedRules($prepared->rules, $preparedRules);
+            ->withExcludedRules($prepared->rules, $preparedRules, $closureResults);
         RulesForData::set($this, static fn (array $data): PreparedRules => $ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
         if ($prepared->implicitAttributes !== []) {
