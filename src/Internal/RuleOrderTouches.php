@@ -15,19 +15,22 @@ final class RuleOrderTouches
      * The keys of the node in the order Laravel sets them. The touches come
      * in rule order, so a key keeps its first place. For a rule key that ends
      * in `*`, Laravel sets the attributes that hold a non-empty array after
-     * the others, see {@see WildcardExpansionOrder}.
+     * the others, see {@see WildcardExpansionOrder}. Laravel expands the
+     * rule keys before an exclude rule removes data, so the input decides
+     * which value is a non-empty array.
      *
      * @param  array<array-key, mixed>  $node
+     * @param  array<array-key, mixed>|null  $input  the node in the input, or null when the node holds the input values
      * @return list<array-key>
      */
-    public static function firstKeys(array $node, RuleOrderPlan $plan): array
+    public static function firstKeys(array $node, RuleOrderPlan $plan, ?array $input = null): array
     {
         $first = [];
 
         $count = count($node);
 
         foreach ($plan->touches as [$segment, $rest, $skipsArray]) {
-            foreach (self::touchedKeys($node, $plan, $segment, $rest, $skipsArray, $first) as $key) {
+            foreach (self::touchedKeys($node, $input ?? $node, $plan, $segment, $rest, $skipsArray, $first) as $key) {
                 $first[$key] = true;
             }
 
@@ -43,14 +46,15 @@ final class RuleOrderTouches
      * The keys one rule key sets, in the order it sets them.
      *
      * @param  array<array-key, mixed>  $node
+     * @param  array<array-key, mixed>  $input
      * @param  list<string>  $rest
      * @param  array<array-key, true>  $placed  the keys an earlier rule key set
      * @return list<array-key>
      */
-    private static function touchedKeys(array $node, RuleOrderPlan $plan, string $segment, array $rest, bool $skipsArray, array $placed): array
+    private static function touchedKeys(array $node, array $input, RuleOrderPlan $plan, string $segment, array $rest, bool $skipsArray, array $placed): array
     {
         if ($segment === '*' && ! $skipsArray && count($rest) < 2 && ($rest[0] ?? '') !== '*') {
-            return self::itemKeys($node, $rest[0] ?? null, $placed);
+            return self::itemKeys($node, $input, $rest[0] ?? null, $placed);
         }
 
         $keys = $segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []);
@@ -63,7 +67,7 @@ final class RuleOrderTouches
                 continue;
             }
 
-            if ($arraysLast && ! self::holdsLeaf($node[$key], $rest)) {
+            if ($arraysLast && ! self::holdsLeaf(array_key_exists($key, $input) ? $input[$key] : $node[$key], $rest)) {
                 $later[] = $key;
             } else {
                 $now[] = $key;
@@ -78,10 +82,11 @@ final class RuleOrderTouches
      * without one, every item, with the non-empty arrays last.
      *
      * @param  array<array-key, mixed>  $node
+     * @param  array<array-key, mixed>  $input
      * @param  array<array-key, true>  $placed
      * @return list<array-key>
      */
-    private static function itemKeys(array $node, ?string $field, array $placed): array
+    private static function itemKeys(array $node, array $input, ?string $field, array $placed): array
     {
         $now = [];
         $later = [];
@@ -95,7 +100,7 @@ final class RuleOrderTouches
                 if (is_array($value) && array_key_exists($field, $value)) {
                     $now[] = $key;
                 }
-            } elseif (is_array($value) && $value !== []) {
+            } elseif (array_key_exists($key, $input) ? is_array($input[$key]) && $input[$key] !== [] : is_array($value) && $value !== []) {
                 $later[] = $key;
             } else {
                 $now[] = $key;

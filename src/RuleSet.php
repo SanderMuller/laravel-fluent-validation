@@ -602,7 +602,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields)
             : $this->validateInternal($data, $messages, $attributes);
 
-        return ValidatedKeyOrder::of($validated, self::compile($this->flatten()), $this->dropUnknownFields);
+        return ValidatedKeyOrder::of($validated, self::compile($this->flatten()), $this->dropUnknownFields, $data);
     }
 
     /**

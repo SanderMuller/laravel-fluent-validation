@@ -32,6 +32,11 @@ function validatedKeyOrderCases(): array
         'a top-level key with an escaped dot' => [['b' => 'string', 'a\\.x' => 'string'], ['a.x' => 'v', 'b' => 'y']],
         'mixed items next to a key with an escaped dot' => [['items.*' => 'nullable', 'c\\.d' => 'nullable'], ['c.d' => 1, 'items' => [[1], 'x']]],
         'mixed items in a list with an escaped dot' => [['it\\.ems.*' => 'nullable', 'z' => 'nullable'], ['z' => 1, 'it.ems' => [[1], 'x']]],
+        'mixed tags below an item rule that sets the whole item' => [['items.*' => 'required', 'items.*.tags.*' => 'nullable'], ['items' => [['tags' => [['v' => 'ab'], '']]]]],
+        'mixed tags below a later item rule that sets the whole item' => [['items.*.tags.*' => 'nullable', 'items.*' => 'required'], ['items' => [['tags' => [['v' => 'ab'], '']]]]],
+        'mixed tags below a top-level rule that sets the whole list' => [['items' => 'required', 'items.*.tags.*' => 'nullable'], ['items' => [['tags' => [['v' => 'ab'], '']]]]],
+        'an item that an exclude rule empties' => [['items.*' => 'max:3', 'items.*.a' => 'exclude_unless:items.*.b,b|present'], ['items' => [['a' => 22, 'b' => 'b'], ['a' => 'x']]]],
+        'items that an exclude rule empties under an array rule' => [['items' => 'array', 'items.*' => 'array', 'items.*.a' => 'exclude_unless:items.*.b,b|string'], ['items' => [['a' => 'y', 'b' => 'b'], ['a' => 'bad', 'b' => ''], ['a' => 'x']]]],
     ];
 }
 

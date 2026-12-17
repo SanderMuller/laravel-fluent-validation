@@ -36,9 +36,10 @@ final class ValidatedKeyOrder
      * @param  array<array-key, mixed>  $validated
      * @param  array<array-key, mixed>  $compiledRules  the rules before the wildcard expansion, in rule order
      * @param  bool  $dropsUnknownFields  whether RuleSet leaves out the keys no rule validates, whatever the factory does
+     * @param  array<array-key, mixed>  $data  the data that was validated
      * @return array<array-key, mixed>
      */
-    public static function of(array $validated, array $compiledRules, bool $dropsUnknownFields): array
+    public static function of(array $validated, array $compiledRules, bool $dropsUnknownFields, array $data): array
     {
         $excludesUnvalidated = $dropsUnknownFields || NativeValidatedData::factoryExcludesUnvalidatedKeys();
         $signature = self::signature($compiledRules, $excludesUnvalidated);
@@ -53,7 +54,7 @@ final class ValidatedKeyOrder
 
         foreach (self::$steps[$signature] ??= self::steps($compiledRules, $excludesUnvalidated) as [$path, $touches]) {
             $changed = false;
-            $validated = self::orderAt($validated, $path, $touches, $changed);
+            $validated = self::orderAt($validated, $data, $path, $touches, $changed);
         }
 
         return $validated;
@@ -166,8 +167,9 @@ final class ValidatedKeyOrder
     }
 
     /**
-     * Does a rule key name the list itself, without Laravel skipping it?
-     * Laravel then sets the whole list, in the order of the input.
+     * Does a rule key name the list, or a key above it, without Laravel
+     * skipping it? Laravel then sets the whole value, in the order of the
+     * input, for each list the path reaches.
      *
      * @param  list<Pattern>  $patterns
      * @param  list<string>  $list
@@ -175,12 +177,30 @@ final class ValidatedKeyOrder
     private static function setsWhole(array $patterns, array $list): bool
     {
         foreach ($patterns as [, $segments, $skipsArray]) {
-            if (! $skipsArray && count($segments) === count($list) && self::startsWith($segments, $list)) {
+            if (! $skipsArray && count($segments) <= count($list) && self::covers($segments, $list)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Does the rule key reach each node of the path? A `*` reaches all keys,
+     * a key only itself.
+     *
+     * @param  list<string>  $segments
+     * @param  list<string>  $path
+     */
+    private static function covers(array $segments, array $path): bool
+    {
+        foreach ($segments as $position => $segment) {
+            if ($segment !== '*' && $segment !== $path[$position]) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -213,14 +233,15 @@ final class ValidatedKeyOrder
      * Orders the keys of each node the path reaches.
      *
      * @param  array<array-key, mixed>  $node
+     * @param  array<array-key, mixed>  $input  the node in the data that was validated
      * @param  list<string>  $segments  the path to the nodes
      * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
      * @return array<array-key, mixed>
      */
-    private static function orderAt(array $node, array $segments, array $touches, bool &$changed): array
+    private static function orderAt(array $node, array $input, array $segments, array $touches, bool &$changed): array
     {
         if ($segments === []) {
-            return self::ordered($node, $touches, $changed);
+            return self::ordered($node, $input, $touches, $changed);
         }
 
         $segment = array_shift($segments);
@@ -231,7 +252,7 @@ final class ValidatedKeyOrder
             }
 
             $childChanged = false;
-            $child = self::orderAt($node[$key], $segments, $touches, $childChanged);
+            $child = self::orderAt($node[$key], is_array($input[$key] ?? null) ? $input[$key] : $node[$key], $segments, $touches, $childChanged);
 
             if ($childChanged) {
                 $node[$key] = $child;
@@ -244,16 +265,17 @@ final class ValidatedKeyOrder
 
     /**
      * @param  array<array-key, mixed>  $node
+     * @param  array<array-key, mixed>  $input
      * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
      * @return array<array-key, mixed>
      */
-    private static function ordered(array $node, array $touches, bool &$changed): array
+    private static function ordered(array $node, array $input, array $touches, bool &$changed): array
     {
         if (count($node) < 2) {
             return $node;
         }
 
-        $keys = RuleOrderTouches::firstKeys($node, new RuleOrderPlan(null, false, $touches));
+        $keys = RuleOrderTouches::firstKeys($node, new RuleOrderPlan(null, false, $touches), $input);
 
         if ($keys === array_keys($node)) {
             return $node;

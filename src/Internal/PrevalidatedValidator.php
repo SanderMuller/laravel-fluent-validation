@@ -68,6 +68,9 @@ final class PrevalidatedValidator extends OptimizedValidator
     /** @var array{0: array<array-key, mixed>, 1: array<array-key, mixed>} the messages and attribute names that the validator got, before code changed them */
     private array $givenNames = [[], []];
 
+    /** @var array<array-key, mixed> the data that the engine validates, before the validator parses it */
+    private array $engineData = [];
+
     /**
      * @param  Validator  $base  a validator of the factory without data or rules
      * @param  array<array-key, mixed>  $data
@@ -86,6 +89,7 @@ final class PrevalidatedValidator extends OptimizedValidator
         $validator->fullPath = $fullPath;
         $validator->engineSetup = $validator->setup();
         $validator->givenNames = [$validator->customMessages, $validator->customAttributes];
+        $validator->engineData = $data;
 
         return $validator;
     }
@@ -105,6 +109,7 @@ final class PrevalidatedValidator extends OptimizedValidator
     public static function ofResult(Validator $base, array $data, array $validated, array $compiledRules, array $messages, array $attributes, Closure $fullPath, array $errors): self
     {
         $validator = self::make($base, [], null, $errors === [] ? $compiledRules : [], $messages, $attributes, $fullPath);
+        $validator->engineData = $data;
         $validator->takeResult($errors === [] ? $validated : []);
         $validator->unparsedData = $data;
         $validator->messages = new MessageBag($errors);
@@ -216,7 +221,7 @@ final class PrevalidatedValidator extends OptimizedValidator
     /** @param  array<array-key, mixed>  $validated  RuleSet's validated data */
     private function takeResult(array $validated): void
     {
-        $this->prevalidated = RuleOrderedData::of($validated, $this->compiledRules, $this->excludeUnvalidatedArrayKeys);
+        $this->prevalidated = RuleOrderedData::of($validated, $this->compiledRules, $this->excludeUnvalidatedArrayKeys, $this->engineData);
         $this->passedRules = $this->compiledRules;
     }
 

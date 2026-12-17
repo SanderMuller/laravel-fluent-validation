@@ -60,6 +60,6 @@ final class EnginePass
         // The validated data can be a copy of a large array, so the rules of the groups go first.
         $engineRules->groupPasses = [];
 
-        return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data), $compiledRules, dropsUnknownFields: false);
+        return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data), $compiledRules, dropsUnknownFields: false, data: $data);
     }
 }
