@@ -110,6 +110,11 @@ final class ConditionalEvaluationPhase
         $deferred = false;
 
         foreach ($tuples as $tuple) {
+            // Laravel throws on this rule, before it reaches a later exclude rule.
+            if ($this->wildcards->hasTooFewKeys($attribute, $tuple['field'])) {
+                return ConditionalVerdict::Defer;
+            }
+
             $field = $this->fieldFor($attribute, $tuple['field']);
 
             // Laravel resolves any wildcard that is left, and reads an escaped

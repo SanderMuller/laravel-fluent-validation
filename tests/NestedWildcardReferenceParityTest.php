@@ -176,6 +176,8 @@ it('throws as Laravel does when a rule names a field below more wildcards than i
     'the field of a condition' => [['items.*.code' => [['required_if', 'items.*.subs.*.type', 'a']]], 'must contain 2 items, 1 given'],
     'the second field of a rule' => [['items.*.code' => 'required_with:items.*.code,items.*.subs.*.code'], 'must contain 2 items, 1 given'],
     'a date rule' => [['items.*.code' => 'before:items.*.subs.*.code'], 'must contain 2 items, 1 given'],
+    'an exclude rule before an exclude rule that reads a field outside the items' => [['items.*.code' => 'exclude_unless:items.*.subs.*.type,y|exclude_unless:kind,y|string'], 'must contain 2 items, 1 given'],
+    'an exclude rule before an exclude rule that reads a field of the item' => [['items.*.code' => 'exclude_if:items.*.subs.*.type,a|exclude_if:items.*.code,a|string'], 'must contain 2 items, 1 given'],
 ]);
 
 it('does not throw when Laravel does not reach the rule with too many wildcards', function (string $rule, array $data, bool $passes): void {
@@ -183,4 +185,5 @@ it('does not throw when Laravel does not reach the rule with too many wildcards'
 })->with([
     'no items' => ['same:items.*.subs.*.code', ['items' => []], true],
     'an earlier rule with bail fails' => ['bail|integer|same:items.*.subs.*.code', ['items' => [['code' => 'a']]], false],
+    'an earlier exclude rule excludes the field' => ['exclude_unless:kind,y|exclude_unless:items.*.subs.*.code,y|integer', ['items' => [['code' => 'a']]], true],
 ]);

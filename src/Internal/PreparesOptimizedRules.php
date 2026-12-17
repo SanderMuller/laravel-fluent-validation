@@ -85,6 +85,11 @@ trait PreparesOptimizedRules
     private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, AttributeWildcards $wildcards, ExcludeRuleParents $excludeRuleParents, array &$matches): bool
     {
         foreach ($conditions as $condition) {
+            // Laravel throws on this rule, before it reaches a later exclude rule.
+            if ($wildcards->hasTooFewKeys($attribute, $condition['field'])) {
+                return false;
+            }
+
             $conditionField = $wildcards->resolve($attribute, $condition['field']);
 
             // Unresolved wildcard (the dep position has no matching wildcard), or

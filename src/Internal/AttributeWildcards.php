@@ -54,6 +54,23 @@ final class AttributeWildcards
         return implode('.', $segments);
     }
 
+    /**
+     * Does Laravel throw when it runs a rule of the attribute that names the
+     * field? It does when the attribute has wildcard keys, but fewer than the
+     * field has wildcards.
+     */
+    public function hasTooFewKeys(string $attribute, string $field): bool
+    {
+        if (! str_contains($field, '*')) {
+            return false;
+        }
+
+        // Each pattern has a wildcard.
+        $pattern = ($this->patterns ??= $this->patternsByAttribute())[$attribute] ?? null;
+
+        return $pattern !== null && substr_count($field, '*') > substr_count($pattern, '*');
+    }
+
     /** @return array<array-key, string> */
     private function patternsByAttribute(): array
     {
