@@ -55,11 +55,15 @@ function setDataNewData(string $data): array
  * @param  array<string, mixed>  $rules
  * @param  array<string, mixed>  $data
  * @param  array<string, mixed>  $newData
+ * @param  (Closure(BaseValidator): mixed)|null  $beforeNewData  changes the validator before it gets the new data
  */
-function setDataValidator(string $entryPoint, array $rules, array $data, array $newData): BaseValidator
+function setDataValidator(string $entryPoint, array $rules, array $data, array $newData, ?Closure $beforeNewData = null): BaseValidator
 {
+    $beforeNewData ??= static fn (): null => null;
+
     if ($entryPoint === 'FluentValidator before the run') {
         $validator = new class ($data, $rules) extends FluentValidator {};
+        $beforeNewData($validator);
         $validator->setData($newData);
         $validator->passes();
 
@@ -69,6 +73,7 @@ function setDataValidator(string $entryPoint, array $rules, array $data, array $
     if ($entryPoint === 'FluentValidator after the run') {
         $validator = new class ($data, $rules) extends FluentValidator {};
         $validator->passes();
+        $beforeNewData($validator);
         $validator->setData($newData);
         $validator->passes();
 
@@ -83,6 +88,7 @@ function setDataValidator(string $entryPoint, array $rules, array $data, array $
         }
 
         assert(isset($validator) && $validator instanceof BaseValidator);
+        $beforeNewData($validator);
         $validator->setData($newData);
         $validator->passes();
 
@@ -92,6 +98,7 @@ function setDataValidator(string $entryPoint, array $rules, array $data, array $
     if ($entryPoint === 'rule set after the run') {
         $validator = RuleSet::from($rules)->check($data)->validator();
         assert($validator instanceof BaseValidator);
+        $beforeNewData($validator);
         $validator->setData($newData);
         $validator->passes();
 
@@ -107,6 +114,9 @@ function setDataValidator(string $entryPoint, array $rules, array $data, array $
         /** @var array<string, mixed> */
         public static array $newData = [];
 
+        /** @var Closure(BaseValidator): mixed */
+        public static Closure $beforeNewData;
+
         /** @return array<string, mixed> */
         public function rules(): array
         {
@@ -115,11 +125,13 @@ function setDataValidator(string $entryPoint, array $rules, array $data, array $
 
         public function withValidator(BaseValidator $validator): void
         {
+            (self::$beforeNewData)($validator);
             $validator->setData(self::$newData);
         }
     }, $data);
     $request::$testRules = $rules;
     $request::$newData = $newData;
+    $request::$beforeNewData = $beforeNewData;
 
     try {
         $request->validateResolved();
@@ -188,3 +200,29 @@ it('validates new data with the rules of its own items with a resolver, as Larav
     'rule set validate() after the run',
     'form request',
 ])->with(['string rules', 'fluent rules'])->with(['fewer items', 'more items', 'no items', 'other values']);
+
+it('keeps the attribute names that code set before new data, as Laravel does', function (string $entryPoint, string $change): void {
+    $data = ['name' => 'abc', 'items' => [['x' => 'aa']]];
+    $newData = ['name' => 'abcd', 'items' => [['x' => 'bb'], ['x' => 'cc']]];
+    $changeNames = static fn (BaseValidator $validator): BaseValidator => $change === 'replaces'
+        ? $validator->setAttributeNames(['name' => 'Naam'])
+        : $validator->addCustomAttributes(['name' => 'Naam']);
+    $laravel = Validator::make($data, ['name' => 'string|max:2', 'items' => 'array', 'items.*.x' => 'string|max:1'], [], ['name' => 'Full name', 'items.*.x' => 'Thing']);
+
+    if ($entryPoint !== 'FluentValidator before the run' && $entryPoint !== 'form request') {
+        $laravel->passes();
+    }
+
+    $changeNames($laravel)->setData($newData)->passes();
+    $validator = setDataValidator($entryPoint, [
+        'name' => FluentRule::string()->label('Full name')->max(2),
+        'items' => FluentRule::array()->each(['x' => FluentRule::string()->label('Thing')->max(1)]),
+    ], $data, $newData, $changeNames);
+
+    expect($validator->errors()->toArray())->toBe($laravel->errors()->toArray());
+})->with([
+    'FluentValidator before the run',
+    'FluentValidator after the run',
+    'rule set after the run',
+    'form request',
+])->with(['code replaces the names' => 'replaces', 'code adds names' => 'adds']);

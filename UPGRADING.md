@@ -22,6 +22,10 @@ releases and the steps to adopt them. For the full per-release log, see
 - In a form request that fails, the closures of `Rule::requiredIf()`,
   `Rule::excludeIf()` and `Rule::prohibitedIf()` run once per field, as in
   Laravel. Before, they could run twice for each field.
+- After `setAttributeNames()`, `setData()` no longer brings back the labels of
+  the rules, as in Laravel. This applies to `FluentValidator`, to the validator
+  of `RuleSet::check()` and to the validator of a form request. Before, the
+  messages for the new data used the labels again.
 
 ## Upgrading to 1.56 from 1.55
 

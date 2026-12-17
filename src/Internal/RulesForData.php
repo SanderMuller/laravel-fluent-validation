@@ -22,12 +22,16 @@ final class RulesForData
      */
     public static function set(MemoizingValidator $validator, Closure $prepare): void
     {
-        $validator->withRulesForData(static function (MemoizingValidator $validator, array $data) use ($prepare): void {
+        $validator->withRulesForData(static function (MemoizingValidator $validator, array $data, bool $withRuleNames) use ($prepare): void {
             /** @var array<string, mixed> $data */
             $prepared = (new ConditionResults($validator->getData(...)))->prepared($prepare($data));
             // The messages and attribute names of the caller come first.
             $validator->customMessages += $prepared->messages;
-            $validator->customAttributes += $prepared->attributes;
+
+            if ($withRuleNames) {
+                $validator->customAttributes += $prepared->attributes;
+            }
+
             $validator->setRules($prepared->rules);
             ImplicitAttributes::set($validator, $prepared->implicitAttributes);
         });

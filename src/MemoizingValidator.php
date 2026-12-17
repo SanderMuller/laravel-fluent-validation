@@ -74,9 +74,12 @@ class MemoizingValidator extends Validator
      * data. Null when the initial rules are the rules for any data, or after
      * code set other rules.
      *
-     * @var (Closure(self, array<string, mixed>): void)|null
+     * @var (Closure(self, array<string, mixed>, bool): void)|null
      */
     private ?Closure $rulesForData = null;
+
+    /** Whether code replaced the attribute names, which drops the names of the rules, see {@see withRulesForData()}. */
+    private bool $attributeNamesReplaced = false;
 
     /**
      * Message templates by translator, locale, attribute type, rule and
@@ -154,7 +157,7 @@ class MemoizingValidator extends Validator
             $rulesForData = $this->rulesForData;
             $this->data = $this->parseData($data);
             /** @var array<string, mixed> $data */
-            $rulesForData($this, $data);
+            $rulesForData($this, $data, ! $this->attributeNamesReplaced);
             // The closure sets the rules with setRules(), which drops it.
             $this->rulesForData = $rulesForData;
 
@@ -196,7 +199,7 @@ class MemoizingValidator extends Validator
      *
      * @internal
      *
-     * @param  Closure(self, array<string, mixed>): void  $rulesForData  sets the rules for the data, which the validator already has
+     * @param  Closure(self, array<string, mixed>, bool): void  $rulesForData  sets the rules for the data, which the validator already has, and the names of the rules unless code replaced the attribute names
      * @return $this
      */
     public function withRulesForData(Closure $rulesForData): static
@@ -204,6 +207,21 @@ class MemoizingValidator extends Validator
         $this->rulesForData = $rulesForData;
 
         return $this;
+    }
+
+    /**
+     * Laravel's validator gets the names of the rules with the other
+     * attribute names, so code that replaces those drops the names of the
+     * rules, also for new data.
+     *
+     * @param  array<array-key, mixed>  $attributes
+     * @return $this
+     */
+    public function setAttributeNames(array $attributes): static
+    {
+        $this->attributeNamesReplaced = true;
+
+        return parent::setAttributeNames($attributes);
     }
 
     /**
