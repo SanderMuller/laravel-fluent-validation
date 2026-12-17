@@ -337,18 +337,16 @@ trait HasFluentRules
      * A validator that first validates with RuleSet's own engine, which takes
      * each item without an expansion of the wildcard rules. When the request
      * fails there, the rules of the full path give Laravel's messages. Null
-     * when no rule has a wildcard, when a hook of the request receives the
-     * validator, or when a pass in RuleSet is not a pass in Laravel, see
-     * {@see RuleSetFirstGate}. Code that reads or changes the rules gets the
-     * rules of the full path.
+     * when no rule has a wildcard, or when a pass in RuleSet is not a pass in
+     * Laravel, see {@see RuleSetFirstGate}. Code that reads or changes the
+     * rules, such as a hook of the request, gets the rules of the full path.
      *
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
     private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
     {
-        // Laravel's check for unknown fields is an after hook that reads validationRules(), not the validator.
-        if (method_exists($this, 'withValidator') || method_exists($this, 'after') || $this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
+        if ($this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
         }
 

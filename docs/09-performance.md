@@ -80,7 +80,7 @@ The state kept across requests is a set of caches keyed by the rules: parse resu
 The form request uses only the full path when:
 
 - no rule key has a `*`: the full path is faster for such a request
-- it has a `withValidator()` or `after()` method, or is precognitive
+- it is precognitive
 - the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`. An `exclude_if` or `exclude_unless` may also come after a `required_if` or `prohibited_if` that reads the same field, if it keeps the field for each value of that rule, as in `required_if:type,a|exclude_unless:type,a`
 - a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`
@@ -89,6 +89,12 @@ The form request uses only the full path when:
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
 
 Code that reads or changes the rules of the validator after a pass gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
+
+A form request with a `withValidator()` or `after()` method validates with `RuleSet` first too. What the method does with the validator decides the gain:
+
+- A hook that adds an error, or reads `validated()` or `safe()`, keeps all of it.
+- A hook that changes the validator before the validation, for example with `sometimes()`, `setRules()` or `setData()`, makes the request use the full path.
+- A `withValidator()` method that calls `fails()` or `validate()` validates the data twice, as in Laravel. The second time uses the full path.
 
 ## When this won't help
 

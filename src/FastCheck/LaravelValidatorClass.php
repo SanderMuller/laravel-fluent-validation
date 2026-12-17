@@ -40,7 +40,7 @@ final class LaravelValidatorClass
     public static function canCopy(Validator $validator, array $data): bool
     {
         return $validator::class === Validator::class
-            && ((fn (): mixed => $this->ensureExponentWithinAllowedRangeUsing)->call($validator) === null || ! ScientificNotation::in($data));
+            && ! ScientificNotation::isCheckedBy((fn (): mixed => $this->ensureExponentWithinAllowedRangeUsing)->call($validator), $data);
     }
 
     /**

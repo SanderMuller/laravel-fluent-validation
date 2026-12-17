@@ -79,8 +79,9 @@ function stringKeyed(array $array): array
 }
 
 /**
- * Laravel's validator, a rule set, a form request with and without a hook, and
- * a FluentValidator give the same errors, or else the same validated data.
+ * Laravel's validator, a rule set, a form request, a form request on the full
+ * path and a FluentValidator give the same errors, or else the same validated
+ * data.
  *
  * @param  array<string, mixed>|Closure(): array<string, mixed>  $rules  a closure makes new rules for each of them, for rules that keep state
  * @param  array<string, mixed>  $data
@@ -102,7 +103,7 @@ function assertEntryPointParity(array|Closure $rules, array $data, bool $passes)
             return (array) $request->validated();
         }))->toBe($expected)
         ->and(validationOutcome(static function () use ($rules, $data): array {
-            $request = createFormRequestWithHook($rules(), $data);
+            $request = createFullPathFormRequest($rules(), $data);
             $request->validateResolved();
 
             return (array) $request->validated();
@@ -116,13 +117,13 @@ function assertEntryPointParity(array|Closure $rules, array $data, bool $passes)
 }
 
 /**
- * createFormRequest() with a withValidator() method. A hook gets the
- * validator, so the request takes the full path and not RuleSet's engine.
+ * createFormRequest() for a request that never validates with RuleSet's engine
+ * first, as when {@see RuleSetFirstGate} does not allow it.
  *
  * @param array<string, mixed> $rules
  * @param array<array-key, mixed> $data
  */
-function createFormRequestWithHook(array $rules, array $data): FormRequest
+function createFullPathFormRequest(array $rules, array $data): FormRequest
 {
     $formRequest = new class extends FormRequest {
         use HasFluentRules;
@@ -136,7 +137,10 @@ function createFormRequestWithHook(array $rules, array $data): FormRequest
             return self::$testRules;
         }
 
-        public function withValidator(Validator $validator): void {}
+        protected function prevalidatedValidator(mixed ...$arguments): null
+        {
+            return null;
+        }
     };
 
     $formRequest::$testRules = $rules;

@@ -8,6 +8,7 @@ use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
 use SanderMuller\FluentValidation\FastCheck\RuleObjectText;
+use SanderMuller\FluentValidation\FastCheck\ScientificNotation;
 use SanderMuller\FluentValidation\Internal\AttributeWildcards;
 use SanderMuller\FluentValidation\Internal\ConditionalEvaluationPhase;
 use SanderMuller\FluentValidation\Internal\ConditionalVerdict;
@@ -52,6 +53,9 @@ class OptimizedValidator extends MemoizingValidator
 
     /** @var list<string> the attributes below an excluded attribute that the conditional phase of this run removed */
     private array $removedBelowExcluded = [];
+
+    /** Whether this run uses no fast checks, see {@see ScientificNotation::isCheckedBy()}. */
+    private bool $withoutFastChecks = false;
 
     /** The rules that code in Laravel's loop reads, null outside the loop. */
     private ?LoopRules $loopRules = null;
@@ -139,6 +143,7 @@ class OptimizedValidator extends MemoizingValidator
     /**
      * In Laravel's loop, also the rule of an attribute that a fast check or an
      * exclusion took out of the loop. hasRule() reads through this method.
+     * Before the run, code gets the rules that an exclude rule removed back.
      *
      * @param  string  $attribute
      * @param  string|array<array-key, mixed>  $rules
@@ -146,7 +151,13 @@ class OptimizedValidator extends MemoizingValidator
      */
     protected function getRule($attribute, $rules): ?array
     {
-        if (! $this->loopRules instanceof LoopRules || array_key_exists($attribute, $this->rules)) {
+        if (! $this->loopRules instanceof LoopRules) {
+            $this->restoreExcludedRules();
+
+            return parent::getRule($attribute, $rules);
+        }
+
+        if (array_key_exists($attribute, $this->rules)) {
             return parent::getRule($attribute, $rules);
         }
 
@@ -268,15 +279,17 @@ class OptimizedValidator extends MemoizingValidator
             $this->restoreExcludedRules();
         }
 
+        $this->withoutFastChecks = ScientificNotation::isCheckedBy($this->ensureExponentWithinAllowedRangeUsing, $this->data);
+        $fastChecks = $this->withoutFastChecks ? null : $this->wildcardFastChecks;
         $originalRules = $this->rules;
         $this->removedBelowExcluded = [];
         // Closure (not [$this, 'getValue']) because parent::getValue() is protected.
         $getValue = fn (int|string $attribute): mixed => $this->getValue((string) $attribute);
         // Null when no rule changed since the fast checks were built, the common case.
         $checkedRules = $this->rules === $this->fastCheckedRules ? null : $this->fastCheckedRules;
-        $removedRules = $this->wildcardFastChecks?->removePassing($this->rules, $checkedRules, $this->getData(), $getValue) ?? [];
+        $removedRules = $fastChecks?->removePassing($this->rules, $checkedRules, $this->getData(), $getValue) ?? [];
         $this->runConditionalPhase($removedRules, $originalRules);
-        $this->wildcardFastChecks?->removePassingReferenced($this->rules, $checkedRules, $removedRules, $getValue);
+        $fastChecks?->removePassingReferenced($this->rules, $checkedRules, $removedRules, $getValue);
 
         if ($removedRules === [] && $this->rules === []) {
             $this->removeExcludedAttributes();
@@ -535,11 +548,11 @@ class OptimizedValidator extends MemoizingValidator
      */
     private function tryFastCheckRemaining(string $attribute, array $rules, array $originalRules, array &$sharedCheck): bool
     {
-        if (isset($this->referencedAttributes[$attribute])) {
+        if ($this->withoutFastChecks || isset($this->referencedAttributes[$attribute])) {
             return false;
         }
 
-        if ($sharedCheck !== [] && $sharedCheck[0] === $rules) {
+        if (($sharedCheck[0] ?? null) === $rules) {
             $check = $sharedCheck[1];
         } else {
             $perAttribute = false;

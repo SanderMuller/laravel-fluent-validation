@@ -10,8 +10,21 @@ namespace SanderMuller\FluentValidation\FastCheck;
  */
 final class ScientificNotation
 {
+    /**
+     * Whether Laravel calls the callback of
+     * `ensureExponentWithinAllowedRangeUsing()` for the data. The fast checks
+     * do not call it.
+     *
+     * @param  mixed  $check  the callback, or null
+     * @param  array<array-key, mixed>  $data
+     */
+    public static function isCheckedBy(mixed $check, array $data): bool
+    {
+        return $check !== null && self::in($data);
+    }
+
     /** @param  array<array-key, mixed>  $data */
-    public static function in(array $data): bool
+    private static function in(array $data): bool
     {
         foreach ($data as $value) {
             if (is_array($value) ? self::in($value) : is_numeric($value) && stripos((string) $value, 'e') !== false) {

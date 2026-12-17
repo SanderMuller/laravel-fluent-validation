@@ -17,7 +17,9 @@ use SanderMuller\FluentValidation\OptimizedValidator;
  * Code that reads or changes the rules or the data gets the validator of
  * the full path: the validator first builds those rules on itself. After a
  * pass, Laravel removed the data and rules of the excluded attributes, so
- * the first read runs only the exclude rules of the full path.
+ * the first read runs only the exclude rules of the full path. The engine
+ * does not know what code changes on the validator, such as an extension that
+ * a `withValidator()` method adds, so the rules of the full path run then.
  *
  * The validator of a `RuleSet` result also has the errors of the engine.
  * The engine validates each item in a validator of its own, so it does
@@ -42,6 +44,9 @@ final class PrevalidatedValidator extends OptimizedValidator
 
     /** @var (Closure(self): void)|null builds the rules of the full path on the validator, null once it did */
     private ?Closure $fullPath = null;
+
+    /** @var list<mixed> what the engine assumes of the validator, see {@see setup()} */
+    private array $engineSetup = [];
 
     /** Whether the validator has errors of the engine and has not run the rules of the full path. */
     private bool $failedRulesPending = false;
@@ -71,6 +76,7 @@ final class PrevalidatedValidator extends OptimizedValidator
         $validator->engine = $engine;
         $validator->compiledRules = $compiledRules;
         $validator->fullPath = $fullPath;
+        $validator->engineSetup = $validator->setup();
 
         return $validator;
     }
@@ -145,8 +151,8 @@ final class PrevalidatedValidator extends OptimizedValidator
      * Validates with the engine of RuleSet, when code did not ask for the
      * rules of the full path before. When the data fails there, those rules
      * give Laravel's errors. They take the errors of the custom rules that the
-     * engine ran. When code runs the validator again, all rules run in
-     * Laravel's loop.
+     * engine ran. When code runs the validator again, or changed its setup
+     * before the run, all rules run in Laravel's loop.
      */
     private function runEngine(): void
     {
@@ -154,7 +160,7 @@ final class PrevalidatedValidator extends OptimizedValidator
             return;
         }
 
-        if ($this->messages instanceof MessageBag) {
+        if ($this->messages instanceof MessageBag || $this->engineSetup !== $this->setup()) {
             $this->settleBeforeChange();
 
             return;
@@ -169,6 +175,25 @@ final class PrevalidatedValidator extends OptimizedValidator
         } else {
             $this->takeResult($validated);
         }
+    }
+
+    /**
+     * The state of the validator that can change the result, and that code can
+     * set without a call to {@see settleBeforeChange()}. The engine uses the
+     * state that the factory gives to a validator.
+     *
+     * @return list<mixed>
+     */
+    private function setup(): array
+    {
+        return [
+            $this->extensions,
+            $this->implicitRules,
+            $this->dependentRules,
+            $this->excludeUnvalidatedArrayKeys,
+            $this->ensureExponentWithinAllowedRangeUsing,
+            $this->translator,
+        ];
     }
 
     /** @param  array<array-key, mixed>  $validated  RuleSet's validated data */
@@ -197,7 +222,17 @@ final class PrevalidatedValidator extends OptimizedValidator
             $this->passes();
         }
 
-        return $this->fullPath instanceof Closure && $this->messages->isEmpty() ? $this->prevalidated : parent::validated();
+        if (! $this->fullPath instanceof Closure || $this->messages->isNotEmpty()) {
+            return parent::validated();
+        }
+
+        if ($this->engineSetup !== $this->setup()) {
+            $this->settleBeforeChange();
+
+            return parent::validated();
+        }
+
+        return $this->prevalidated;
     }
 
     /**
@@ -225,7 +260,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function valid(): array
     {
-        $this->settle();
+        $this->runAndSettle();
 
         return parent::valid();
     }
@@ -235,7 +270,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     public function invalid(): array
     {
-        $this->settle();
+        $this->runAndSettle();
 
         return parent::invalid();
     }
@@ -274,6 +309,20 @@ final class PrevalidatedValidator extends OptimizedValidator
         $this->buildFullPath();
 
         return parent::getRulesWithoutPlaceholders();
+    }
+
+    /**
+     * @param  string  $attribute
+     * @param  string|array<array-key, mixed>  $rules
+     */
+    public function hasRule($attribute, $rules): bool
+    {
+        // Laravel's loop calls this for each attribute, after the rules of the full path are there.
+        if ($this->fullPath instanceof Closure) {
+            $this->settleBeforeChange();
+        }
+
+        return parent::hasRule($attribute, $rules);
     }
 
     public function setRules(array $rules): static
@@ -342,6 +391,16 @@ final class PrevalidatedValidator extends OptimizedValidator
         if ($passedRules !== null && ExcludeRuleFinder::canExclude($passedRules)) {
             $this->runExcludeRules();
         }
+    }
+
+    /** Laravel validates the data first when code asks which data is valid. */
+    private function runAndSettle(): void
+    {
+        if (! $this->messages instanceof MessageBag) {
+            $this->passes();
+        }
+
+        $this->settle();
     }
 
     /**

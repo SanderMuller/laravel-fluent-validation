@@ -26,7 +26,7 @@ function wildcardParameterEntryPoints(array $rules, array $data): array
         'RuleSet' => static fn (): array => RuleSet::from($rules)->validate($data),
         'RuleSet that stops on the first failure' => static fn (): array => RuleSet::from($rules)->stopOnFirstFailure()->validate($data),
         'form request' => static fn () => createFormRequest($rules, $data)->validateResolved(),
-        'form request with a hook' => static fn () => createFormRequestWithHook($rules, $data)->validateResolved(),
+        'form request on the full path' => static fn () => createFullPathFormRequest($rules, $data)->validateResolved(),
         'FluentValidator' => static fn (): array => (new class ($data, $rules) extends FluentValidator {})->validate(),
     ];
 }

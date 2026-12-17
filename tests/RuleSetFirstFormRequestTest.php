@@ -447,36 +447,6 @@ it('takes the full path for a top-level wildcard', function (): void {
     expect(ruleSetFirstValidator($request)::class)->not->toBe(PrevalidatedValidator::class);
 });
 
-it('takes the full path when a hook of the request receives the validator', function (FormRequest $request): void {
-    $request = ruleSetFirstRequest($request, ['items' => [['name' => 'xyz']]]);
-    $request->validateResolved();
-
-    expect((fn () => $this->validator)->call($request)::class)->not->toBe(PrevalidatedValidator::class);
-})->with([
-    'withValidator' => [new class extends FluentFormRequest {
-        /** @return array<string, mixed> */
-        public function rules(): array
-        {
-            return ['items.*.name' => ['string']];
-        }
-
-        public function withValidator(Validator $validator): void {}
-    }],
-    'after' => [new class extends FluentFormRequest {
-        /** @return array<string, mixed> */
-        public function rules(): array
-        {
-            return ['items.*.name' => ['string']];
-        }
-
-        /** @return list<Closure> */
-        public function after(): array
-        {
-            return [];
-        }
-    }],
-]);
-
 it('fails on an unknown field after a pass in RuleSet first', function (bool $unknown): void {
     if (version_compare(app()->version(), '13', '<')) {
         $this->markTestSkipped('Laravel 12 has no failOnUnknownFields().');

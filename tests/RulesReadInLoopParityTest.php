@@ -218,19 +218,24 @@ function recordRulesAfterLoop(Validator $validator): void
     ];
 }
 
-it('gives an after hook the rules that Laravel holds after its loop', function (array $data): void {
+it('gives an after hook the rules that Laravel holds after its loop', function (array $data, bool $ruleSetFirst): void {
     $rules = [
         'items' => 'array',
         'items.*.type' => 'required|string|in:a,b',
         'items.*.price' => 'nullable|exclude_unless:items.*.type,a|numeric',
         'items.*.name' => 'required|string',
+        // A validator-aware rule keeps the request from validating in RuleSet first.
+        ...($ruleSetFirst ? [] : ['fallback' => ['required', new RemainingRulesProbe()]]),
     ];
+    $data['fallback'] = 'x';
 
     RulesReadingRule::$reads = [];
     AfterHookReadingRequest::$testRules = $rules;
     $request = bootFormRequest(new AfterHookReadingRequest(), $data);
 
-    expect((fn () => $this->getValidatorInstance())->call($request))->toBeInstanceOf(OptimizedValidator::class)->not->toBeInstanceOf(PrevalidatedValidator::class);
+    $validator = (fn () => $this->getValidatorInstance())->call($request);
+    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
+        ->and($validator::class === PrevalidatedValidator::class)->toBe($ruleSetFirst);
 
     try {
         $request->validateResolved();
@@ -250,7 +255,7 @@ it('gives an after hook the rules that Laravel holds after its loop', function (
 })->with([
     'all items pass' => [['items' => [['type' => 'a', 'price' => 1, 'name' => 'n'], ['type' => 'b', 'price' => 'x', 'name' => 'n']]]],
     'an item fails' => [['items' => [['type' => 'a', 'price' => 'x', 'name' => 'n'], ['type' => 'b', 'price' => 'x', 'name' => 'n']]]],
-]);
+])->with(['RuleSet first' => [true], 'the full path' => [false]]);
 
 it('gives a rule the rules of each run when the validator runs again', function (): void {
     $rules = [
