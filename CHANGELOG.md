@@ -2,6 +2,30 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.57.0 - 2026-12-17
+
+<!-- verified-sha: 4435f7bf47be020e0e725466efc3015ecd0d9ebd -->
+
+## Changed
+
+- Aligned the results of the fixes below with Laravel. The [upgrade guide](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-157-from-156) lists what can change.
+
+## Fixed
+
+- Fixed the key order of nested lists in `validated()` of `RuleSet` and form requests.
+- Fixed an `after()` callback that another `after()` callback adds not running in `FluentValidator` and form requests.
+- Fixed `Rule::when()` closures running more than once per rule key.
+- Fixed `Rule::requiredIf()`, `excludeIf()` and `prohibitedIf()` closures running too often, too rarely, or in another order.
+- Fixed the closures of conditional rules running again when code reads the rules or runs the validator again.
+- Fixed `Rule::when()` closures in `RuleSet` getting data keys with dots or asterisks that Laravel replaces.
+- Fixed the validator of a passed `RuleSet::check()` running no rules when code ran it again.
+- Fixed `setData()` bringing back the rule labels after `setAttributeNames()`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.56.0...1.57.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.56.0 - 2026-12-17
 
 <!-- verified-sha: 2d78c4cada4e4c167ab092bf0676e5c254150e61 -->
