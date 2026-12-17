@@ -36,6 +36,9 @@ final class HookedRequests
 
     /** @var list<string> the attributes that the custom rule ran on */
     public static array $runs = [];
+
+    /** @var array<string, string> the messages of the request */
+    public static array $messages = [];
 }
 
 trait HasTestHooks
@@ -44,6 +47,12 @@ trait HasTestHooks
     public function rules(): array
     {
         return HookedRequests::$rules;
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return HookedRequests::$messages;
     }
 
     public function withValidator(Validator $validator): void
@@ -105,11 +114,13 @@ final class HookedCustomRule implements ValidationRule
  * @param  Closure(): array<string, mixed>  $rules  makes new rule objects for each request
  * @param  array<string, mixed>  $data
  * @param  Closure(Validator): mixed  $action
+ * @param  array<string, string>  $messages  the messages of the request
  * @return array{outcome: array<string, mixed>, seen: mixed, runs: list<string>}
  */
-function hookedRequestOutcome(string $class, Closure $rules, array $data, string $hook, Closure $action): array
+function hookedRequestOutcome(string $class, Closure $rules, array $data, string $hook, Closure $action, array $messages = []): array
 {
     HookedRequests::$rules = $rules();
+    HookedRequests::$messages = $messages;
     HookedRequests::$withValidator = $hook === 'withValidator' ? $action : null;
     HookedRequests::$after = $hook === 'after' ? $action : null;
     HookedRequests::$seen = null;
@@ -349,6 +360,18 @@ function hookedThrowOutcome(string $class, array $data): array
 
     return ['no exception', HookedRequests::$seen, $runs];
 }
+
+it('removes the messages of the request that a hook removes', function (): void {
+    $rules = static fn (): array => ['name' => 'string', 'items' => 'array', 'items.*.a' => 'string'];
+    $data = ['name' => 5, 'items' => [['a' => 'x']]];
+    $action = static function (Validator $validator): void {
+        $validator->customMessages = [];
+    };
+    $messages = ['name.string' => 'Message of the request.'];
+
+    expect(hookedRequestOutcome(FluentHookedRequest::class, $rules, $data, 'withValidator', $action, $messages))
+        ->toBe(hookedRequestOutcome(NativeHookedRequest::class, $rules, $data, 'withValidator', $action, $messages));
+});
 
 it('keeps the state of Laravel after a custom rule throws in a hook', function (array $data): void {
     expect(hookedThrowOutcome(FluentHookedRequest::class, stringKeyed($data)))->toBe(hookedThrowOutcome(NativeHookedRequest::class, stringKeyed($data)));

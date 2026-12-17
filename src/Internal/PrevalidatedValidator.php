@@ -497,8 +497,9 @@ final class PrevalidatedValidator extends OptimizedValidator
 
         [$build, $messages, $attributes] = [$this->fullPath, $this->customMessages, $this->customAttributes];
         $this->fullPath = null;
-        // The full path adds the messages and names of the rules to those that the validator got. Changes of code come after them.
-        [$this->customMessages, $this->customAttributes] = $this->givenNames;
+        // The full path adds the messages and names of the rules after those that the validator got and code kept. Changes of code come after them.
+        $this->customMessages = array_intersect_key($this->givenNames[0], $messages);
+        $this->customAttributes = array_intersect_key($this->givenNames[1], $attributes);
         $build($this);
         $this->customMessages = array_replace($this->customMessages, $messages);
         $this->customAttributes = $this->attributeNamesReplaced ? $attributes : array_replace($this->customAttributes, $attributes);
