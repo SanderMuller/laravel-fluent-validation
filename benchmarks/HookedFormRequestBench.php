@@ -8,6 +8,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\HookedOrderRequest;
 use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
@@ -52,6 +53,7 @@ final class HookedFormRequestBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('orders-200', instructions: '14.81M', cycles: '15.85M', memory: '43.36KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();
