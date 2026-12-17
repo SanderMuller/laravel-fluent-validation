@@ -13,7 +13,7 @@ use Illuminate\Validation\Rules\Unique;
  * see {@see CustomRuleRuns::wait()}. Laravel runs the same custom rules then,
  * because only an earlier failure on the same field can stop one.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  */
 final class CustomRuleOrder
 {

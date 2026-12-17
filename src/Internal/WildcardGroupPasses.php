@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationRuleParser;
 /**
  * Builds the per-item validation passes of the wildcard groups.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `EngineRules`.
  *
  * @phpstan-type GroupPass array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>, 3: bool, 4: list<string>, 5: ItemMessageSources}
  */

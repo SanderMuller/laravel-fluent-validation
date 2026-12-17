@@ -28,7 +28,7 @@ use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
  * passes() method, counts too: the validator of an item cannot give it the
  * full path of its field.
  *
- * @internal Implementation detail of `WildcardGroupPasses` and `RuleSetFirstGate`.
+ * @internal Implementation detail of `WildcardGroupPasses`, `EngineRules` and `RuleSetFirstGate`.
  */
 final readonly class WholeDataRules
 {
@@ -73,7 +73,7 @@ final readonly class WholeDataRules
      * `Validator::extend()`? Such a rule can give another result on a second
      * run, for example when it uses up a token.
      *
-     * @param  bool  $exceptKept  leave out a closure and a `ValidationRule`: the engine keeps their errors, see {@see CustomRuleRuns}
+     * @param  bool  $exceptKept  leave out a closure or a `ValidationRule` that {@see existIn()} does not find: the engine keeps its errors, see {@see CustomRuleRuns}
      */
     public function holdsApplicationCode(mixed $rule, bool $exceptKept = false): bool
     {

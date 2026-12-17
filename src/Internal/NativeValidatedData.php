@@ -17,7 +17,7 @@ use Stringable;
  * than the per-item validation of a large array. The keys keep the order of
  * the input.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `EngineRules`.
  */
 final class NativeValidatedData
 {

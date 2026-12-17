@@ -259,11 +259,12 @@ trait HasFluentRules
     /**
      * The validator of the full path: it expands the wildcard rules, and
      * removes the rules that it can decide before Laravel runs. Builds on
-     * `$into` when that validator has RuleSet's result, see
-     * {@see self::prevalidatedValidator()}. Without `$base`, the factory makes
-     * the validator of a custom resolver, and the form request adds no fast
-     * checks. A `$base` with the state of a custom resolver is made again
-     * with the messages and attribute names, so the resolver gets them.
+     * `$into`, the validator of {@see self::prevalidatedValidator()}, when the
+     * request fails in RuleSet or code needs the rules. Without `$base`, the
+     * factory makes the validator of a custom resolver, and the form request
+     * adds no fast checks. A `$base` with the state of a custom resolver is
+     * made again with the messages and attribute names, so the resolver gets
+     * them.
      *
      * @param  Validator|null  $base  the validator of the factory to copy the setup of
      * @param  array<string, mixed>  $flatRules
@@ -274,8 +275,8 @@ trait HasFluentRules
         $prepared = $ruleSet->prepareForImplicitAttributes($data, $flatRules);
 
         // Pre-exclude rules whose exclude_unless/exclude_if conditions
-        // don't match the actual data. This happens BEFORE the validator
-        // constructor, so excluded rules are never parsed.
+        // don't match the actual data. This happens before the validator
+        // gets its rules, so excluded rules are never parsed.
         $dependents = ReferencedAttributes::withDependents($prepared->rules, $prepared->implicitAttributes, $data);
         $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
 
@@ -317,8 +318,8 @@ trait HasFluentRules
             RulesForData::set($validator, static fn (array $data): PreparedRules => $ruleSet->prepareForImplicitAttributes($data, $flatRules));
         }
 
+        // Code got `$into` before, and can have changed its option.
         if (! $into instanceof PrevalidatedValidator) {
-            // Code can have changed the option of a validator that it got before.
             $validator->stopOnFirstFailure($this->stopOnFirstFailure);
         }
 
@@ -337,8 +338,9 @@ trait HasFluentRules
      * A validator that first validates with RuleSet's own engine, which takes
      * each item without an expansion of the wildcard rules. When the request
      * fails there, the rules of the full path give Laravel's messages. Null
-     * when no rule has a wildcard, or when a pass in RuleSet is not a pass in
-     * Laravel, see {@see RuleSetFirstGate}. Code that reads or changes the
+     * for a precognitive request, for a resolver that changes Laravel's
+     * validator, when no rule has a wildcard, or when {@see RuleSetFirstGate}
+     * does not allow the rules. Code that reads or changes the
      * rules, such as a hook of the request, gets the rules of the full path.
      *
      * @param  array<string, mixed>  $flatRules

@@ -13,7 +13,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * key names a field: Laravel sets the items that hold that field first,
  * see KnownDifferencesTest.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  *
  * @phpstan-import-type Pattern from RuleOrderedData
  */

@@ -11,7 +11,7 @@ namespace SanderMuller\FluentValidation\FastCheck;
 final class ScientificNotation
 {
     /**
-     * Whether Laravel calls the callback of
+     * Whether Laravel can call the callback of
      * `ensureExponentWithinAllowedRangeUsing()` for the data. The fast checks
      * do not call it.
      *

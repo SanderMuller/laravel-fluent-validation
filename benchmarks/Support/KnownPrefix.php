@@ -5,7 +5,6 @@ namespace SanderMuller\FluentValidation\Benchmarks\Support;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
-/** A custom rule as an application writes it. */
 final readonly class KnownPrefix implements ValidationRule
 {
     public function __construct(private string $prefix) {}

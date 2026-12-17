@@ -5,7 +5,7 @@ namespace SanderMuller\FluentValidation\Internal;
 /**
  * The result of the rules without a wildcard, see {@see TopLevelValidation}.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  */
 final readonly class TopLevelResult
 {

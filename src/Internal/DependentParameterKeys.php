@@ -55,7 +55,7 @@ final class DependentParameterKeys
 
                 $resolved[$attribute] = true;
 
-                // The attributes of a pattern have the same rule, unless another rule key names one of them too.
+                // Most patterns have one rule. `Rule::forEach()`, or another rule key that names an attribute too, can give another one.
                 if ($rules[$attribute] !== $source) {
                     $source = $rules[$attribute];
                     $keyedRule = $resolver->keyedRule($attribute, $source, $keyCount);
@@ -71,8 +71,9 @@ final class DependentParameterKeys
     }
 
     /**
-     * Gives the rule for the wildcard keys of an attribute, or null when they
-     * do not change it. Null when no keys change the rule.
+     * A closure that gives the rule for the wildcard keys of an attribute, or
+     * null when they do not change it. Null instead of the closure when it is
+     * certain that no keys change the rule.
      *
      * @param  int|null  $keyCount  the number of keys, to make a template
      * @return (Closure(list<string>): mixed)|null
@@ -123,7 +124,7 @@ final class DependentParameterKeys
                 $rule[$index] = $this->resolveString($part, $keys);
             } elseif (is_array($part) && isset($part[0]) && is_string($part[0]) && $this->isDependent($part[0])) {
                 // ['exclude_if', 'items.*.type', 'a'] => ['exclude_if', 'items.1.type', 'a']
-                $rule[$index] = $this->formatAll($part, $keys);
+                $rule[$index] = array_map(static fn (mixed $parameter): mixed => is_string($parameter) ? self::format($parameter, $keys) : $parameter, $part);
             }
         }
 
@@ -146,23 +147,6 @@ final class DependentParameterKeys
         $parameters = array_map(static fn (?string $parameter): string => self::quote(self::format($parameter ?? '', $keys)), $this->parameters($pieces[1]));
 
         return $pieces[0] . ':' . implode(',', $parameters);
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $parameters
-     * @param  list<string>  $keys
-     * @return array<array-key, mixed>
-     */
-    private function formatAll(array $parameters, array $keys): array
-    {
-        // A loop, because a callback for each parameter costs more.
-        foreach ($parameters as $index => $parameter) {
-            if (is_string($parameter) && strpbrk($parameter, '*%') !== false) {
-                $parameters[$index] = self::format($parameter, $keys);
-            }
-        }
-
-        return $parameters;
     }
 
     private function isDependent(string $rule): bool

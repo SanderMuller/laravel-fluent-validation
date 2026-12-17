@@ -16,7 +16,7 @@ use SanderMuller\FluentValidation\ValueConditionalReducer;
  * dispatch-field detection, cache-key generation, fast-check compilation,
  * and batch-verifier construction.
  *
- * Instantiated once per `validate()` call on `RuleSet`; holds no per-call state.
+ * Holds no per-call state.
  *
  * @internal
  */

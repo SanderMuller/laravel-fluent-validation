@@ -15,12 +15,14 @@ use Stringable;
  * The custom rules that ran in one validation by the engine of `RuleSet`,
  * with their errors. More than one validator can need the result of a rule:
  * the fast check of an item, Laravel's validator of that item, and the
- * validator of the expanded rules. A rule runs once for a field, because a second run can
- * give another result, for example for a rule that uses up a token.
+ * validator of the expanded rules. A rule runs once for a field, because a
+ * second run can give another result, for example for a rule that uses up a
+ * token.
  *
  * Laravel runs the rules field by field, and the engine runs them item by
  * item. Two rules can share a value, so the rules on the items wait here until
- * {@see CustomRuleOrder} runs them in Laravel's order.
+ * {@see CustomRuleOrder} runs them in Laravel's order. In a form request, the
+ * rules without a wildcard wait too, for {@see waitingPass()}.
  *
  * @internal Implementation detail of `RuleSet` and `PrevalidatedValidator`.
  */
@@ -131,8 +133,9 @@ final class CustomRuleRuns
     }
 
     /**
-     * Laravel's rule, as one that runs once for this field and gets the full
-     * path of the field, or null for a rule of another class.
+     * Laravel's rule, as one that gets the full path of the field and gives
+     * the errors of a run for this field, if there was one. When code runs the
+     * validator again, the rule runs again. Null for a rule of another class.
      */
     public function once(object $rule, string $path): ClosureValidationRule|InvokableValidationRule|null
     {

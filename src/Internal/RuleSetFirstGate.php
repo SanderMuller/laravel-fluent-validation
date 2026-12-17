@@ -26,16 +26,16 @@ use Stringable;
  * validator for the compiled rules of a form request.
  *
  * - RuleSet removes an excluded field before its rules run. Laravel runs the
- *   rules that come before the exclude rule, and they can add an error. Only
- *   a rule such as `required_if` can read the same values as the exclude rule,
- *   see {@see ExcludeConditionExtractor::followsOtherRule()}.
+ *   rules that come before the exclude rule, and they can add an error. A
+ *   `required_if` or `prohibited_if` cannot when its condition never holds for
+ *   an excluded field, see {@see ExcludeConditionExtractor::followsOtherRule()}.
  * - A rule object that reads the validator can see other rules in RuleSet,
  *   which validates the top-level fields and the items apart.
  * - A request that fails runs its rules twice: once in RuleSet and once on
  *   the full path. A rule of the application can give another result the
  *   second time. The full path takes the errors of a closure or a
  *   `ValidationRule` that ran, but not those of another rule of the
- *   application, nor of one that `Rule::when()` can make again, see
+ *   application, nor of one in a rule list with a `Rule::when()`, see
  *   {@see WholeDataRules::holdsApplicationCode()}. A database rule would run
  *   its query twice. So would the closure of `Rule::forEach()`, which can
  *   also return each rule above.
@@ -99,7 +99,6 @@ final class RuleSetFirstGate
 
     /**
      * @param  list<array{0: string, 1: mixed}>  $parts  {@see parts()}
-     * @param  mixed  $rule  the rule of the parts
      */
     private static function allowsParts(array $parts, mixed $rule): bool
     {

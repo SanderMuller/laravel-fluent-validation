@@ -107,12 +107,9 @@ final class EngineRules
                 continue;
             }
 
-            // A '*' outside a '.*' segment (the typo 'items*' for 'items.*', or a
-            // root-level '*' / '*.foo') computes an empty parent and is silently
-            // dropped — applying no validation. Root wildcards are not part of the
-            // typed API surface (check() takes array<string, mixed>, not a root
-            // list), so every well-formed wildcard key contains '.*'. Fail fast
-            // with a corrective hint instead of silently skipping.
+            // A '*' outside a '.*' segment (the typo 'items*', or a root-level
+            // '*.foo') has no parent, so no item would be validated. Throw
+            // instead of skipping the rule.
             if (! str_contains($field, '.*')) {
                 throw new InvalidArgumentException(
                     "Malformed wildcard rule key [{$field}]: a wildcard segment must be written as '.*' "

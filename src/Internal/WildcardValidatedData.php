@@ -11,7 +11,7 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * Adds the data of a wildcard group to the validated data when no top-level
  * rule covers the group's parent. Laravel's `validated()` shapes that data.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `EngineRules`.
  *
  * An excluded item is true when the whole item is excluded.
  *

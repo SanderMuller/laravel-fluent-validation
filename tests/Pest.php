@@ -118,7 +118,7 @@ function assertEntryPointParity(array|Closure $rules, array $data, bool $passes)
 
 /**
  * createFormRequest() for a request that never validates with RuleSet's engine
- * first, as when {@see RuleSetFirstGate} does not allow it.
+ * first, as when `RuleSetFirstGate` does not allow it.
  *
  * @param array<string, mixed> $rules
  * @param array<array-key, mixed> $data

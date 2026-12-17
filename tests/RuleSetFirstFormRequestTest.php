@@ -107,7 +107,6 @@ function hasFullPathRules(Validator $validator): bool
     return (fn (): bool => $this->rules !== [])->call($validator);
 }
 
-/** A custom rule that rejects the value `bad`. */
 function rejectsBad(): ValidationRule
 {
     return new class implements ValidationRule {
@@ -469,3 +468,54 @@ it('fails on an unknown field after a pass in RuleSet first', function (bool $un
 
     expect($errors)->toBe($unknown ? ['extra'] : []);
 })->with(['an unknown field' => [true], 'no unknown field' => [false]]);
+
+final class NamedRuleSetFirstRequest extends FluentFormRequest
+{
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return ['items' => FluentRule::array()->each(['size' => FluentRule::integer('The size')->max(5)->message('Rule max for :attribute.')])];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['items.0.size.max' => 'Request max for :attribute.'];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['items.0.size' => 'request size'];
+    }
+}
+
+it('gives the messages and names of the request priority over those of the rules after a failure in RuleSet', function (): void {
+    $validator = ruleSetFirstValidator(ruleSetFirstRequest(new NamedRuleSetFirstRequest(), ['items' => [['size' => 9]]]));
+
+    expect($validator)->toBeInstanceOf(PrevalidatedValidator::class)
+        ->and($validator->errors()->toArray())->toBe(['items.0.size' => ['Request max for request size.']]);
+});
+
+it('runs no custom rule on a field that a precognitive request does not validate', function (): void {
+    $runs = [];
+    $request = plainRuleSetFirstRequest([
+        'name' => 'required|string|min:2',
+        'items' => 'array',
+        'items.*.code' => ['required', 'string', static function (string $attribute) use (&$runs): void {
+            $runs[] = $attribute;
+        }],
+    ], ['name' => 'Jane', 'items' => [['code' => 'a']]]);
+    $request->attributes->set('precognitive', true);
+    $request->headers->set('Precognition-Validate-Only', 'name');
+
+    expect(ruleSetFirstValidator($request)->fails())->toBeFalse()
+        ->and($runs)
+        ->toBeEmpty();
+});
+
+it('gives a request of createFullPathFormRequest() the validator of the full path', function (): void {
+    $validator = ruleSetFirstValidator(createFullPathFormRequest(['items.*.name' => 'string'], ['items' => [['name' => 'a']]]));
+
+    expect($validator)->not->toBeInstanceOf(PrevalidatedValidator::class);
+});

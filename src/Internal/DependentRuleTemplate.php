@@ -13,8 +13,8 @@ use Closure;
 final readonly class DependentRuleTemplate
 {
     /**
-     * Gives the rule for the wildcard keys of an attribute. Null when no keys
-     * change the rule.
+     * A closure that gives the rule for the wildcard keys of an attribute.
+     * Null when the template shows that no keys change the rule.
      *
      * @param  Closure(list<string>): mixed  $resolve  the same, without a template
      * @return (Closure(list<string>): mixed)|null
@@ -34,7 +34,7 @@ final readonly class DependentRuleTemplate
 
         $fill = is_array($template) ? self::filledList($template, $marks) : self::filledString($template, $marks);
 
-        // A key with one of these characters needs quotes or a list.
+        // A comma or a quote in a key needs quotes, a pipe needs a list, and a NUL can look like a mark.
         return static fn (array $keys): mixed => strpbrk(implode('', $keys), "\0,\"|") === false ? $fill($keys) : $resolve($keys);
     }
 

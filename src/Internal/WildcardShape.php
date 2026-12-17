@@ -8,7 +8,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * sets need Laravel's fully expanded validator. A rule on `items.*` next to
  * field rules splits: see `WildcardGroupPasses`.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `EngineRules`.
  */
 final class WildcardShape
 {

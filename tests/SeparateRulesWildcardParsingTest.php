@@ -2,15 +2,15 @@
 
 use SanderMuller\FluentValidation\RuleSet;
 
-// Coverage for RuleSet::separateRules() wildcard-key parsing (spec 003).
+// Coverage for EngineRules::separate() wildcard-key parsing (spec 003).
 //
 // OUTCOME — guard added. Phase 1 found that a key containing '*' with no '.*'
-// segment computes an empty parent and is then silently dropped by
-// validateWildcardGroups (no validation runs — invalid data passes). That covers
+// segment computes an empty parent and is then silently
+// dropped (no validation runs — invalid data passes). That covers
 // the typo 'items*' (for 'items.*') and the root-level forms '*' / '*.foo'. Root
 // wildcards are not part of the typed API surface anyway — RuleSet::check() takes
 // `array<string, mixed>`, not a root list — so every well-formed wildcard key
-// contains '.*'. separateRules() now fail-fasts on any '*' outside a '.*' segment
+// contains '.*'. separate() now fail-fasts on any '*' outside a '.*' segment
 // with a corrective hint, turning a silent validation bypass into a loud error.
 // The guard runs while separating rule KEYS, before data is read, so the throw
 // fires regardless of the data passed.
