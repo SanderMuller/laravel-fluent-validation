@@ -4,6 +4,22 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.57 from 1.56
+
+### Results that now match Laravel
+
+- `validated()` of `RuleSet` and of a form request orders the keys of a nested
+  list as Laravel does when a rule key names the item or the list above it,
+  and when an exclude rule empties an item.
+- An `after()` callback that another `after()` callback adds now runs in
+  `FluentValidator` and in a form request. Before, the package dropped it.
+- The closures of `Rule::when()` run once per rule key, as in Laravel. Before,
+  they could run once per item and again on the full path. In `RuleSet`, the
+  closures of `Rule::requiredIf()`, `Rule::excludeIf()` and
+  `Rule::prohibitedIf()` run once per field. A `Rule::when()` closure in
+  `RuleSet` gets the data as Laravel's validator has it: a dot or an asterisk
+  in a data key is replaced by a placeholder.
+
 ## Upgrading to 1.56 from 1.55
 
 ### Results that now match Laravel
