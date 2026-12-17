@@ -624,13 +624,18 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     private function runValidateInternal(array $data, array $messages, array $attributes, ?UnknownFields $unknownFields, ValidationRules $rules): array
     {
-        return $rules->closureResults->runWith(function () use ($data, $messages, $attributes, $unknownFields, $rules): array {
+        // Without a closure, which costs memory on each validation.
+        $held = $rules->closureResults->hold();
+
+        try {
             $validated = $unknownFields instanceof UnknownFields
                 ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields, $rules)
                 : $this->validateInternal($data, $messages, $attributes, $rules);
 
             return ValidatedKeyOrder::of($validated, $rules->compiled, $this->dropUnknownFields, $data);
-        });
+        } finally {
+            $rules->closureResults->release($held);
+        }
     }
 
     /**

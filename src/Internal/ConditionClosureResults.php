@@ -78,23 +78,38 @@ final readonly class ConditionClosureResults
      */
     public function runWith(Closure $run): mixed
     {
-        if ($this->rules === []) {
-            return $run();
-        }
-
-        $before = [];
-
-        foreach ($this->rules as $index => [$rule, $condition, $results]) {
-            $before[$index] = $rule->condition;
-            $rule->condition = $this->held($condition, $results);
-        }
+        $before = $this->hold();
 
         try {
             return $run();
         } finally {
-            foreach ($this->rules as $index => [$rule]) {
-                $rule->condition = $before[$index];
-            }
+            $this->release($before);
+        }
+    }
+
+    /**
+     * Makes each rule object hold the results of its closure, for code that
+     * cannot pay for a closure. Give the result to {@see self::release()}.
+     *
+     * @return list<bool|Closure> what the rule objects held before
+     */
+    public function hold(): array
+    {
+        $before = [];
+
+        foreach ($this->rules as [$rule, $condition, $results]) {
+            $before[] = $rule->condition;
+            $rule->condition = $this->conditionDuringStep($condition, $results);
+        }
+
+        return $before;
+    }
+
+    /** @param  list<bool|Closure>  $before  the result of {@see self::hold()} */
+    public function release(array $before): void
+    {
+        foreach ($this->rules as $index => [$rule]) {
+            $rule->condition = $before[$index];
         }
     }
 
@@ -192,7 +207,7 @@ final readonly class ConditionClosureResults
      *
      * @param  list<bool>  $results
      */
-    private function held(Closure $condition, array $results): bool|Closure
+    private function conditionDuringStep(Closure $condition, array $results): bool|Closure
     {
         if ($results === []) {
             // Laravel did not run the closure: no attribute matched the rule key.
