@@ -38,7 +38,9 @@ The conditional rules are resolved per item: they become `required` or `prohibit
 
 A `string|max:255` rule becomes `is_string($v) && strlen($v) <= 255`. Values that pass never reach the validator. Values that fail go to Laravel, so the error messages stay the same. Fast-checks apply to wildcard rules and to flat top-level rules.
 
-With `RuleSet`, and in a form request that [validates with it first](#form-requests-validate-with-ruleset-first), a field that mixes rule strings with closures or plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check. Closures that take the validator as their fourth argument, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. The validator gives such a rule the rules that Laravel holds at that point.
+With `RuleSet`, and in a form request that [validates with it first](#form-requests-validate-with-ruleset-first), a field that mixes rule strings with closures or plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check.
+
+Closures that take the validator as their fourth argument, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. The validator gives such a rule the rules that Laravel holds at that point.
 
 ## Batched database validation
 
@@ -75,7 +77,9 @@ The state kept across requests is a set of caches keyed by the rules: parse resu
 
 ## Form requests validate with RuleSet first
 
-`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order. When it fails, the form request validates again on the full path, so the error messages do not change. A failing request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
+`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order. When it fails, the form request validates again on the full path, so the error messages do not change.
+
+A failing request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
 
 The form request uses only the full path when:
 
