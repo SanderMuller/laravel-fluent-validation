@@ -1,9 +1,12 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Fluent;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator as LaravelValidator;
 use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\RuleSet;
 
 /**
@@ -32,7 +35,8 @@ function rulesWithAConditionalRule(): array
 function rulesWithAConditionalRuleObject(): array
 {
     $items = ['items' => [['a' => 'x'], ['a' => 'y']]];
-    $failingItems = ['items' => [['a' => 'x'], ['a' => 'yyyy']]];
+    // The engine of a form request stops at the item that fails.
+    $failingItems = ['items' => [['a' => 'x'], ['a' => 'yyyy'], ['a' => 'z']]];
 
     return [
         'Rule::requiredIf() on a top-level field' => [static fn (Closure $closure): array => ['code' => [Rule::requiredIf($closure), 'integer'], 'items.*.a' => 'max:3'], ['code' => 1, ...$items], ['code' => 'x', ...$items]],
@@ -43,7 +47,7 @@ function rulesWithAConditionalRuleObject(): array
 }
 
 /**
- * @return array<string, Closure(array<string, mixed>, array<string, mixed>): void>
+ * @return array<string, Closure(array<string, mixed>, array<string, mixed>): mixed>
  */
 function conditionalRuleValidators(): array
 {
@@ -57,15 +61,40 @@ function conditionalRuleValidators(): array
         'RuleSet::validate()' => static function (array $data, array $rules): void {
             validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data));
         },
-        'a form request' => static function (array $data, array $rules): void {
-            $request = createFormRequest($rules, $data);
-            validationOutcome(static function () use ($request): array {
-                $request->validateResolved();
+        'a form request' => static fn (array $data, array $rules): array => validateConditionRequest(createFormRequest($rules, $data)),
+        'a form request with withValidator()' => static function (array $data, array $rules): array {
+            $request = new class extends FormRequest {
+                use HasFluentRules;
 
-                return $request->validated();
-            });
+                /** @var array<string, mixed> */
+                public static array $testRules = [];
+
+                /** @return array<string, mixed> */
+                public function rules(): array
+                {
+                    return self::$testRules;
+                }
+
+                public function withValidator(LaravelValidator $validator): void
+                {
+                    $validator->after(static function (): void {});
+                }
+            };
+            $request::$testRules = $rules;
+
+            return validateConditionRequest(bootFormRequest($request, $data));
         },
     ];
+}
+
+/** @return array<array-key, mixed> the validated data, or the errors */
+function validateConditionRequest(FormRequest $request): array
+{
+    return validationOutcome(static function () use ($request): array {
+        $request->validateResolved();
+
+        return $request->validated();
+    });
 }
 
 /**
@@ -109,15 +138,8 @@ it('runs the closure of a conditional rule object as often as Laravel', function
     expect($runs)->toBe($laravelRuns);
 })
     ->with(array_keys(rulesWithAConditionalRuleObject()))
-    ->with(['FluentValidator', 'RuleSet::check()', 'RuleSet::validate()'])
+    ->with(array_keys(conditionalRuleValidators()))
     ->with(['data that passes' => true, 'data that fails' => false]);
-
-it('runs the closure of a conditional rule object as often as Laravel in a form request that passes', function (string $case): void {
-    [$rules, $passingData] = rulesWithAConditionalRuleObject()[$case];
-    [$runs, $laravelRuns] = conditionClosureRuns($rules, $passingData, 'a form request');
-
-    expect($runs)->toBe($laravelRuns);
-})->with(array_keys(rulesWithAConditionalRuleObject()));
 
 it('runs the closures of Rule::when() again for new data in FluentValidator, as Laravel does', function (string $case): void {
     [$rules, $passingData, $failingData] = rulesWithAConditionalRule()[$case];
@@ -155,3 +177,29 @@ it('gives the closure of Rule::when() the data as Laravel does', function (strin
 
     expect($keys)->toBe($laravelKeys);
 })->with(array_keys(conditionalRuleValidators()));
+
+it('gives each attribute the result of the closure of a conditional rule object that Laravel gives it', function (string $validator): void {
+    $data = ['items' => [['b' => 1], ['a' => 'yyyy'], ['b' => 1]]];
+    $runs = 0;
+    // The result changes from run to run, so each attribute shows which run it got.
+    $rules = static function () use (&$runs): array {
+        return ['items.*.a' => [Rule::requiredIf(static function () use (&$runs): bool {
+            return $runs++ % 2 === 0;
+        }), 'max:3']];
+    };
+
+    $laravelErrors = Validator::make($data, $rules())->errors()->toArray();
+    $runs = 0;
+
+    expect($laravelErrors)->toHaveKeys(['items.0.a', 'items.1.a', 'items.2.a'])
+        ->and(conditionalRuleValidators()[$validator]($data, $rules()))->toBe($laravelErrors);
+})->with(['a form request', 'a form request with withValidator()']);
+
+it('leaves the closure of a conditional rule object as it was after a form request', function (bool $passes): void {
+    $closure = static fn (): bool => true;
+    $rule = Rule::requiredIf($closure);
+
+    validateConditionRequest(createFormRequest(['items.*.a' => [$rule, 'max:3']], ['items' => [['a' => 'x'], ['a' => $passes ? 'y' : 'yyyy']]]));
+
+    expect($rule->condition)->toBe($closure);
+})->with(['data that passes' => true, 'data that fails' => false]);

@@ -8,6 +8,7 @@ use Illuminate\Validation\Validator;
 use ReflectionMethod;
 use ReflectionNamedType;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
+use SanderMuller\FluentValidation\Internal\ConditionClosureResults;
 use SanderMuller\FluentValidation\Internal\ConditionResults;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\EnginePass;
@@ -367,15 +368,17 @@ trait HasFluentRules
             return null;
         }
 
+        $closureResults = ConditionClosureResults::of($compiled);
+
         $validator = PrevalidatedValidator::make(
             $base,
             $data,
-            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure),
+            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => $closureResults->record(static fn (): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure)),
             $compiled,
             $this->messages(),
             $this->attributes(),
-            function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data, $conditions): void {
-                $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $validator);
+            function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data, $conditions, $closureResults): void {
+                $closureResults->replay(fn (): Validator => $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $validator));
             },
         );
 

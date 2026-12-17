@@ -19,6 +19,9 @@ releases and the steps to adopt them. For the full per-release log, see
   `Rule::prohibitedIf()` run once per field. A `Rule::when()` closure in
   `RuleSet` gets the data as Laravel's validator has it: a dot or an asterisk
   in a data key is replaced by a placeholder.
+- In a form request that fails, the closures of `Rule::requiredIf()`,
+  `Rule::excludeIf()` and `Rule::prohibitedIf()` run once per field, as in
+  Laravel. Before, they could run twice for each field.
 
 ## Upgrading to 1.56 from 1.55
 
