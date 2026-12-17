@@ -9,6 +9,7 @@
 
 # Ignore all test and documentation with "export-ignore".
 .ai/                  export-ignore
+.analysisignore       export-ignore
 .claude/              export-ignore
 .codex/               export-ignore
 .config/              export-ignore
