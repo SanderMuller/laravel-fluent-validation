@@ -2,6 +2,50 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.56.0 - 2026-12-17
+
+<!-- verified-sha: 2d78c4cada4e4c167ab092bf0676e5c254150e61 -->
+
+## Changed
+
+- Data that passed can now fail or throw where Laravel does. See the [upgrade guide](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-156-from-155).
+- Form requests with `withValidator()` or `after()` now validate with `RuleSet` first.
+- Form requests with closures or custom rule objects now validate with `RuleSet` first too.
+- A failing form request stops the `RuleSet` pass at the first failing item, so a failure costs less.
+- The custom rules of a form request run when it validates, not when Laravel makes the validator.
+- Custom rules on item fields run in Laravel's order. Rule sets with them on several fields are slower.
+- When `RuleSet` expands the wildcard rules, for example for `distinct`, the other fields keep their fast checks.
+- `RuleSet::prepare()` reads the rule of each wildcard pattern once.
+- A field with `sometimes` now gets a fast check.
+- The cost of `Rule::forEach()` no longer grows with the square of the number of items.
+- `RuleSet` validates items with exclude rules faster.
+- `in_array` reads the values of the other field once, as Laravel 13.x-dev does (#40).
+
+## Fixed
+
+- `accepted()`, `declined()` and custom implicit rules of `FluentRule` objects in Laravel's `validator()` now fail on an absent field.
+- `accepted()->nullable()` now fails on `null`, and a required child of an absent `children()` parent fails.
+- The fast checks of `date_equals`, `date_format`, `size`, `alpha` and dates under `Carbon::setTestNow()` now match Laravel.
+- A rule that names a field with more asterisks than its own key now throws a `ValueError`, as in Laravel.
+- A dependent rule on an item field formats `*`, `%%` and `%` in its parameters as Laravel does.
+- `Rule::forEach()`, `Rule::when()`, `Rule::requiredIf()` and `Rule::requiredWith()` on item fields now match Laravel.
+- Exclude rules on boolean fields, on parent fields, and on keys with a dot or asterisk now match Laravel.
+- On Laravel before 12.77 or 13.47, a field with a dot or asterisk in its data key follows that version.
+- A custom rule on an item field now gets the full path, such as `items.0.end`, and the data it reads.
+- A failing form request or `RuleSet` no longer runs a custom rule twice.
+- `exists()` and `unique()` keep their query constraints on `FluentRule::email()` and on item fields with an exclude rule.
+- `FluentValidator` now gets the rules of `Validator::extend()` and the container of the factory.
+- `RuleSet` messages of a rule such as `same:items.*.name` on `items.*` now name the field.
+- `stopOnFirstFailure()` in `RuleSet` no longer runs a rule object after an earlier failure.
+- A callback of `ensureExponentWithinAllowedRangeUsing()` now applies to the fast checks, also when a hook sets it.
+- `hasRule()` now gives `true` for a field that an exclude rule removes.
+- A hook gets the labels of `FluentRule` objects in `getDisplayableAttribute()` and in its messages.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.55.4...1.56.0
+
+<!-- benchmark-start -->
+<!-- benchmark-end -->
+
 ## 1.55.4 - 2026-12-14
 
 <!-- verified-sha: ffb0c5ac0bf81b9a6fb1088a798b2ce37f16d5ad -->
