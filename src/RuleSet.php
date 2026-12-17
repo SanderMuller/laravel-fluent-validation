@@ -18,6 +18,7 @@ use IteratorAggregate;
 use LogicException;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\Internal\CompiledWildcardRules;
+use SanderMuller\FluentValidation\Internal\ConditionResults;
 use SanderMuller\FluentValidation\Internal\CustomRuleOrder;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\DependentParameterKeys;
@@ -642,6 +643,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
     private function validateInternal(array $data, array $messages, array $attributes): array
     {
         $flatRules = $this->flatten();
+        $compiledRules = self::compile($flatRules);
+        // The engine and the full path read the same results.
+        $conditions = new ConditionResults(static fn (): array => Validator::make([], [])->parseData($data), $compiledRules);
+        $compiledRules = $conditions->rules($compiledRules);
         [$topRules, $wildcardGroups, $wildcardKeys] = EngineRules::separate($flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($topRules);
@@ -651,12 +656,12 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // Item validators cannot run the hooks of a resolver once, and a copy
         // of a validator does not have the rules of a resolver's class.
         if (! LaravelValidatorClass::isMadeByFactory()) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions);
         }
 
         if ($wildcardGroups === []) {
-            $compiled = self::compile($topRules);
-            [$fastValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $compiled);
+            // Without a wildcard, all rules are top-level rules.
+            [$fastValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $compiledRules);
 
             if ($fastValidated !== null) {
                 return $fastValidated;
@@ -667,10 +672,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.
-        $engineRules = EngineRules::of(self::compile($flatRules), $topRules, $wildcardGroups, $wildcardKeys, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
+        $engineRules = EngineRules::of($compiledRules, $topRules, $wildcardGroups, $wildcardKeys, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields);
 
         if (! $engineRules instanceof EngineRules) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions);
         }
 
         $fail = fn (array $errors): never => throw new ValidationException($this->resultValidator($data, $messages, $attributes, $errors));
@@ -688,7 +693,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($allErrors === null) {
-            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $topLevel, $runs);
+            return $this->validateExpanded($data, $messages, $attributes, $flatRules, $conditions, $topLevel, $runs);
         }
 
         // The validated data can be a copy of a large array, so the rules of the groups go first.
@@ -767,16 +772,16 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @throws ValidationException
      */
-    private function validateExpanded(array $data, array $messages, array $attributes, array $flatRules, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): array
+    private function validateExpanded(array $data, array $messages, array $attributes, array $flatRules, ConditionResults $conditions, ?TopLevelResult $topLevel = null, CustomRuleRuns $runs = new CustomRuleRuns()): array
     {
-        $validated = FullPathValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields, $topLevel, $runs);
+        $validated = FullPathValidator::validate($flatRules, $this->prepareForImplicitAttributes(...), $conditions, $data, $messages, $attributes, $this->stopOnFirstFailure, $this->dropUnknownFields, $topLevel, $runs);
 
         if ($validated !== null) {
             return $validated;
         }
 
         /** @var array<string, mixed> */
-        return $this->standardValidator($data, $messages, $attributes, $flatRules)->validate();
+        return $this->standardValidator($data, $messages, $attributes, $flatRules, $conditions)->validate();
     }
 
     /**
@@ -787,16 +792,18 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  array<string, mixed>  $flatRules
+     * @param  ConditionResults|null  $conditions  the results of `Rule::when()` that the validation already has
      */
-    private function standardValidator(array $data, array $messages, array $attributes, array $flatRules): BaseValidator
+    private function standardValidator(array $data, array $messages, array $attributes, array $flatRules, ?ConditionResults $conditions = null): BaseValidator
     {
         [$rules, $implicitAttributes] = $this->expand($data, $flatRules);
 
         [$ruleMessages, $ruleAttributes] = self::extractMetadata($rules);
         $messages += $ruleMessages;
         $attributes += $ruleAttributes;
+        $compiled = self::compile($rules);
 
-        $validator = $this->withOptions(ExpandedValidatorSetup::make($data, self::compile($rules), $implicitAttributes, $messages, $attributes));
+        $validator = $this->withOptions(ExpandedValidatorSetup::make($data, $conditions?->rules($compiled, $implicitAttributes) ?? $compiled, $implicitAttributes, $messages, $attributes));
 
         RulesForData::setFor(
             $validator,

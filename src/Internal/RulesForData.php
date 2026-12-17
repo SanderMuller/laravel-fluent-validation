@@ -24,7 +24,7 @@ final class RulesForData
     {
         $validator->withRulesForData(static function (MemoizingValidator $validator, array $data) use ($prepare): void {
             /** @var array<string, mixed> $data */
-            $prepared = $prepare($data);
+            $prepared = (new ConditionResults($validator->getData(...)))->prepared($prepare($data));
             // The messages and attribute names of the caller come first.
             $validator->customMessages += $prepared->messages;
             $validator->customAttributes += $prepared->attributes;

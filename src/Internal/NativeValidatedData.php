@@ -6,8 +6,14 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\NestedRules;
+use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedUnless;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredUnless;
 use Stringable;
 
 /**
@@ -151,6 +157,16 @@ final class NativeValidatedData
     }
 
     /**
+     * The rule objects that run a callback of the application when Laravel
+     * makes a string of them. They never give `array` or `list`.
+     */
+    private const CONDITION_RULES = [
+        RequiredIf::class => true, RequiredUnless::class => true,
+        ExcludeIf::class => true, ExcludeUnless::class => true,
+        ProhibitedIf::class => true, ProhibitedUnless::class => true,
+    ];
+
+    /**
      * Does the rule hold `array` or `list` as Laravel reads it? Null for a
      * rule this class does not read.
      */
@@ -167,7 +183,7 @@ final class NativeValidatedData
                 return null;
             }
 
-            $name = is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class ? (string) $part : null);
+            $name = is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class && ! isset(self::CONDITION_RULES[$part::class]) ? (string) $part : null);
 
             if ($name === 'array' || $name === 'list') {
                 return true;

@@ -8,6 +8,7 @@ use Illuminate\Validation\Validator;
 use ReflectionMethod;
 use ReflectionNamedType;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
+use SanderMuller\FluentValidation\Internal\ConditionResults;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\EnginePass;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
@@ -200,13 +201,15 @@ trait HasFluentRules
 
         /** @var Validator $base */
         $base = $factory->make([], []);
+        // The fast path and the full path read the same results.
+        $conditions = new ConditionResults(static fn (): array => $base->parseData($data), RuleSet::compile($flatRules));
 
         if (! ValidatorStateCopier::canReplace($base, $data)) {
-            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data);
+            return $this->fullPathValidator($factory, null, $ruleSet, $flatRules, $data, $conditions);
         }
 
-        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data)
-            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data);
+        return $this->prevalidatedValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions)
+            ?? $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions);
     }
 
     /**
@@ -270,9 +273,9 @@ trait HasFluentRules
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
-    private function fullPathValidator(ValidationFactory $factory, ?Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ?PrevalidatedValidator $into = null): Validator
+    private function fullPathValidator(ValidationFactory $factory, ?Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ConditionResults $conditions, ?PrevalidatedValidator $into = null): Validator
     {
-        $prepared = $ruleSet->prepareForImplicitAttributes($data, $flatRules);
+        $prepared = $conditions->prepared($ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
         // Pre-exclude rules whose exclude_unless/exclude_if conditions
         // don't match the actual data. This happens before the validator
@@ -346,7 +349,7 @@ trait HasFluentRules
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $data
      */
-    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data): ?PrevalidatedValidator
+    private function prevalidatedValidator(ValidationFactory $factory, Validator $base, RuleSet $ruleSet, array $flatRules, array $data, ConditionResults $conditions): ?PrevalidatedValidator
     {
         if ($this->isPrecognitive() || LaravelValidatorClass::hasResolverState($base)) {
             return null;
@@ -356,7 +359,7 @@ trait HasFluentRules
             return null;
         }
 
-        $compiled = RuleSet::compile($flatRules);
+        $compiled = $conditions->rules(RuleSet::compile($flatRules));
 
         if (! RuleSetFirstGate::allows($compiled, $data)) {
             return null;
@@ -369,8 +372,8 @@ trait HasFluentRules
             $compiled,
             $this->messages(),
             $this->attributes(),
-            function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data): void {
-                $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $validator);
+            function (PrevalidatedValidator $validator) use ($factory, $base, $ruleSet, $flatRules, $data, $conditions): void {
+                $this->fullPathValidator($factory, $base, $ruleSet, $flatRules, $data, $conditions, $validator);
             },
         );
 

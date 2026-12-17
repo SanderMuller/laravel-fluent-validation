@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Validation\DatabasePresenceVerifier;
+use SanderMuller\FluentValidation\Internal\ConditionResults;
 use SanderMuller\FluentValidation\Internal\ImplicitAttributes;
 use SanderMuller\FluentValidation\Internal\OptimizedRules;
 use SanderMuller\FluentValidation\Internal\PreparesOptimizedRules;
@@ -50,7 +51,8 @@ abstract class FluentValidator extends OptimizedValidator
     ) {
         $ruleSet = RuleSet::from($rules);
         $flatRules = $ruleSet->flattenRules();
-        $prepared = $ruleSet->prepareForImplicitAttributes($data, $flatRules);
+        $prepared = (new ConditionResults(fn (): array => $this->parseData($data), RuleSet::compile($flatRules)))
+            ->prepared($ruleSet->prepareForImplicitAttributes($data, $flatRules));
 
         // Remaining conditionals (required_if/_unless) are pre-evaluated later
         // by OptimizedValidator::passes(); this only drops the exclude_* ones.
