@@ -4,6 +4,42 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.56 from 1.55
+
+### Results that now match Laravel
+
+Each change below closes a difference with Laravel's own validator. Data that
+passed before can now fail, and a rule with a mistake can now throw. Code that
+needs the old result must change.
+
+- `FluentRule` objects in Laravel's own `validator()`: `accepted()`,
+  `declined()` and custom implicit rules fail on an absent field, and
+  `accepted()->nullable()` fails on `null`. A required child of an absent
+  `children()` parent fails.
+- `date_equals` compares as Laravel does, and the date rules use the time that
+  `Carbon::setTestNow()` sets.
+- A rule that names a field with more asterisks than its own key throws a
+  `ValueError` when it runs, for example `same:items.*.subs.*.code` on
+  `items.*.code`.
+- In a dependent rule on an item field, an asterisk in a value becomes the key
+  of the item, `%%` reads as `%`, and a single `%` throws a `ValueError`.
+- On Laravel before 12.77 or 13.47, `FluentValidator` and form requests no
+  longer exclude a field with a dot or an asterisk in its data key before
+  Laravel runs. They give the result of the installed Laravel version.
+- `hasRule()` gives `true` for a field that an exclude rule removes.
+
+### Form requests with custom rules or a hook
+
+- The custom rules of a form request run when the request validates, not when
+  Laravel makes the validator. A failing request runs each custom rule once.
+- A form request with a `withValidator()` or `after()` method now validates with
+  `RuleSet` first. A hook that validates first, for example with `fails()`,
+  shows only the last message of a custom rule whose message changes between the
+  two runs. Laravel shows both.
+- In such a hook, the `customMessages` and `customAttributes` properties do not
+  hold the messages and labels of `FluentRule` objects until the data fails. Use
+  `getDisplayableAttribute()`, `setCustomMessages()` and `setAttributeNames()`.
+
 ## Upgrading to 1.55 from 1.54
 
 ### The validator gives the rules of excluded fields back, as Laravel does
