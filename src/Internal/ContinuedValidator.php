@@ -7,7 +7,7 @@ use SanderMuller\FluentValidation\OptimizedValidator;
 
 /**
  * Takes over a validation of the engine of `RuleSet` that needs the validator
- * of the expanded rules after all, see {@see ErrorOutsideItem}. It takes the
+ * of the expanded rules after all, see {@see ExpandedRulesNeeded}. It takes the
  * results of the rules without a wildcard, and the errors of the custom rules
  * that ran on the items, so no custom rule runs twice for a field. When code
  * runs the validator again, all rules run.

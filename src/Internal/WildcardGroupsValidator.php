@@ -8,7 +8,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * {@see CustomRuleOrder}. An item that fails one then validates again, with
  * the errors of that run.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  *
  * @phpstan-import-type ExcludedItem from WildcardValidatedData
  * @phpstan-import-type GroupPass from WildcardGroupPasses
@@ -17,12 +17,14 @@ final readonly class WildcardGroupsValidator
 {
     private ItemErrorCollector $errorCollector;
 
+    /** @param  bool  $needsErrors  false for a caller that only asks whether the items pass: the first item that fails gives null */
     public function __construct(
         private ItemRuleCompiler $compiler,
         private CustomRuleRuns $runs,
         private bool $stopOnFirstFailure,
+        bool $needsErrors = true,
     ) {
-        $this->errorCollector = new ItemErrorCollector();
+        $this->errorCollector = new ItemErrorCollector($needsErrors);
     }
 
     /**
@@ -49,7 +51,7 @@ final readonly class WildcardGroupsValidator
                 [] => $errors,
                 default => WildcardExpansionOrder::inDataOrder($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $failed) + $errors, $data),
             };
-        } catch (ErrorOutsideItem) {
+        } catch (ExpandedRulesNeeded) {
             return null;
         }
     }

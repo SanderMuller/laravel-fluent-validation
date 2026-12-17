@@ -13,8 +13,11 @@ use Illuminate\Validation\Validator;
  *
  * @internal
  */
-final class ItemErrorCollector
+final readonly class ItemErrorCollector
 {
+    /** @param  bool  $needsErrors  false to stop the engine at the first item that fails */
+    public function __construct(private bool $needsErrors = true) {}
+
     /**
      * @param iterable<Closure(array<string, mixed>): bool> $fastChecks
      * @param  array<string, mixed>  $itemData
@@ -75,9 +78,15 @@ final class ItemErrorCollector
      * the other items, so such an error does not stop the group.
      *
      * @param  array<string, list<string>>  $errors
+     *
+     * @throws ExpandedRulesNeeded when the caller does not need the errors
      */
     public function collectErrors(Validator $validator, string $parent, int|string $index, bool $isScalar, array &$errors, ?string $stopAt = null): bool
     {
+        if (! $this->needsErrors) {
+            throw new ExpandedRulesNeeded();
+        }
+
         /** @var array<string, list<string>> $itemErrors */
         $itemErrors = $validator->errors()->toArray();
         $reached = false;

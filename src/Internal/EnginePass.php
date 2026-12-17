@@ -7,8 +7,8 @@ use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 /**
  * Validates the rules of a form request with the engine of `RuleSet`, as long
  * as every rule passes. It runs no custom rule that Laravel does not reach,
- * and runs them in Laravel's order. The first failure stops the engine, and
- * Laravel's loop then validates the request.
+ * and runs them in Laravel's order. After a failure it gives no result, and
+ * Laravel's loop validates the request.
  *
  * @internal Implementation detail of `HasFluentRules`.
  */
@@ -37,7 +37,10 @@ final class EnginePass
 
         $compiler = new ItemRuleCompiler();
         $runs->wait();
-        $topLevel = self::topLevel($compiler, $engineRules->topRules, $data, $runs);
+        [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($compiler, $data, $engineRules->topRules, $runs);
+        $topLevel = $topValidated === null
+            ? TopLevelValidation::passing($data, $laravelRules, $runs)
+            : new TopLevelResult($engineRules->topRules, $topValidated);
 
         if (! $topLevel instanceof TopLevelResult || ! $runs->waitingPass()) {
             return null;
@@ -48,7 +51,7 @@ final class EnginePass
         }
 
         $excludedFields = [];
-        $errors = (new WildcardGroupsValidator($compiler, $runs, stopOnFirstFailure: true))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
+        $errors = (new WildcardGroupsValidator($compiler, $runs, stopOnFirstFailure: true, needsErrors: false))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($errors !== []) {
             return null;
@@ -58,18 +61,5 @@ final class EnginePass
         $engineRules->groupPasses = [];
 
         return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data), $compiledRules, dropsUnknownFields: false);
-    }
-
-    /**
-     * @param  array<string, mixed>  $topRules  compiled
-     * @param  array<string, mixed>  $data
-     */
-    private static function topLevel(ItemRuleCompiler $compiler, array $topRules, array $data, CustomRuleRuns $runs): ?TopLevelResult
-    {
-        [$validated, $laravelRules] = TopLevelValidation::fastValidated($compiler, $data, $topRules, $runs);
-
-        return $validated === null
-            ? TopLevelValidation::passing($data, $laravelRules, $runs)
-            : new TopLevelResult($topRules, $validated);
     }
 }

@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\Internal\CustomRuleRuns;
 use SanderMuller\FluentValidation\Internal\DataFreeExplode;
-use SanderMuller\FluentValidation\Internal\ErrorOutsideItem;
+use SanderMuller\FluentValidation\Internal\ExpandedRulesNeeded;
 use SanderMuller\FluentValidation\Internal\ItemMessageSources;
 use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
 
@@ -37,7 +37,6 @@ use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
  * (arrays, `Rule` objects, `CompilableRules`) bypass the memo and parse live,
  * exactly as vanilla — they have no stable string key.
  *
- * Only `getRule()` is overridden — the looped, multiply-called parse site.
  * `validateAttribute()`'s single parse-per-rule is left to vanilla: overriding
  * that long method to save one parse per rule isn't worth the fragility.
  */
@@ -92,7 +91,8 @@ class MemoizingValidator extends Validator
 
     /**
      * Gives the full path of an attribute of one wildcard item, so `:index`
-     * and `:position` read the item's own index.
+     * and `:position` read the item's own index. For the fields without a
+     * wildcard it gives the attribute itself, so that their custom rules wait.
      *
      * @var (Closure(string): string)|null
      */
@@ -498,7 +498,7 @@ class MemoizingValidator extends Validator
      * @param  string  $attribute
      * @param  mixed  $value
      *
-     * @throws ErrorOutsideItem when the rule puts an error on a field that it names itself
+     * @throws ExpandedRulesNeeded when the rule puts an error on a field that it names itself
      */
     protected function isValidatable($rule, $attribute, $value): bool
     {
@@ -519,14 +519,14 @@ class MemoizingValidator extends Validator
         $this->validateUsingCustomRule($attribute, $value, $customRule);
 
         if ($this->placeholderAttribute instanceof Closure && array_filter(array_keys($customRule->message()), is_string(...)) !== []) {
-            throw new ErrorOutsideItem();
+            throw new ExpandedRulesNeeded();
         }
 
         return false;
     }
 
     /**
-     * @internal Set by the per-item path of `RuleSet`.
+     * @internal Set by the engine of `RuleSet`.
      *
      * @param  Closure(string): string  $placeholderAttribute
      */

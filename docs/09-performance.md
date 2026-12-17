@@ -38,7 +38,7 @@ The conditional rules are resolved per item: they become `required` or `prohibit
 
 A `string|max:255` rule becomes `is_string($v) && strlen($v) <= 255`. Values that pass never reach the validator. Values that fail go to Laravel, so the error messages stay the same. Fast-checks apply to wildcard rules and to flat top-level rules.
 
-With `RuleSet`, a field that mixes rule strings with closures or plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check. Closures that take the validator as their fourth argument, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. The validator gives such a rule the rules that Laravel holds at that point.
+With `RuleSet`, and in a form request that [validates with it first](#form-requests-validate-with-ruleset-first), a field that mixes rule strings with closures or plain `ValidationRule` objects (`['required', 'string', new MinWords(100)]`) is fast-checked too, and so is a field with Laravel's enum rule, which `->enum()` adds. Elsewhere, a required enum field is fast-checked when its other rules are rule strings that have a fast check. Closures that take the validator as their fourth argument, rule objects that read the validator or its data, implicit rule objects, `distinct`, and `exists`/`unique` with closure callbacks go through Laravel. A custom validator extension, or a validator-aware rule object that is not Laravel's or this package's, can read the rules of every field. The validator gives such a rule the rules that Laravel holds at that point.
 
 ## Batched database validation
 
@@ -75,7 +75,7 @@ The state kept across requests is a set of caches keyed by the rules: parse resu
 
 ## Form requests validate with RuleSet first
 
-`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order. When it fails, the form request validates again on the full path, so the error messages do not change. A failing request takes about 10 % longer. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
+`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order. When it fails, the form request validates again on the full path, so the error messages do not change. A failing request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
 
 The form request uses only the full path when:
 
@@ -84,17 +84,19 @@ The form request uses only the full path when:
 - the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`. An `exclude_if` or `exclude_unless` may also come after a `required_if` or `prohibited_if` that reads the same field, if it keeps the field for each value of that rule, as in `required_if:type,a|exclude_unless:type,a`
 - a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`
-- a rule is an older rule class with a `passes()` method, a closure that takes the validator as its fourth argument, a closure or rule object of your application in `Rule::when()`, or a rule from `Validator::extend()`. A failing request would run it twice, and a rule that uses up a token, for example, fails the second time.
+- a rule is an older rule class with a `passes()` method, a closure that takes the validator as its fourth argument, a closure or rule object of your application in a rule list with `Rule::when()`, another rule object of your application that is not a `ValidationRule`, or a rule from `Validator::extend()`. A failing request would run it twice, and a rule that uses up a token, for example, fails the second time.
 - a rule key is a top-level `*` or holds an escaped dot
+- `RuleSet` expands the wildcard rules itself, for example for `distinct` or `items.*.*`, see [below](#when-this-wont-help)
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
 
 Code that reads or changes the rules of the validator after a pass gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
 
 A form request with a `withValidator()` or `after()` method validates with `RuleSet` first too. What the method does with the validator decides the gain:
 
-- A hook that adds an error, or reads `validated()` or `safe()`, keeps all of it.
-- A hook that changes the validator before the validation, for example with `sometimes()`, `setRules()` or `setData()`, makes the request use the full path.
-- A `withValidator()` method that calls `fails()` or `validate()` validates the data twice, as in Laravel. The second time uses the full path.
+- An `after()` method, or a callback that `withValidator()` adds with `$validator->after()`, keeps all of it when it adds an error or reads `validated()` or `safe()`.
+- A `withValidator()` method that reads or changes the rules, or changes the data, for example with `getRules()`, `sometimes()` or `setData()`, makes the request use the full path.
+- A `withValidator()` method that validates, for example with `fails()`, `validated()` or `errors()`, validates the data twice, as in Laravel. The second time uses the full path.
+- The `customMessages` and `customAttributes` properties hold the messages and labels of `FluentRule` objects only on the full path. A hook that reads or assigns these properties after a pass sees no such message or label; `getDisplayableAttribute()` and `setCustomMessages()` work as on the full path.
 
 ## When this won't help
 
@@ -108,7 +110,7 @@ These cases get little or no speedup:
 - **Custom rules on more than one wildcard field, in `RuleSet` and form requests.** Two custom rules can share a value, for example when one adds up the prices and the next one checks the sum. So the engine of `RuleSet` runs them field by field after the other rules of the items, which is the order of Laravel. An item that fails a custom rule is then validated again for its messages; the custom rules do not run again. `Rule::can()`, `Rule::anyOf()` with a custom rule in it, and `exists`/`unique` with closure callbacks cannot wait like that. When one of them is on a wildcard field together with another rule that runs your code, `RuleSet` expands the wildcard rules.
 - **`distinct` rules.** Require comparing values across all items in the array, not per-item. `RuleSet` expands the wildcard rules for them. The other fields keep their fast checks.
 - **`items.*.*`, and two rule keys that reach the same field.** `RuleSet` expands these rules, so they merge as they do in Laravel.
-- **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes` and the `required_if` family may come before it.
+- **An exclude rule after a rule that can fail**, such as `string|exclude_unless:type,a`. Laravel runs the rules in order, so such a rule runs in Laravel's own validator. Put the exclude rule before the type rules, as `FluentRule` does. Only `bail`, `nullable`, `sometimes`, and a `required_if` or `prohibited_if` that reads the same field may come before it.
 - **Database rules with closure callbacks** (`exists`/`unique` with `->where(fn ...)`). Can't be batched; each item fires its own query.
 - **A validator class of your own.** When the validation factory makes a subclass of `Illuminate\Validation\Validator`, for example through `Validator::resolver()`, form requests and `RuleSet` validate with that class, as Laravel does. They still expand the wildcard rules and batch `exists`/`unique` queries, but they do not use fast checks or the rule-parse cache. A `FluentRule` object in a validator of that class does not use fast checks either.
 - **A resolver that changes Laravel's class.** When a resolver gives Laravel's class an `after()` hook, messages, attribute names, custom values, an attribute formatter or an exception class, form requests and `RuleSet` copy them to the package's validator and keep the fast checks. `RuleSet` then validates all items in one validator, so the hook runs once. An `ensureExponentWithinAllowedRangeUsing()` callback is copied too, but a request with a number in scientific notation, such as `1e5`, is validated as for a validator class of your own.

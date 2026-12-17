@@ -14,7 +14,7 @@ use Illuminate\Validation\Validator as BaseValidator;
  * Validates the rules without a wildcard, which Laravel runs before every
  * wildcard rule.
  *
- * @internal Implementation detail of `RuleSet`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  */
 final class TopLevelValidation
 {
@@ -124,7 +124,7 @@ final class TopLevelValidation
         $validator = ItemValidator::makeMemoizingValidator($data, $rules, [], [], $runs);
         $validator->setPlaceholderAttribute(static fn (string $attribute): string => $attribute);
 
-        return $validator->fails() ? null : self::passed($validator, $rules);
+        return $validator->stopOnFirstFailure()->fails() ? null : self::passed($validator, $rules);
     }
 
     /** @param  array<string, mixed>  $rules  compiled */
