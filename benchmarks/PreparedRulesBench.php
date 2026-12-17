@@ -6,6 +6,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use SanderMuller\FluentValidation\RuleSet;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
@@ -55,6 +56,7 @@ final class PreparedRulesBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('entries-100', instructions: '9.756M', cycles: '11.05M', memory: '488.4KiB')]
     public function benchPrepare(int $count): void
     {
         RuleSet::from($this->rules)->prepare($this->data);

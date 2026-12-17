@@ -8,6 +8,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\CustomRuleImportRequest;
 use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
@@ -53,6 +54,7 @@ final class CustomRuleFormRequestBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('items-500', instructions: '26.12M', cycles: '29.83M', memory: '290.7KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();

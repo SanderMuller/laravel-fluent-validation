@@ -8,6 +8,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\ActivityLogRequest;
 use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
@@ -52,6 +53,7 @@ final class ActivityLogFormRequestBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('entries-250', instructions: '11.56M', cycles: '12.61M', memory: '171.2KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();
