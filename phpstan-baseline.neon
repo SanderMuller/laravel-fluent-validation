@@ -48,3 +48,17 @@ parameters:
 			count: 1
 			path: src/Internal/ItemValidator.php
 
+		# The preset turns on checkTooWideReturnTypesInProtectedAndPublicMethods and
+		# reportAnyTypeWideningInVarTag. compiledRules() is public, so its return
+		# type stays as it is.
+		-
+			rawMessage: 'Method SanderMuller\FluentValidation\Rules\PasswordRule::compiledRules() never returns string so it can be removed from the return type.'
+			identifier: return.unusedType
+			count: 1
+			path: src/Rules/PasswordRule.php
+
+		-
+			rawMessage: 'PHPDoc tag @var with type list<string|null> is not subtype of type non-empty-list<string|null>.'
+			identifier: varTag.type
+			count: 1
+			path: src/ValueConditionalReducer.php

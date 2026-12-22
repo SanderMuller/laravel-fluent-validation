@@ -69,8 +69,9 @@ jobs:
           # floor (php 8.2, Laravel 12). See CONTRIBUTING.md for the local
           # dev-tooling workflow. laravel/pint goes too: Composer blocks the
           # versions below 1.32.2 for a security advisory, and 1.32.2 floors
-          # at php ^8.3.
-          composer remove --dev sandermuller/boost-skills sandermuller/package-boost-laravel laravel/pao laravel/pint --no-interaction --no-update
+          # at php ^8.3. sandermuller/phpstan-preset floors at php ^8.4, and
+          # static analysis runs in its own workflow.
+          composer remove --dev sandermuller/boost-skills sandermuller/package-boost-laravel laravel/pao laravel/pint sandermuller/phpstan-preset --no-interaction --no-update
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
           composer update --${{ matrix.stability }} --prefer-dist --no-interaction
 
