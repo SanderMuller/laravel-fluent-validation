@@ -126,7 +126,7 @@ class MemoizingValidator extends Validator
      *
      * @var array<string, array<array-key, mixed>>
      */
-    private array $inArrayValues = [];
+    private array $inArrayFieldValues = [];
 
     /** @var array<array-key, mixed> the data the values come from */
     private array $inArrayData = [];
@@ -432,13 +432,13 @@ class MemoizingValidator extends Validator
 
         if ($this->inArrayData !== $this->data) {
             $this->inArrayData = $this->data;
-            $this->inArrayValues = [];
+            $this->inArrayFieldValues = [];
         }
 
         $field = (string) $parameters[0];
 
         // Laravel 12 and the first versions of Laravel 13 also accept `1` for `'1'`, so Laravel decides a value that is not in the list.
-        return in_array($value, $this->inArrayValues[$field] ??= $this->valuesOf($field), true)
+        return in_array($value, $this->inArrayFieldValues[$field] ??= $this->valuesOf($field), true)
             || parent::validateInArray($attribute, $value, $parameters);
     }
 
