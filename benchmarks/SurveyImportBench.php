@@ -62,7 +62,7 @@ final class SurveyImportBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('questions-100', instructions: '25.61M', cycles: '30.29M', memory: '259.0KiB')]
+    #[ExpectedFor('questions-100', instructions: '24.73M', cycles: '29.53M', memory: '261.4KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
