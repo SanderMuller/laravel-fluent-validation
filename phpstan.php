@@ -30,25 +30,10 @@ return Preset::package()
     // PHPUnit's AssertionFailedError / ExpectationFailedException are marked @internal
     // but legitimately referenced from tests when asserting on assertion failures
     ->withIgnoredError(identifier: 'classConstant.internalClass', paths: ['tests/'], reportUnmatched: false)
-    // Tests for first-party @internal classes (ConditionalEvaluationPhase,
-    // RuleConfigBuilder, etc.) — direct unit tests must instantiate / call
-    // the very classes whose @internal annotation tells external consumers
-    // to stay out. The annotation still serves its purpose at the package
-    // boundary; tests are inside that boundary.
-    ->withIgnoredError(identifier: 'new.internalClass', paths: ['tests/'], reportUnmatched: false)
-    ->withIgnoredError(identifier: 'classConstant.internalEnum', paths: ['tests/'], reportUnmatched: false)
-    ->withIgnoredError(identifier: 'staticMethod.internalClass', paths: ['tests/'], reportUnmatched: false)
-    ->withIgnoredError(identifier: 'staticMethod.internal', paths: ['tests/'], reportUnmatched: false)
     // Pest higher-order expectations and test helpers return mixed
     ->withIgnoredError(identifier: 'method.nonObject', paths: ['tests/'], reportUnmatched: false)
     ->withIgnoredError(identifier: 'staticMethod.dynamicCall', paths: ['tests/'], reportUnmatched: false)
     ->withIgnoredError(identifier: 'offsetAccess.nonOffsetAccessible', paths: ['tests/'], reportUnmatched: false)
     ->withIgnoredError(identifier: 'property.nonObject', paths: ['tests/'], reportUnmatched: false)
     ->withIgnoredError(identifier: 'property.notFound', paths: ['tests/'], reportUnmatched: false)
-    // Pest arch test API (->expect()->each->not->...)
-    ->withIgnoredError(identifier: 'method.notFound', paths: ['tests/ArchTest.php'], reportUnmatched: false)
-    // Pest Arch's ArchExpectation interface is marked @internal but its
-    // fluent API (->ignoring(), ->toOnlyUse(), etc.) is precisely how the
-    // public Arch API is meant to be used.
-    ->withIgnoredError(identifier: 'method.internalInterface', paths: ['tests/ArchTest.php'], reportUnmatched: false)
     ->build();
