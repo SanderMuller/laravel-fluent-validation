@@ -37,6 +37,10 @@ jobs:
         exclude:
           - php: 8.2
             laravel: 13.*
+          # Laravel 12 raises PHP 8.6 deprecations in its own code, and the test
+          # suite turns one of them into an exception.
+          - php: 8.6
+            laravel: 12.*
         include:
           - laravel: 13.*
             testbench: 11.*
