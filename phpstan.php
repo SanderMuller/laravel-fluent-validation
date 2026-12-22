@@ -3,8 +3,14 @@
 use SanderMuller\PhpstanPreset\Preset;
 
 return Preset::package()
-    ->withExcludePaths(['tests/Fixtures/MacroableFootgun'])
-    ->withPaths(['src', 'tests', 'benchmarks'])
+    ->withExcludePaths([
+        'tests/Fixtures/MacroableFootgun',
+    ])
+    ->withPaths([
+        'src',
+        'tests',
+        'benchmarks',
+    ])
     ->withParameters([
         'type_coverage' => ['constant' => 0],
         'type_perfect' => ['narrow_param' => false],
