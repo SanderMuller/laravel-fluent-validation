@@ -31,12 +31,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        php: [8.4, 8.3, 8.2]
+        php: [8.6, 8.5, 8.4, 8.3, 8.2]
         laravel: [13.*, 12.*]
         stability: [prefer-lowest, prefer-stable]
         exclude:
           - php: 8.2
             laravel: 13.*
+          # Laravel 12 raises PHP 8.6 deprecations in its own code, and the test
+          # suite turns one of them into an exception.
+          - php: 8.6
+            laravel: 12.*
         include:
           - laravel: 13.*
             testbench: 11.*
