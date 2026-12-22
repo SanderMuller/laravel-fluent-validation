@@ -2,6 +2,14 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.57.1 - 2026-12-22
+
+### Fixed
+
+- Fixed a fatal error on Laravel 12.78 when validation runs. Affects 1.56.0 and 1.57.0 (#45).
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.57.0...1.57.1
+
 ## 1.57.0 - 2026-12-17
 
 <!-- verified-sha: 4435f7bf47be020e0e725466efc3015ecd0d9ebd -->
