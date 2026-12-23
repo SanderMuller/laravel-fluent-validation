@@ -6,14 +6,11 @@ return Preset::package()
     ->withExcludePaths([
         'tests/Fixtures/MacroableFootgun',
     ])
-    ->withPaths([
-        'src',
-        'tests',
+    ->withAdditionalPaths([
         'benchmarks',
     ])
     ->withParameters([
         'type_coverage' => ['constant' => 0],
-        'type_perfect' => ['narrow_param' => false],
     ])
     ->withIgnoredError(identifier: 'ternary.condNotBoolean')
     // FluentRuleContract's when/unless match Laravel's Conditionable trait

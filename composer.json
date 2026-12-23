@@ -44,7 +44,7 @@
         "rector/rector": "^2.4.1",
         "sandermuller/boost-skills": "^2.27",
         "sandermuller/package-boost-laravel": "^1.1",
-        "sandermuller/phpstan-preset": "^2.4.1",
+        "sandermuller/phpstan-preset": "^2.4.6",
         "symplify/phpstan-extensions": "^12.0.2"
     },
     "suggest": {
