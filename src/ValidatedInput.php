@@ -6,7 +6,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\ValidatedInput as BaseValidatedInput;
 
 /**
- * Laravel's ValidatedInput, plus file access and nullable string and integer accessors.
+ * Laravel's ValidatedInput, plus file access and nullable string, integer and
+ * boolean accessors.
  * Returned by Validated::safe().
  */
 final class ValidatedInput extends BaseValidatedInput
@@ -60,6 +61,19 @@ final class ValidatedInput extends BaseValidatedInput
     public function nullableInteger(string $key, ?int $default = null): ?int
     {
         return $this->filled($key) ? $this->integer($key) : $default;
+    }
+
+    /**
+     * Retrieve a value as a boolean, or the default when the value is blank.
+     * A blank value is one that filled() rejects: null, '' or only whitespace.
+     * Otherwise the result is what boolean() returns, so false, 0 and '0' give
+     * false.
+     *
+     * @return ($default is bool ? bool : bool|null)
+     */
+    public function nullableBoolean(string $key, ?bool $default = null): ?bool
+    {
+        return $this->filled($key) ? $this->boolean($key) : $default;
     }
 
     /**

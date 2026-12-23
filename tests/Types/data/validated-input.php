@@ -21,3 +21,11 @@ function nullableInteger(ValidatedInput $safe, int $fallback, ?int $maybe): void
     assertType('int', $safe->nullableInteger('age', 0));
     assertType('int', $safe->nullableInteger('age', $fallback));
 }
+
+function nullableBoolean(ValidatedInput $safe, bool $fallback, ?bool $maybe): void
+{
+    assertType('bool|null', $safe->nullableBoolean('active'));
+    assertType('bool|null', $safe->nullableBoolean('active', $maybe));
+    assertType('bool', $safe->nullableBoolean('active', false));
+    assertType('bool', $safe->nullableBoolean('active', $fallback));
+}

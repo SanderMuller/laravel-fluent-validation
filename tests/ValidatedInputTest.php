@@ -172,3 +172,49 @@ it('gives the same result as a filled() check around integer() in safe()->nullab
     'false' => [false],
     'array' => [['1']],
 ]);
+
+it('returns a validated boolean from safe()->nullableBoolean()', function (): void {
+    $safe = RuleSet::from([
+        'active' => FluentRule::boolean()->required(),
+        'public' => FluentRule::boolean()->required(),
+        'featured' => FluentRule::boolean()->nullable(),
+    ])->check(['active' => '1', 'public' => false, 'featured' => null])->safe();
+
+    expect($safe->nullableBoolean('active'))->toBeTrue()
+        ->and($safe->nullableBoolean('public'))->toBeFalse()
+        ->and($safe->nullableBoolean('featured'))->toBeNull()
+        ->and($safe->nullableBoolean('missing'))->toBeNull()
+        ->and($safe->nullableBoolean('missing', true))->toBeTrue();
+});
+
+it('returns the default for a blank value in safe()->nullableBoolean()', function (mixed $value): void {
+    $safe = new ValidatedInput(['value' => $value]);
+
+    expect($safe->nullableBoolean('value'))->toBeNull()
+        ->and($safe->nullableBoolean('value', true))->toBeTrue()
+        ->and($safe->nullableBoolean('value', false))->toBeFalse();
+})->with([
+    'null' => [null],
+    'empty string' => [''],
+    'whitespace' => ['  '],
+]);
+
+it('returns what boolean() returns for a filled value in safe()->nullableBoolean()', function (mixed $value, bool $expected): void {
+    $safe = new ValidatedInput(['value' => $value]);
+
+    expect($safe->boolean('value'))->toBe($expected)
+        ->and($safe->nullableBoolean('value'))->toBe($expected)
+        ->and($safe->nullableBoolean('value', ! $expected))->toBe($expected);
+})->with([
+    'true' => [true, true],
+    'one' => [1, true],
+    'one string' => ['1', true],
+    'true string' => ['true', true],
+    'on' => ['on', true],
+    'false' => [false, false],
+    'zero' => [0, false],
+    'zero string' => ['0', false],
+    'false string' => ['false', false],
+    'text' => ['abc', false],
+    'array' => [['1'], false],
+]);

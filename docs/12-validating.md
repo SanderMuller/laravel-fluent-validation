@@ -17,7 +17,7 @@ foreach ($rows as $row) {
         continue;
     }
 
-    $safe = $result->safe();        // ValidatedInput, gives you ->only(), ->except(), ->collect(), ->file(), ->files(), ->nullableString(), ->nullableInteger()
+    $safe = $result->safe();        // ValidatedInput, gives you ->only(), ->except(), ->collect(), ->file(), ->files(), ->nullableString(), ->nullableInteger(), ->nullableBoolean()
     $array = $result->validated();  // plain array (throws if the result failed)
     insert_row($safe->all());
 }
@@ -39,6 +39,7 @@ foreach ($rows as $row) {
 - `->files($key)`: a list of the `UploadedFile`s under the key.
 - `->nullableString($key)`: the value as a plain string, or the default (`null` unless you pass one) when it is missing, blank, or not a string or number. Numbers are cast to strings. Unlike `->string()`, which wraps `null` in a `Stringable`, it returns `?string`.
 - `->nullableInteger($key)`: `->integer($key)` for a filled value, and the default otherwise. `->integer()` gives `0` for a blank field.
+- `->nullableBoolean($key)`: `->boolean($key)` for a filled value, and the default otherwise. `->boolean()` gives `false` for a blank field, so it cannot tell "not set" from `false`.
 
 `check()` runs the same engine as `validate()` (fast-check closures, wildcard expansion, batched DB queries) and wraps the outcome rather than re-parsing.
 
