@@ -2,6 +2,23 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.58.0 - 2026-12-23
+
+### Added
+
+- `nullableBoolean($key, $default = null)` on the input that `safe()` returns. It gives what `boolean()` gives for a filled field, and the default for a blank one, so you can tell "not set" from `false`. The return type is `bool` when the default is a `bool`.
+
+```php
+$safe->nullableBoolean('featured');        // true, false, or null when the field is blank
+$safe->nullableBoolean('featured', true);  // true when the field is blank
+```
+
+### Changed
+
+- The AI guideline that ships with the package now covers `ValidatedInput` and its nullable accessors.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.57.2...1.58.0
+
 ## 1.57.2 - 2026-12-23
 
 ### Fixed
