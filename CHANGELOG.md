@@ -2,6 +2,16 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.57.2 - 2026-12-23
+
+### Fixed
+
+- Fixed a `QueryException` on PostgreSQL when a wildcard `exists` or `unique` rule follows a rule that already rejects the value, such as `digits:1|exists:products,id` with `abc`. You now get Laravel's validation error, and an open transaction stays usable (#46).
+
+  **Note:** an error such as a missing table now throws only when Laravel reaches the `exists` or `unique` rule. Before, it threw before the rules ran.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.57.1...1.57.2
+
 ## 1.57.1 - 2026-12-22
 
 ### Fixed
