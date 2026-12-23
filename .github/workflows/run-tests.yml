@@ -138,3 +138,42 @@ jobs:
             echo "Test failure is not the known Livewire bootstrap race — failing without retry"
             exit "$status"
           fi
+
+  # SQLite accepts a batched query that PostgreSQL rejects, so the PostgreSQL
+  # tests need a server. They skip in the other jobs.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: PostgreSQL
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: 8.5
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, pgsql, pdo_pgsql, bcmath, intl, fileinfo
+          coverage: none
+
+      - name: Install dependencies
+        run: composer update --prefer-stable --prefer-dist --no-interaction
+
+      - name: Execute tests
+        env:
+          TEST_PGSQL_URL: pgsql://postgres:password@127.0.0.1:5432/postgres
+        run: vendor/bin/pest --ci --fail-on-skipped tests/PostgresBatchParityTest.php

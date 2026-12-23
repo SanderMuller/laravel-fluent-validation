@@ -2,11 +2,14 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\DatabasePresenceVerifier;
 use ReflectionClass;
+use Throwable;
 
 /**
  * Runs the batched whereIn query for exists/unique presence verification,
@@ -27,6 +30,11 @@ final class BatchPresenceQuery
 {
     /** Each value is bound twice; SQL Server allows 2100 parameters per query. */
     private const CHUNK_SIZE = 500;
+
+    /** A lock wait timeout and a deadlock. */
+    private const MYSQL_LOCK_ERRORS = [1205, 1213];
+
+    private const SAVEPOINT = 'fluent_validation_batch';
 
     /** @var array<string, bool> */
     private static array $verifierMethods = [];
@@ -87,6 +95,68 @@ final class BatchPresenceQuery
         }
 
         return $matched;
+    }
+
+    /**
+     * Runs the batch so that a query that fails leaves an open transaction
+     * usable. PostgreSQL aborts the transaction for a failed query, and only a
+     * rollback to a savepoint restores it.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $run
+     * @return T
+     */
+    public static function keepTransaction(?string $connection, Closure $run): mixed
+    {
+        $database = DB::connection($connection);
+
+        // A dry run sends no query, so it must not open the connection.
+        if ($database->getDriverName() !== 'pgsql' || $database->pretending()) {
+            return $run();
+        }
+
+        $pdo = $database->getPdo();
+
+        if (! $pdo->inTransaction()) {
+            return $run();
+        }
+
+        // Laravel's nested transaction never releases its savepoint, so each batch would add one.
+        $pdo->exec('SAVEPOINT ' . self::SAVEPOINT);
+
+        try {
+            $result = $run();
+        } catch (Throwable $throwable) {
+            $pdo->exec('ROLLBACK TO SAVEPOINT ' . self::SAVEPOINT);
+            $pdo->exec('RELEASE SAVEPOINT ' . self::SAVEPOINT);
+
+            throw $throwable;
+        }
+
+        $pdo->exec('RELEASE SAVEPOINT ' . self::SAVEPOINT);
+
+        return $result;
+    }
+
+    /**
+     * Whether a failed batch can have ended the open transaction on the
+     * server, so that a next query would run outside it. The error code tells
+     * a deadlock from an error whose message quotes a value of the request.
+     */
+    public static function endedTransaction(?string $connection, QueryException $exception): bool
+    {
+        $database = DB::connection($connection);
+
+        if ($database->transactionLevel() === 0) {
+            return false;
+        }
+
+        return match ($database->getDriverName()) {
+            'sqlsrv' => true,
+            'mysql', 'mariadb' => in_array($exception->errorInfo[1] ?? null, self::MYSQL_LOCK_ERRORS, true),
+            default => false,
+        };
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace SanderMuller\FluentValidation;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\DatabasePresenceVerifier;
 use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rules\Exists;
@@ -177,7 +178,7 @@ final class BatchDatabaseChecker
      *
      * @param  array<string, Exists|Unique>  $batchableFields
      * @param  array<int|string, mixed>  $items
-     * @param  array<string, mixed>  $fieldRules  Per-field rule array used to derive type predicates.
+     * @param  array<string, mixed>  $fieldRules  Per-field rule array that filters the values, see filterValuesByType().
      * @return array<string, array{rule: Exists|Unique, values: list<mixed>}>
      */
     public static function collectValues(array $batchableFields, array $items, bool $isScalar, array $fieldRules = []): array
@@ -271,7 +272,7 @@ final class BatchDatabaseChecker
                     continue;
                 }
 
-                // Filter with this attribute's own type rules: attributes that
+                // Filter with this attribute's own rules: attributes that
                 // share a group can carry different ones.
                 array_push($groups[$key]['values'], ...self::filterValuesByType([$value], $attributeRules));
             }
@@ -320,14 +321,12 @@ final class BatchDatabaseChecker
     }
 
     /**
-     * Filter values against per-item string-form type rules (integer, numeric,
-     * uuid, ulid, string). Values that would never pass per-item validation
-     * are dropped here so the batched whereIn query never sees them —
-     * preventing strict-DB crashes (PostgreSQL rejects `"abc"::INTEGER` with
-     * `invalid input syntax for type integer`).
-     *
-     * Object-form rules fall through unchanged; if no known type rule is
-     * present, values are returned as-is (matches previous behaviour).
+     * Drop the values that the string-form rules reject, so that a strict
+     * database does not reject the batch (PostgreSQL: `invalid input syntax for
+     * type integer`). Applies the type rules (integer, numeric, uuid, ulid,
+     * string), and the value rules before `exists` or `unique`, such as
+     * `digits`, `regex`, `date`, and `max` with a numeric rule. Other rules drop
+     * nothing. A dropped value that Laravel does accept gets its own query.
      *
      * @param  array<mixed>  $values
      * @param  array<mixed>|string  $itemRules  Either a pipe-delimited string or an array of rules.
@@ -386,6 +385,10 @@ final class BatchDatabaseChecker
      * another query's result. Exists and unique without an ignored id run the
      * same query and share one lookup.
      *
+     * A strict database can reject the batch for a value that Laravel never
+     * queries, because an earlier rule that the filter does not know fails it.
+     * Such a group gets no lookup, so the fallback verifier runs one query per item.
+     *
      * @param  array<string, array{rule: Exists|Unique, values: list<mixed>}>  $groups
      */
     public static function registerLookups(PrecomputedPresenceVerifier $verifier, array $groups): void
@@ -398,9 +401,17 @@ final class BatchDatabaseChecker
                 continue;
             }
 
-            $fetched = $group['rule'] instanceof Unique
-                ? self::fetchTaken($values, $group['rule'])
-                : self::fetchExisting($values, $group['rule']);
+            try {
+                $fetched = BatchPresenceQuery::keepTransaction($meta['connection'], static fn (): array => $group['rule'] instanceof Unique
+                    ? self::fetchTaken($values, $group['rule'])
+                    : self::fetchExisting($values, $group['rule']));
+            } catch (QueryException $exception) {
+                if (! $verifier->hasFallback() || BatchPresenceQuery::endedTransaction($meta['connection'], $exception)) {
+                    throw $exception;
+                }
+
+                continue;
+            }
 
             $verifier->addQueryLookup(
                 $meta['connection'],

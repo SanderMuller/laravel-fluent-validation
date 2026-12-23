@@ -1,8 +1,11 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationException;
@@ -11,6 +14,7 @@ use SanderMuller\FluentValidation\FluentSchema;
 use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\HasFluentRules;
 use SanderMuller\FluentValidation\RuleSet;
+use SanderMuller\FluentValidation\Tests\Fixtures\RejectedBeforeExistsFluentFormRequest;
 use SanderMuller\FluentValidation\Tests\TestCase;
 
 uses(TestCase::class)->in(__DIR__);
@@ -114,6 +118,43 @@ function assertEntryPointParity(array|Closure $rules, array $data, bool $passes)
 
             return $validator->validate();
         }))->toBe($expected);
+}
+
+function createStrictProductsTable(): void
+{
+    Schema::create('strict_products', static function (Blueprint $table): void {
+        $table->temporary();
+        $table->id();
+        $table->smallInteger('level');
+        $table->date('released_on');
+    });
+
+    DB::table('strict_products')->insert(['id' => 1, 'level' => 5, 'released_on' => '2024-01-01']);
+}
+
+/**
+ * The fixture request and each entry point give Laravel's errors when a rule
+ * before `exists` or `unique` rejects a value in every field. Needs
+ * createStrictProductsTable().
+ */
+function assertRejectedBeforeExistsParity(): void
+{
+    $good = ['id' => '1', 'new_id' => '2', 'level' => 5, 'released_on' => '2024-01-01', 'reference' => '1'];
+    $bad = ['id' => 'abc', 'new_id' => 'abc', 'level' => 70000, 'released_on' => 'abc', 'reference' => 'abc'];
+    $data = ['items' => [$good, $bad]];
+
+    $request = new RejectedBeforeExistsFluentFormRequest();
+    $rules = RuleSet::compile(RuleSet::from($request->rules())->flattenRules());
+    $errors = validationOutcome(static function () use ($request, $data): array {
+        bootFormRequest($request, $data)->validateResolved();
+
+        return [];
+    });
+
+    expect($errors)->toBe(validator($data, $rules)->errors()->toArray())
+        ->and(array_keys($errors))->toBe(array_map(static fn (string $field): string => 'items.1.' . $field, array_keys($bad)));
+
+    assertEntryPointParity($rules, $data, passes: false);
 }
 
 /**

@@ -3,11 +3,19 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
+use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\Unique;
+use SanderMuller\FluentValidation\FastCheckCompiler;
 use Stringable;
 
 /**
- * Derives value-predicates from string-form type rules (integer, numeric,
- * uuid, ulid, string) and applies them to batched values.
+ * Derives value-predicates from string-form rules and applies them to batched
+ * values: the type rules (integer, numeric, uuid, ulid, string), and before
+ * the first `exists` or `unique` rule also {@see self::VALUE_RULES} and, with a
+ * numeric rule, {@see self::SIZE_RULES}. Laravel skips `exists` and `unique` for
+ * a value that failed an earlier rule.
+ *
+ * A dropped value is safe: when Laravel does ask for it, it runs its own query.
  *
  * Extracted from `BatchDatabaseChecker` to keep that class focused on
  * query batching. See `BatchDatabaseChecker::filterValuesByType()` for
@@ -17,6 +25,14 @@ use Stringable;
  */
 final class ValueTypePredicates
 {
+    /** Rules that check only the value. */
+    private const VALUE_RULES = ['digits', 'digits_between', 'regex', 'in', 'ip', 'boolean'];
+
+    /** Rules that Laravel compares with the number itself only under a numeric rule. */
+    private const SIZE_RULES = ['min', 'max', 'between'];
+
+    private const NUMERIC_RULES = ['numeric', 'integer', 'int', 'integer:strict'];
+
     /**
      * @param  array<mixed>  $values
      * @param  array<mixed>|string  $itemRules
@@ -48,9 +64,27 @@ final class ValueTypePredicates
     private static function derive(array|string $itemRules): array
     {
         $predicates = [];
+        $rules = is_string($itemRules) ? explode('|', $itemRules) : $itemRules;
+        $isNumeric = array_intersect(self::NUMERIC_RULES, array_filter($rules, is_string(...))) !== [];
+        $beforeDatabaseRule = true;
 
-        foreach (self::stringRules($itemRules) as $rule) {
-            $predicate = self::predicateFor($rule);
+        foreach ($rules as $rule) {
+            if ($rule instanceof Exists || $rule instanceof Unique) {
+                $beforeDatabaseRule = false;
+            }
+
+            if (! is_string($rule)) {
+                continue;
+            }
+
+            $name = strtolower(explode(':', $rule, 2)[0]);
+
+            if ($name === 'exists' || $name === 'unique') {
+                $beforeDatabaseRule = false;
+            }
+
+            $predicate = self::predicateFor($rule)
+                ?? ($beforeDatabaseRule ? self::valueRulePredicate($name, $rule, $isNumeric) : null);
 
             if ($predicate instanceof Closure) {
                 $predicates[] = $predicate;
@@ -60,25 +94,34 @@ final class ValueTypePredicates
         return $predicates;
     }
 
-    /**
-     * @param  array<mixed>|string  $itemRules
-     * @return list<string>
-     */
-    private static function stringRules(array|string $itemRules): array
+    /** @return (Closure(mixed): bool)|null */
+    private static function valueRulePredicate(string $name, string $rule, bool $isNumeric): ?Closure
     {
-        if (is_string($itemRules)) {
-            return explode('|', $itemRules);
+        // The compiler splits at each pipe, but a pipe in a rule of an array is part of its parameter.
+        if (str_contains($rule, '|')) {
+            return null;
         }
 
-        $strings = [];
+        return match (true) {
+            // The fast check reads the parameter as one format, and Laravel as a CSV list of formats.
+            $name === 'date_format' && strpbrk($rule, ',"') !== false => null,
+            $name === 'date', $name === 'date_format' => self::stringPredicate($rule),
+            in_array($name, self::VALUE_RULES, true) => FastCheckCompiler::compile($rule),
+            $isNumeric && in_array($name, self::SIZE_RULES, true) => FastCheckCompiler::compile('numeric|' . $rule),
+            default => null,
+        };
+    }
 
-        foreach ($itemRules as $rule) {
-            if (is_string($rule)) {
-                $strings[] = $rule;
-            }
-        }
+    /**
+     * The fast checks for dates refuse each number, and Laravel accepts some of them.
+     *
+     * @return (Closure(mixed): bool)|null
+     */
+    private static function stringPredicate(string $rule): ?Closure
+    {
+        $check = FastCheckCompiler::compile($rule);
 
-        return $strings;
+        return $check instanceof Closure ? static fn (mixed $v): bool => ! is_string($v) || $check($v) : null;
     }
 
     private static function predicateFor(string $rule): ?Closure

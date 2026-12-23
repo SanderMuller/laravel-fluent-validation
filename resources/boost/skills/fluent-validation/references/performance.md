@@ -29,7 +29,7 @@ The presence-conditional family (`required_with*` / `required_without*`) is fast
 
 **What's NOT batched (falls through to per-item):** Rules with closure callbacks (`->where(fn ($q) => ...)`), rules without an explicit column, rules with more than one `where()` on the same column, (on newer Laravel releases) rules with a literal `where()` value of `NULL`, `NOT_NULL` or one starting with `!`, and (on older Laravel releases) rules with a JSON path column (`meta->code`). A string rule also runs per item with a model class as the table, or an ignored id that is `0` or comes from the data (`[id]`). Above `BatchDatabaseChecker::$maxValuesPerGroup` (default `10_000`) distinct values, a query runs once per item, as Laravel does.
 
-The database compares the values, so collations and column types give the same result as Laravel's own query. The batching is transparent — error messages, custom messages, `validated()` output, and `ignore()` on unique rules all work unchanged. Uses `useWritePdo()` to match Laravel's native verifier behavior in read/write split setups.
+The database compares the values, so collations and column types give the same result as Laravel's own query. When the database rejects a batch, for example PostgreSQL for a value that a custom rule rejects, the rule runs one query per item. The batching is transparent — error messages, custom messages, `validated()` output, and `ignore()` on unique rules all work unchanged. Uses `useWritePdo()` to match Laravel's native verifier behavior in read/write split setups.
 
 ```php
 use SanderMuller\FluentValidation\HasFluentRules;

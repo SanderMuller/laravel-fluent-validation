@@ -146,6 +146,12 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         }
     }
 
+    /** @internal */
+    public function hasFallback(): bool
+    {
+        return $this->fallback instanceof PresenceVerifierInterface;
+    }
+
     public function hasLookups(): bool
     {
         return $this->lookups !== [] || $this->queryLookups !== [];

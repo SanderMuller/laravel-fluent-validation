@@ -2,7 +2,10 @@
 
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
@@ -15,6 +18,7 @@ use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\HasFluentRules;
+use SanderMuller\FluentValidation\Internal\BatchPresenceQuery;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\RuleSet;
 
@@ -764,3 +768,212 @@ it('filterValuesByType drops numeric strings for integer:strict rule', function 
 
     expect($result)->toBe([1]);
 });
+
+// =========================================================================
+// Values that a rule before exists/unique rejects (issue #46)
+// =========================================================================
+
+/** @param  list<string>  $badValues */
+function rejectQueriesLikePostgres(array $badValues): void
+{
+    DB::connection('testing')->beforeExecuting(static function (string $query, array $bindings) use ($badValues): void {
+        if (array_intersect($badValues, array_map(static fn (mixed $value): string => is_scalar($value) ? (string) $value : '', $bindings)) !== []) {
+            throw new QueryException('testing', $query, $bindings, new PDOException('invalid input syntax'));
+        }
+    });
+}
+
+/**
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ * @return array{array<string, mixed>, int}  the errors and the number of logged queries
+ */
+function guardsErrors(string $path, array $rules, array $data): array
+{
+    DB::connection('testing')->flushQueryLog();
+    DB::connection('testing')->enableQueryLog();
+
+    $errors = $path === 'RuleSet'
+        ? RuleSet::from($rules)->check($data)->errors()->toArray()
+        : (fn (): Validator => $this->createDefaultValidator(resolve(Factory::class)))->call(createGuardsFormRequest($rules, $data))->errors()->toArray();
+
+    return [$errors, count(DB::connection('testing')->getQueryLog())];
+}
+
+it('leaves a value that an earlier rule rejects out of the batch', function (string $path, string $databaseRule, string $rule, string $bad): void {
+    setupGuardsDatabase();
+    rejectQueriesLikePostgres([$bad]);
+
+    $data = ['items' => [['id' => '7'], ['id' => $bad], ['id' => '8']]];
+    $rules = ['items' => 'required|array', 'items.*.id' => $rule . '|' . $databaseRule . ':testing.widgets,id'];
+
+    $expected = ValidatorFacade::make($data, $rules)->errors()->toArray();
+
+    [$errors, $queries] = guardsErrors($path, $rules, $data);
+
+    expect($errors)->toBe($expected)->toHaveKey('items.1.id')
+        ->and($queries)->toBe(1);
+})->with(['RuleSet', 'form request'])->with(['exists', 'unique'])->with([
+    'digits' => ['digits:1', 'abc'],
+    'digits_between' => ['digits_between:1,2', 'abc'],
+    'regex' => ['regex:/^\d+$/', 'abc'],
+    'in' => ['in:7,8', 'abc'],
+    'integer with max' => ['integer|max:100', '70000'],
+    'max before integer' => ['max:100|integer', '70000'],
+    'numeric with between' => ['numeric|between:1,10', '70000'],
+]);
+
+it('leaves a value that an earlier date rule rejects out of the batch', function (string $path, string $rule): void {
+    setupGuardsDatabase();
+    rejectQueriesLikePostgres(['abc']);
+
+    $data = ['items' => [['on' => '2024-01-01'], ['on' => 'abc']]];
+    $rules = ['items' => 'required|array', 'items.*.on' => $rule . '|exists:testing.widgets,created_at'];
+
+    $expected = ValidatorFacade::make($data, $rules)->errors()->toArray();
+
+    [$errors, $queries] = guardsErrors($path, $rules, $data);
+
+    expect($errors)->toBe($expected)->toHaveKey('items.1.on')
+        ->and($queries)->toBe(1);
+})->with(['RuleSet', 'form request'])->with(['date', 'date_format:Y-m-d']);
+
+it('queries per item when the database rejects the batch for a value that Laravel does not query', function (string $path): void {
+    setupGuardsDatabase();
+    rejectQueriesLikePostgres(['abc']);
+    ValidatorFacade::extend('one_character', static fn (string $attribute, mixed $value): bool => is_string($value) && strlen($value) === 1);
+
+    $data = ['items' => [['id' => '1'], ['id' => 'abc'], ['id' => '9']]];
+    $rules = ['items' => 'required|array', 'items.*.id' => 'one_character|exists:testing.widgets,id'];
+
+    $expected = ValidatorFacade::make($data, $rules)->errors()->toArray();
+
+    expect(guardsErrors($path, $rules, $data)[0])->toBe($expected)->toHaveKeys(['items.1.id', 'items.2.id']);
+})->with(['RuleSet', 'form request']);
+
+it('gives the errors of Laravel for a form request with fluent rules on a strict database', function (): void {
+    setupGuardsDatabase();
+    createStrictProductsTable();
+    rejectQueriesLikePostgres(['abc', '70000']);
+
+    assertRejectedBeforeExistsParity();
+});
+
+it('throws the database error that Laravel throws', function (string $path): void {
+    setupGuardsDatabase();
+
+    guardsErrors($path, ['items' => 'required|array', 'items.*.id' => 'exists:testing.missing,id'], ['items' => [['id' => '1']]]);
+})->with(['RuleSet', 'form request'])->throws(QueryException::class);
+
+it('does not drop a value for a rule after the database rule', function (): void {
+    expect(BatchDatabaseChecker::filterValuesByType(['1', 'abc'], 'exists:widgets,id|digits:1'))->toBe(['1', 'abc'])
+        ->and(BatchDatabaseChecker::filterValuesByType(['1', 'abc'], [Rule::unique('widgets', 'id'), 'digits:1']))->toBe(['1', 'abc']);
+});
+
+it('keeps a value for each format of a date_format rule', function (string $rule): void {
+    expect(BatchDatabaseChecker::filterValuesByType(['2024-01-01'], $rule . '|exists:widgets,created_at'))->toBe(['2024-01-01']);
+})->with(['date_format:Y-m-d,Y-m', 'date_format:"Y-m-d"']);
+
+it('does not compare a value with a size as a number without a numeric rule', function (): void {
+    expect(BatchDatabaseChecker::filterValuesByType(['70000'], 'max:100|exists:widgets,id'))->toBe(['70000']);
+});
+
+function connectionWithDriverName(string $driver, ?PDO $pdo = null): Connection
+{
+    DB::extend('named_driver', static fn (): SQLiteConnection => new class ($pdo ?? new PDO('sqlite::memory:'), $driver) extends SQLiteConnection {
+        public function __construct(PDO $pdo, private readonly string $driver)
+        {
+            parent::__construct($pdo);
+        }
+
+        public function getDriverName(): string
+        {
+            return $this->driver;
+        }
+    });
+    config(['database.connections.named_driver' => ['driver' => 'sqlite']]);
+
+    return DB::connection('named_driver');
+}
+
+it('runs the batch in a savepoint only in an open PostgreSQL transaction', function (string $driver, bool $inTransaction, bool $rejected, array $expected): void {
+    $pdo = new class ('sqlite::memory:') extends PDO {
+        /** @var list<string> */
+        public array $statements = [];
+
+        public function exec(string $statement): int|false
+        {
+            $this->statements[] = $statement;
+
+            return parent::exec($statement);
+        }
+    };
+    connectionWithDriverName($driver, $pdo);
+
+    if ($inTransaction) {
+        $pdo->beginTransaction();
+    }
+
+    $pdo->statements = [];
+    $run = static fn (): string => $rejected ? throw new RuntimeException('rejected') : 'result';
+    $batch = static fn (): string => BatchPresenceQuery::keepTransaction('named_driver', $run);
+
+    $rejected ? expect($batch)->toThrow(RuntimeException::class, 'rejected') : expect($batch())->toBe('result');
+    expect($pdo->statements)->toBe($expected);
+})->with([
+    'accepted, PostgreSQL in a transaction' => ['pgsql', true, false, ['SAVEPOINT fluent_validation_batch', 'RELEASE SAVEPOINT fluent_validation_batch']],
+    'rejected, PostgreSQL in a transaction' => ['pgsql', true, true, ['SAVEPOINT fluent_validation_batch', 'ROLLBACK TO SAVEPOINT fluent_validation_batch', 'RELEASE SAVEPOINT fluent_validation_batch']],
+    'PostgreSQL without a transaction' => ['pgsql', false, true, []],
+    'MySQL in a transaction' => ['mysql', true, true, []],
+]);
+
+it('does not open a PostgreSQL connection for the savepoint of a dry run', function (): void {
+    $connection = connectionWithDriverName('pgsql');
+    $connection->setPdo(static fn (): never => throw new RuntimeException('opened'));
+
+    $result = null;
+    $connection->pretend(static function () use (&$result): void {
+        $result = BatchPresenceQuery::keepTransaction('named_driver', static fn (): string => 'result');
+    });
+
+    expect($result)->toBe('result');
+});
+
+it('throws when a rejected batch can have ended the transaction', function (string $driver, int $code, string $message, bool $inTransaction, bool $throws): void {
+    $connection = connectionWithDriverName($driver);
+    $connection->getSchemaBuilder()->create('widgets', static fn (Blueprint $table) => $table->id());
+    $connection->table('widgets')->insert([['id' => 1], ['id' => 2]]);
+    $connection->beforeExecuting(static function (string $query, array $bindings) use ($code, $message): void {
+        if (str_contains($query, 'CASE WHEN')) {
+            $exception = new PDOException($message);
+            $exception->errorInfo = ['HY000', $code, $message];
+
+            throw new QueryException('named_driver', $query, $bindings, $exception);
+        }
+    });
+
+    if ($inTransaction) {
+        $connection->beginTransaction();
+    }
+
+    $check = static fn (): bool => RuleSet::from(['items' => 'required|array', 'items.*.id' => 'exists:named_driver.widgets,id'])
+        ->check(['items' => [['id' => '1'], ['id' => '2']]])->passes();
+
+    $throws ? expect($check)->toThrow(QueryException::class) : expect($check())->toBeTrue();
+})->with([
+    'MySQL deadlock' => ['mysql', 1213, 'Deadlock found', true, true],
+    'MySQL lock timeout' => ['mysql', 1205, 'Lock wait timeout exceeded', true, true],
+    'MySQL deadlock without a transaction' => ['mysql', 1213, 'Deadlock found', false, false],
+    'MySQL error that quotes a value' => ['mysql', 1525, "Incorrect DATE value: 'Deadlock found'", true, false],
+    'PostgreSQL error that quotes a value' => ['pgsql', 7, 'invalid input syntax for type bigint: "database is locked"', true, false],
+    'SQL Server' => ['sqlsrv', 8114, 'Error converting data type', true, true],
+    'SQL Server without a transaction' => ['sqlsrv', 8114, 'Error converting data type', false, false],
+]);
+
+it('throws a rejected batch when the verifier has no fallback to query with', function (): void {
+    setupGuardsDatabase();
+    rejectQueriesLikePostgres(['abc']);
+    $groups = ['widgets' => ['rule' => Rule::unique('testing.widgets', 'id'), 'values' => ['abc']]];
+
+    BatchDatabaseChecker::registerLookups(BatchDatabaseChecker::makeVerifier(), $groups);
+})->throws(QueryException::class);
