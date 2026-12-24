@@ -1,7 +1,10 @@
 name: Fix PHP code style issues
 
 on:
+  # Pull requests run on `pull_request`. A push to any branch would run them twice.
   push:
+    branches:
+      - main
     paths:
       - '**.php'
       - 'pint.json'
