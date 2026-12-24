@@ -23,25 +23,41 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract metadata
-        id: meta
+      # The pull request's own run makes the artifact, so its author controls the content.
+      # Look the number up instead, or a fork could comment on any pull request.
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          echo "number=$(sed -n '1p' benchmark-result.md)" >> "$GITHUB_OUTPUT"
-          echo "heading=$(sed -n '2p' benchmark-result.md)" >> "$GITHUB_OUTPUT"
-          tail -n +2 benchmark-result.md > benchmark-comment.md
+          number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open \
+            -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            --jq 'map(select(.head.sha == env.HEAD_SHA)) | .[0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      # Line 1 of the file holds the pull request number, which this workflow does not use.
+      - name: Prepare comment
+        run: tail -n +2 benchmark-result.md > benchmark-comment.md
 
       - name: Find existing comment
+        # Empty when the pull request closed or got a newer commit.
+        if: steps.pr.outputs.number != ''
         uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         id: find
         with:
-          issue-number: ${{ steps.meta.outputs.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-author: 'github-actions[bot]'
-          body-includes: '${{ steps.meta.outputs.heading }}'
+          body-includes: '## Benchmark results'
 
       - name: Post or update comment
+        if: steps.pr.outputs.number != ''
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
-          issue-number: ${{ steps.meta.outputs.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-id: ${{ steps.find.outputs.comment-id }}
           edit-mode: replace
           body-path: benchmark-comment.md
