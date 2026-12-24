@@ -1,0 +1,13 @@
+rules:
+  # update-changelog.yml needs persist-credentials (the default) so
+  # git-auto-commit-action can push the CHANGELOG commit with the
+  # checkout's stored credential.
+  artipacked:
+    ignore:
+      - update-changelog.yml
+  # benchmark-comment.yml needs workflow_run, because a pull request from a fork
+  # gets no write token. It runs no code from the pull request, and it looks up
+  # the pull request number instead of reading it from the artifact.
+  dangerous-triggers:
+    ignore:
+      - benchmark-comment.yml
