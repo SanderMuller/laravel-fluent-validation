@@ -95,6 +95,23 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
+      # The jobs that differ only in PHP version share a cache, because they download almost
+      # the same packages. The week in the key picks up new package versions.
+      - name: Find the Composer download cache
+        id: composer
+        shell: bash
+        run: |
+          echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Composer downloads
+        id: composer_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer.outputs.dir }}
+          key: composer-${{ runner.os }}-L${{ matrix.laravel }}-${{ matrix.stability }}-${{ steps.composer.outputs.week }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-L${{ matrix.laravel }}-${{ matrix.stability }}-
+
       - name: Install dependencies
         shell: bash
         env:
@@ -113,6 +130,14 @@ jobs:
           composer remove --dev sandermuller/boost-skills sandermuller/package-boost-laravel laravel/pao laravel/pint sandermuller/phpstan-preset --no-interaction --no-update
           composer require "laravel/framework:$LARAVEL" "orchestra/testbench:$TESTBENCH" --no-interaction --no-update
           composer update "--$STABILITY" --prefer-dist --no-interaction
+
+      # Only `main` saves, because a pull request cannot share its cache with another one.
+      - name: Save Composer downloads
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.composer_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer.outputs.dir }}
+          key: ${{ steps.composer_cache.outputs.cache-primary-key }}
 
       - name: List Installed Dependencies
         run: composer show -D
@@ -206,6 +231,17 @@ jobs:
           php-version: 8.5
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, pgsql, pdo_pgsql, bcmath, intl, fileinfo
           coverage: none
+
+      - name: Find the Composer download cache
+        id: composer
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      # The matrix saves this cache. It has no download of the dev tools that the matrix drops.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer.outputs.dir }}
+          key: composer-${{ runner.os }}-L13.*-prefer-stable-
 
       - name: Install dependencies
         run: composer update --prefer-stable --prefer-dist --no-interaction
