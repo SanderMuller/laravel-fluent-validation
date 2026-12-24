@@ -30,12 +30,14 @@ jobs:
       - name: Checkout release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ env.TAG }}
 
       # An older tag can predate the scripts, so take them from the workflow's commit.
       - name: Checkout workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           path: workflow-scripts
           sparse-checkout: .github/scripts
@@ -49,6 +51,9 @@ jobs:
 
       - name: Install dependencies
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+        with:
+          # This job can edit releases, so it does not trust a cache from another run.
+          ignore-cache: 'yes'
 
       - name: Run benchmark suite
         run: php benchmark.php --ci > benchmark-result.md
