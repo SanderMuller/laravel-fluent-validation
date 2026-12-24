@@ -4,7 +4,10 @@ permissions:
   contents: read
 
 on:
+  # Pull requests run on `pull_request`. A push to any branch would run them twice.
   push:
+    branches:
+      - main
     paths:
       - '**.php'
       - '.github/workflows/run-tests.yml'
@@ -24,28 +27,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # An action update changes only `uses:` lines. It needs a test on each OS, not on each
+  # PHP and Laravel version. Any other change, or a failed lookup, runs the full matrix.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+
+    steps:
+      - name: Check whether only action versions changed
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGES: ${{ github.event_name == 'pull_request' && format('pulls/{0}/files', github.event.number) || format('compare/{0}...{1}', github.event.before, github.sha) }}
+        run: |
+          full=true
+          if other=$(gh api --paginate "repos/$GITHUB_REPOSITORY/$CHANGES" --jq '
+            (if type == "array" then . else .files end)[]
+            | if (.filename | startswith(".github/")) and .patch then .patch else "+\(.filename)" end
+            | split("\n")[]
+            | select(test("^[+-]") and (test("^[+-] *(- )?uses: ") | not))
+          ') && [ -z "$other" ]; then
+            full=false
+          fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: scope
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        php: [8.6, 8.5, 8.4, 8.3, 8.2]
-        laravel: [13.*, 12.*]
-        stability: [prefer-lowest, prefer-stable]
+        php: ${{ fromJSON(needs.scope.outputs.full == 'true' && '["8.6", "8.5", "8.4", "8.3", "8.2"]' || '["8.5"]') }}
+        laravel: ${{ fromJSON(needs.scope.outputs.full == 'true' && '["13.*", "12.*"]' || '["13.*"]') }}
+        stability: ${{ fromJSON(needs.scope.outputs.full == 'true' && '["prefer-lowest", "prefer-stable"]' || '["prefer-stable"]') }}
         exclude:
-          - php: 8.2
+          - php: '8.2'
             laravel: 13.*
           # Laravel 12 raises PHP 8.6 deprecations in its own code, and the test
           # suite turns one of them into an exception.
-          - php: 8.6
+          - php: '8.6'
             laravel: 12.*
-        include:
-          - laravel: 13.*
-            testbench: 11.*
-          - laravel: 12.*
-            testbench: 10.*
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }} - ${{ matrix.os }}
 
@@ -68,6 +96,11 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
       - name: Install dependencies
+        shell: bash
+        env:
+          LARAVEL: ${{ matrix.laravel }}
+          TESTBENCH: ${{ matrix.laravel == '13.*' && '11.*' || '10.*' }}
+          STABILITY: ${{ matrix.stability }}
         run: |
           # AI authoring tooling (boost-skills / package-boost-laravel) and
           # laravel/pao all floor at php ^8.3 and are not needed to run the suite.
@@ -78,8 +111,8 @@ jobs:
           # at php ^8.3. sandermuller/phpstan-preset floors at php ^8.4, and
           # static analysis runs in its own workflow.
           composer remove --dev sandermuller/boost-skills sandermuller/package-boost-laravel laravel/pao laravel/pint sandermuller/phpstan-preset --no-interaction --no-update
-          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
-          composer update --${{ matrix.stability }} --prefer-dist --no-interaction
+          composer require "laravel/framework:$LARAVEL" "orchestra/testbench:$TESTBENCH" --no-interaction --no-update
+          composer update "--$STABILITY" --prefer-dist --no-interaction
 
       - name: List Installed Dependencies
         run: composer show -D
