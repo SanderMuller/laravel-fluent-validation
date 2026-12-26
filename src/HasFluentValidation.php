@@ -2,6 +2,9 @@
 
 namespace SanderMuller\FluentValidation;
 
+use Illuminate\Contracts\Validation\CompilableRules;
+use SanderMuller\FluentValidation\Internal\ArrayItemRules;
+
 /**
  * Add this trait to Livewire components to enable FluentRule support.
  * Compiles FluentRule objects to native Laravel format, extracts
@@ -33,6 +36,9 @@ trait HasFluentValidation
      * @var array{messages: array<string, string>, attributes: array<string, string>}|null
      */
     private ?array $fluentMetadataCache = null;
+
+    /** validateOnly() looks its field up in the wildcard keys, so only validate() groups them. */
+    private bool $groupsWildcards = false;
 
     /**
      * Override Livewire's getRules() to return compiled rules with
@@ -145,6 +151,7 @@ trait HasFluentValidation
     public function validate(mixed $rules = null, mixed $messages = [], mixed $attributes = []): mixed
     {
         $rules = $this->toNullableArray($rules);
+        $this->groupsWildcards = true;
 
         if ($rules === null) {
             // Livewire validates the form objects only when it receives no rules.
@@ -168,6 +175,7 @@ trait HasFluentValidation
     public function validateOnly(mixed $field, mixed $rules = null, mixed $messages = [], mixed $attributes = [], mixed $dataOverrides = []): mixed
     {
         $rules = $this->toNullableArray($rules);
+        $this->groupsWildcards = false;
 
         if ($rules === null) {
             // Livewire gives rules it receives to the form object of the field.
@@ -205,6 +213,29 @@ trait HasFluentValidation
             $messages === [] ? [] : array_merge($this->getMessages(), $messages),
             $attributes === [] ? [] : array_merge($this->getValidationAttributes(), $attributes),
         ];
+    }
+
+    /**
+     * Groups the wildcard rules of validate(), so that Laravel expands them faster.
+     *
+     * @return array{0: array<string, mixed>, 1: mixed, 2: mixed}
+     */
+    protected function providedOrGlobalRulesMessagesAndAttributes(mixed $rules, mixed $messages, mixed $attributes): array
+    {
+        $groupsWildcards = $this->groupsWildcards;
+        $this->groupsWildcards = false;
+
+        /** @var array{0: array<string, mixed>, 1: mixed, 2: mixed} $provided */
+        $provided = parent::providedOrGlobalRulesMessagesAndAttributes($rules, $messages, $attributes);
+
+        // An early Laravel 12 release has no such interface.
+        if ($groupsWildcards && interface_exists(CompilableRules::class)) {
+            /** @var array<string, mixed> $data */
+            $data = $this->getDataForValidation($provided[0]);
+            $provided[0] = ArrayItemRules::group($provided[0], $data);
+        }
+
+        return $provided;
     }
 
     /**
@@ -294,8 +325,8 @@ trait HasFluentValidation
     }
 
     /**
-     * Compile FluentRule objects to native format, expand wildcards
-     * against actual data, and extract labels/messages.
+     * Compile FluentRule objects to native format and extract labels/messages.
+     * The wildcards stay in the keys: `distinct` and validateOnly() need them.
      *
      * @param  array<string, mixed>|null  $rules
      * @param  array<string, string>  $messages
@@ -305,9 +336,8 @@ trait HasFluentValidation
     protected function compileFluentRules(?array $rules, array $messages, array $attributes): array
     {
         // If no rules passed (null), resolve from rules() method or $rules
-        // property. An explicitly empty array `[]` means "caller wants no
-        // validation" — it must NOT fall back to the component's default
-        // rules, matching Livewire's $this->validate([]) behavior.
+        // property. An explicitly empty array `[]` must NOT fall back to
+        // the component's rules, as Livewire throws for $this->validate([]).
         $ruleSet = $rules !== null ? RuleSet::from($rules) : $this->resolveFluentRuleSource();
 
         if ($ruleSet->isEmpty()) {
@@ -322,26 +352,12 @@ trait HasFluentValidation
 
         $flatRules = $ruleSet->flattenRules();
 
-        // Use Livewire's data resolution when available — it correctly
-        // handles model-bound properties and nested data for wildcard expansion.
-        // For array source, preserve the exact shape callers passed previously.
-        $rawData = method_exists($this, 'getDataForValidation') // @phpstan-ignore function.alreadyNarrowedType
-            ? $this->getDataForValidation($flatRules)
-            : (method_exists($this, 'all') ? $this->all() : []); // @phpstan-ignore function.alreadyNarrowedType
-
-        // Unwrap Eloquent models to arrays so WildcardExpander can traverse them.
-        if (method_exists($this, 'unwrapDataForValidation')) { // @phpstan-ignore function.alreadyNarrowedType
-            $rawData = $this->unwrapDataForValidation($rawData);
-        }
-
-        $data = $this->toNullableArray($rawData) ?? [];
-
-        $prepared = $ruleSet->prepare($data, $flatRules);
+        [$ruleMessages, $ruleAttributes] = RuleSet::extractMetadata($flatRules);
 
         return [
-            $prepared->rules,
-            array_merge($prepared->messages, $messages),
-            array_merge($prepared->attributes, $attributes),
+            RuleSet::compile($flatRules),
+            array_merge($ruleMessages, $messages),
+            array_merge($ruleAttributes, $attributes),
         ];
     }
 }

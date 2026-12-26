@@ -11,8 +11,8 @@ use Tally\Attribute\Linear;
 use Tally\Attribute\Warmup;
 
 /**
- * `RuleSet::prepare()`, which the Livewire and Filament traits call. It puts
- * the index of each entry in the rules that name another field of the entry.
+ * `RuleSet::prepare()`. It puts the index of each entry in the rules that
+ * name another field of the entry.
  */
 #[Warmup(1)]
 final class PreparedRulesBench

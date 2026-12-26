@@ -49,9 +49,10 @@ return Architecture::define()
             'src/BatchDatabaseChecker.php',
             'src/PrecomputedPresenceVerifier.php',
         ],
-        // The conditional-rule helpers and the validator helpers are part of the layers defined above.
+        // These helpers are part of the other layers.
         [
             'src/Internal/AbstractConditionalReducer.php',
+            'src/Internal/ArrayItemRules.php',
             'src/Internal/AttributeWildcards.php',
             'src/Internal/ConditionClosureResults.php',
             'src/Internal/ConditionalEvaluationPhase.php',
@@ -82,7 +83,7 @@ return Architecture::define()
     // Specific validator: the base class for app validators built on fluent rules.
     ->layer('FluentValidator', ['src/FluentRules.php', 'src/FluentValidator.php'])
     ->layer('FormRequest', ['src/FluentFormRequest.php', 'src/HasFluentRules.php'])
-    ->layer('Livewire', ['src/HasFluentValidation.php', 'src/HasFluentValidationForFilament.php'])
+    ->layer('Livewire', ['src/HasFluentValidation.php', 'src/HasFluentValidationForFilament.php', 'src/Internal/ArrayItemRules.php'])
     ->layer('Testing', 'src/Testing', 'src/Testing/Arch')
     ->layer('TestingArch', 'src/Testing/Arch')
     ->ruleset([

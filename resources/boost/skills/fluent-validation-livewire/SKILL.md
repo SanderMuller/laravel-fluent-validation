@@ -61,7 +61,7 @@ class UserForm extends Form
 - Compiles FluentRule objects to native Laravel format before Livewire's validator sees them
 - Extracts labels (`->label()`) and custom messages (`->message()`)
 - Expands `children()` into flat dot-notation keys
-- Uses `getDataForValidation()` and `unwrapDataForValidation()` for correct Livewire data handling
+- Keeps the rest of Livewire's validation: Form objects, `#[Validate]` attributes, `messages()` and `withValidator()`
 
 ## Wildcard arrays: both `each()` and flat keys work
 

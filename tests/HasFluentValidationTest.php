@@ -31,6 +31,12 @@ class FakeLivewireBase
         return null;
     }
 
+    /** @return array<mixed> */
+    protected function providedOrGlobalRulesMessagesAndAttributes(mixed $rules, mixed $messages, mixed $attributes): array
+    {
+        return [$rules, $messages, $attributes];
+    }
+
     /** @return array<string, string> */
     public function getMessages(): array
     {
@@ -101,12 +107,6 @@ class TestableComponentNoRulesMethod extends FakeLivewireBase
     /** @param  array<string, mixed>  $data */
     public function __construct(public array $data = []) {}
 
-    /** @return array<string, mixed> */
-    public function all(): array
-    {
-        return $this->data;
-    }
-
     /**
      * @param  array<string, mixed>|null  $rules
      * @param  array<string, string>  $messages
@@ -119,51 +119,15 @@ class TestableComponentNoRulesMethod extends FakeLivewireBase
     }
 }
 
-/**
- * Simulates a Livewire component that implements unwrapDataForValidation(),
- * which some Livewire versions use to unwrap Eloquent models before wildcard expansion.
- */
-class TestableComponentWithUnwrap extends FakeLivewireBase
+class TestableComponentWithRuleSet extends FakeLivewireBase
 {
     use HasFluentValidation;
 
-    /**
-     * @param  array<string, mixed>  $rawData
-     * @param  array<string, mixed>  $unwrappedData
-     * @param  array<string, mixed>|RuleSet  $rules
-     */
-    public function __construct(public array $rawData, public array $unwrappedData, private array|RuleSet $rules = []) {}
+    public function __construct(private RuleSet $ruleSet) {}
 
-    /** @return array<string, mixed>|RuleSet */
-    public function rules(): array|RuleSet
+    public function rules(): RuleSet
     {
-        return $this->rules;
-    }
-
-    /**
-     * @param  array<string, mixed>  $rules
-     * @return array<string, mixed>
-     */
-    public function getDataForValidation(array $rules): array
-    {
-        return $this->rawData;
-    }
-
-    /** @return array<string, mixed> */
-    public function unwrapDataForValidation(mixed $data): array
-    {
-        return $this->unwrappedData;
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $rules
-     * @param  array<string, string>  $messages
-     * @param  array<string, string>  $attributes
-     * @return array{0: array<string, mixed>|null, 1: array<string, string>, 2: array<string, string>}
-     */
-    public function compile(?array $rules = null, array $messages = [], array $attributes = []): array
-    {
-        return $this->compileFluentRules($rules, $messages, $attributes);
+        return $this->ruleSet;
     }
 }
 
@@ -344,10 +308,10 @@ it('caller-provided attributes override compiled attributes for the same key', f
 });
 
 // =========================================================================
-// Wildcard expansion
+// Wildcard keys
 // =========================================================================
 
-it('expands wildcard rules into concrete keys', function (): void {
+it('keeps the wildcard keys, which distinct and validateOnly() need', function (): void {
     $component = new TestableComponent(
         data: ['items' => [['name' => 'Foo'], ['name' => 'Bar']]],
         fluentRules: [
@@ -359,44 +323,8 @@ it('expands wildcard rules into concrete keys', function (): void {
 
     [$compiled] = $component->compile();
 
-    // WildcardExpander expands items.*.name → items.0.name, items.1.name
-    expect($compiled)
-        ->toHaveKeys(['items.0.name', 'items.1.name']);
-});
-
-// =========================================================================
-// Data resolution fallback
-// =========================================================================
-
-it('falls back to all() for data when getDataForValidation() is absent', function (): void {
-    $component = new TestableComponentNoRulesMethod(data: ['tag' => 'php']);
-
-    [$compiled] = $component->compile(['tag' => FluentRule::string()->required()]);
-
     assert(is_array($compiled));
-    expect($compiled)->toHaveKey('tag')
-        ->and($compiled['tag'])->toContain('required');
-});
-
-it('uses unwrapDataForValidation() output when the method exists', function (): void {
-    // rawData simulates what getDataForValidation() returns (e.g. Eloquent models);
-    // unwrappedData is what unwrapDataForValidation() converts it to (plain arrays).
-    // WildcardExpander must use the unwrapped data to expand wildcards correctly.
-    $component = new TestableComponentWithUnwrap(
-        rawData: ['items' => 'model-object'],
-        unwrappedData: ['items' => [['name' => 'Foo'], ['name' => 'Bar']]],
-        rules: [
-            'items' => FluentRule::array()->required(),
-            'items.*' => FluentRule::array()->required(),
-            'items.*.name' => FluentRule::string()->required(),
-        ],
-    );
-
-    [$compiled] = $component->compile();
-
-    // Wildcard expansion must use the unwrapped array, not the raw model-object
-    expect($compiled)
-        ->toHaveKeys(['items.0.name', 'items.1.name']);
+    expect(array_keys($compiled))->toBe(['items', 'items.*', 'items.*.name']);
 });
 
 // =========================================================================
@@ -408,11 +336,7 @@ it('HasFluentValidation auto-unwraps a RuleSet returned from rules()', function 
         'name' => FluentRule::string()->required()->min(2),
     ]);
 
-    $component = new TestableComponentWithUnwrap(
-        rawData: ['name' => 'Ada'],
-        unwrappedData: ['name' => 'Ada'],
-        rules: $ruleSet,
-    );
+    $component = new TestableComponentWithRuleSet($ruleSet);
 
     $rules = $component->getRules();
 
@@ -468,23 +392,6 @@ it('getRules() returns plain string rules unchanged', function (): void {
     $rules = $component->getRules();
 
     expect($rules)->toBe(['name' => 'required|string|max:255']);
-});
-
-it('validate() expands each() into concrete keys for validation', function (): void {
-    $component = new TestableComponent(
-        data: ['items' => [['name' => 'Foo'], ['name' => 'Bar']]],
-        fluentRules: [
-            'items' => FluentRule::array()->required()->each([
-                'name' => FluentRule::string()->required(),
-            ]),
-        ],
-    );
-
-    // compile() uses compileFluentRules which is used by validate() for inline rules
-    [$compiled] = $component->compile();
-
-    expect($compiled)
-        ->toHaveKeys(['items', 'items.0.name', 'items.1.name']);
 });
 
 // =========================================================================

@@ -43,6 +43,12 @@ class FakeFilamentBase
         return is_array($rules) ? $rules : [];
     }
 
+    /** @return array<mixed> */
+    protected function providedOrGlobalRulesMessagesAndAttributes(mixed $rules, mixed $messages, mixed $attributes): array
+    {
+        return [$rules, $messages, $attributes];
+    }
+
     /** @return array<string, string> */
     public function getMessages(): array
     {

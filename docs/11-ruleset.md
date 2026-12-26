@@ -165,7 +165,7 @@ If the rules live in a method that is not named `rules()`, mark it with `#[Sande
 For Rector rules, PHPStan extensions and the Livewire bridge. Application code uses `validate()`, `check()`, `prepare()` and `toArray()`.
 
 - `RuleSet::compile($rules)`: compile a fluent-rules array to native Laravel `string|array` rule format. The lowest-level transform.
-- `RuleSet::compileToArrays($rules)`: compile to the array-of-rules shape Livewire's `$this->validate()` expects. Used by `HasFluentValidation` under the hood.
+- `RuleSet::compileToArrays($rules)`: compile to the array-of-rules shape Livewire's `$this->validate()` expects.
 - `RuleSet::compileWithMetadata($rules)`: compile alongside extracted custom messages and attribute labels in one pass. For tooling that needs the metadata without re-walking the rule tree.
 - `RuleSet::extractMetadata($rules)`: extract `[messages, attributes]` from labelled fluent rules without compiling. For tooling that only wants the metadata side.
 - `$set->expandWildcards($data)`: pre-expand wildcard rules against a concrete payload without validating. Useful when generating per-row error keys ahead of time.

@@ -4,7 +4,7 @@ The measured numbers are on [Benchmarks](10-benchmarks.md); this page is the mec
 
 The gain is large for requests with many fields or wildcard arrays, such as imports and bulk edits. On a 3-field form it is microseconds.
 
-The optimized entry points are `HasFluentRules` on a form request, `FluentValidator`, and `RuleSet::validate()`. A Livewire component validates at Laravel's own speed, because `HasFluentValidation` gives Livewire native rules. The entry points add five optimizations:
+The optimized entry points are `HasFluentRules` on a form request, `FluentValidator`, and `RuleSet::validate()`. They add five optimizations. A Livewire component with `HasFluentValidation` gets only the first one, for `validate()`, because Livewire makes the validator itself:
 
 - [**O(n) wildcard expansion**](#on-wildcard-expansion): replaces Laravel's O(n²) `Arr::dot()` + regex expansion with a single tree walk
 - [**Pre-evaluation of conditional rules**](#pre-evaluation-of-conditional-rules): resolves `exclude_unless`/`exclude_if` before validation and removes excluded attributes from the rule set

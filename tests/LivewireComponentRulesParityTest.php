@@ -157,6 +157,32 @@ it('reports what Livewire reports for a component with a form object', function 
     'validateOnly(), field of every item' => [['items' => [['sku' => 'a'], ['sku' => '']]], 'items.*.sku', ['items.1.sku']],
 ]);
 
+it('reports what Livewire reports for rules that the caller passes', function (Component $component, ?string $field, array $errors): void {
+    $native = new NativeParityOrderComponent();
+    $fluentRules = ['items' => FluentRule::array()->each(['sku' => FluentRule::string('SKU')->required()->distinct()->message('Used twice.')])];
+    $nativeRules = ['items' => 'array', 'items.*.sku' => 'required|string|distinct'];
+    $result = static function (Component $component, array $rules, array ...$texts) use ($field): mixed {
+        $component->setId('order');
+        $component->items = [['sku' => 'a'], ['sku' => 'b'], ['sku' => 'a'], ['sku' => '']];
+
+        try {
+            return $field === null ? $component->validate($rules, ...$texts) : $component->validateOnly($field, $rules, ...$texts);
+        } catch (ValidationException $validationException) {
+            return $validationException->errors();
+        }
+    };
+
+    expect($result($native, $nativeRules, ['items.*.sku.distinct' => 'Used twice.'], ['items.*.sku' => 'SKU']))->toBe($errors)
+        ->and($result($component, $fluentRules))->toBe($errors);
+})->with([
+    'HasFluentValidation' => [new FluentParityOrderComponent()],
+    'HasFluentValidationForFilament' => [new FilamentParityOrderComponent()],
+])->with([
+    'validate()' => [null, ['items.0.sku' => ['Used twice.'], 'items.2.sku' => ['Used twice.'], 'items.3.sku' => ['The SKU field is required.']]],
+    'validateOnly(), one item' => ['items.3.sku', ['items.3.sku' => ['The SKU field is required.']]],
+    'validateOnly(), every item' => ['items.*.sku', ['items.0.sku' => ['Used twice.'], 'items.2.sku' => ['Used twice.'], 'items.3.sku' => ['The SKU field is required.']]],
+]);
+
 it('puts the messages and attributes of the caller on top of those of the component', function (string $component): void {
     $order = Livewire::test($component)->set(['name' => '', 'note' => ''])->instance();
     $messages = ['note.required' => 'Add a note for :attribute.'];
