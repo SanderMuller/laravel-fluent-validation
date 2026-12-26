@@ -89,31 +89,15 @@ trait HasFluentValidationForFilament
     /**
      * Validate with FluentRule compilation + form-schema rules + Filament error dispatch.
      *
-     * When no inline rules are passed, delegates to Livewire's base validate()
-     * which calls getRules() — this ensures both FluentRules and form-schema
-     * rules are included. When inline rules are passed, compiles those directly.
+     * Without inline rules, Livewire calls getRules(), which includes both the
+     * FluentRules and the form-schema rules.
      *
      * @return array<string, mixed>
      */
     public function validate(mixed $rules = null, mixed $messages = [], mixed $attributes = []): mixed
     {
         try {
-            if ($rules !== null) {
-                // Inline rules passed — compile FluentRules directly
-                return $this->fluentValidate($rules, $messages, $attributes);
-            }
-
-            // Global rules — let Livewire call getRules() which merges
-            // FluentRules + form-schema rules, then extract messages/attributes
-            $compiledMessages = $this->getMessages();
-            $compiledAttributes = $this->getValidationAttributes();
-
-            /** @var array<string, mixed> */
-            return parent::validate(
-                null,
-                array_merge($compiledMessages, is_array($messages) ? $messages : []),
-                array_merge($compiledAttributes, is_array($attributes) ? $attributes : []),
-            );
+            return $this->fluentValidate($rules, $messages, $attributes);
         } catch (ValidationException $validationException) {
             $this->dispatchFilamentValidationError($validationException);
 
@@ -129,21 +113,7 @@ trait HasFluentValidationForFilament
     public function validateOnly(mixed $field, mixed $rules = null, mixed $messages = [], mixed $attributes = [], mixed $dataOverrides = []): mixed
     {
         try {
-            if ($rules !== null) {
-                return $this->fluentValidateOnly($field, $rules, $messages, $attributes, $dataOverrides);
-            }
-
-            $compiledMessages = $this->getMessages();
-            $compiledAttributes = $this->getValidationAttributes();
-
-            /** @var array<string, mixed> */
-            return parent::validateOnly(
-                $field,
-                null,
-                array_merge($compiledMessages, is_array($messages) ? $messages : []),
-                array_merge($compiledAttributes, is_array($attributes) ? $attributes : []),
-                $dataOverrides,
-            );
+            return $this->fluentValidateOnly($field, $rules, $messages, $attributes, $dataOverrides);
         } catch (ValidationException $validationException) {
             $this->dispatchFilamentValidationError($validationException);
 

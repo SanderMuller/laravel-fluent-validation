@@ -144,8 +144,16 @@ trait HasFluentValidation
      */
     public function validate(mixed $rules = null, mixed $messages = [], mixed $attributes = []): mixed
     {
+        $rules = $this->toNullableArray($rules);
+
+        if ($rules === null) {
+            // Livewire validates the form objects only when it receives no rules.
+            /** @var array<string, mixed> */
+            return parent::validate(null, ...$this->callerMessagesAndAttributes($messages, $attributes));
+        }
+
         [$compiledRules, $compiledMessages, $compiledAttributes] = $this->compileFluentRules(
-            $this->toNullableArray($rules),
+            $rules,
             $this->toStringMap($messages),
             $this->toStringMap($attributes),
         );
@@ -159,14 +167,44 @@ trait HasFluentValidation
      */
     public function validateOnly(mixed $field, mixed $rules = null, mixed $messages = [], mixed $attributes = [], mixed $dataOverrides = []): mixed
     {
+        $rules = $this->toNullableArray($rules);
+
+        if ($rules === null) {
+            // Livewire gives rules it receives to the form object of the field.
+            [$messages, $attributes] = $this->callerMessagesAndAttributes($messages, $attributes);
+
+            /** @var array<string, mixed> */
+            return parent::validateOnly($field, null, $messages, $attributes, $dataOverrides);
+        }
+
         [$compiledRules, $compiledMessages, $compiledAttributes] = $this->compileFluentRules(
-            $this->toNullableArray($rules),
+            $rules,
             $this->toStringMap($messages),
             $this->toStringMap($attributes),
         );
 
         /** @var array<string, mixed> */
         return parent::validateOnly($field, $compiledRules, $compiledMessages, $compiledAttributes, $dataOverrides);
+    }
+
+    /**
+     * Livewire reads the messages and attributes of the component itself, but
+     * only when the caller gives none. Otherwise the caller's go on top.
+     *
+     * @return array{0: array<mixed>, 1: array<mixed>}
+     */
+    private function callerMessagesAndAttributes(mixed $messages, mixed $attributes): array
+    {
+        $messages = is_array($messages) ? $messages : [];
+        $attributes = is_array($attributes) ? $attributes : [];
+
+        // The rules can have changed since the last call.
+        $this->fluentMetadataCache = null;
+
+        return [
+            $messages === [] ? [] : array_merge($this->getMessages(), $messages),
+            $attributes === [] ? [] : array_merge($this->getValidationAttributes(), $attributes),
+        ];
     }
 
     /**

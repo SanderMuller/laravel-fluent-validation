@@ -10,6 +10,7 @@ use SanderMuller\FluentValidation\HasFluentValidationForFilament;
 /**
  * Simulates a Livewire+Filament component base.
  * Records validate/validateOnly calls so we can assert the compiled output.
+ * As Livewire does, it reads the component's messages when it receives none.
  */
 class FakeFilamentBase
 {
@@ -23,8 +24,8 @@ class FakeFilamentBase
     {
         $this->lastValidateCall = [
             'rules' => $rules,
-            'messages' => is_array($messages) ? $messages : [],
-            'attributes' => is_array($attributes) ? $attributes : [],
+            'messages' => is_array($messages) && $messages !== [] ? $messages : $this->getMessages(),
+            'attributes' => is_array($attributes) && $attributes !== [] ? $attributes : $this->getValidationAttributes(),
         ];
 
         return is_array($rules) ? $rules : [];
@@ -35,8 +36,8 @@ class FakeFilamentBase
         $this->lastValidateOnlyCall = [
             'field' => is_string($field) ? $field : '',
             'rules' => $rules,
-            'messages' => is_array($messages) ? $messages : [],
-            'attributes' => is_array($attributes) ? $attributes : [],
+            'messages' => is_array($messages) && $messages !== [] ? $messages : $this->getMessages(),
+            'attributes' => is_array($attributes) && $attributes !== [] ? $attributes : $this->getValidationAttributes(),
         ];
 
         return is_array($rules) ? $rules : [];
