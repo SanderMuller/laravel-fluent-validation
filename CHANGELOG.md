@@ -2,6 +2,14 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.58.1 - 2026-12-26
+
+### Fixed
+
+- Fixed PHPStan reading `mixed` from `validate()` and `validateOnly()` in Livewire and Filament components. Both now give `array<string, mixed>` (#55).
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.58.0...1.58.1
+
 ## 1.58.0 - 2026-12-23
 
 ### Added
