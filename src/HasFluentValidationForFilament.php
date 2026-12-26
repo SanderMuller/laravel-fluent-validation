@@ -108,15 +108,12 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
-            // Livewire returns the validated data but declares no return type.
-            /** @var array<string, mixed> $validated */
-            $validated = parent::validate(
+            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+            return parent::validate(
                 null,
                 array_merge($compiledMessages, is_array($messages) ? $messages : []),
                 array_merge($compiledAttributes, is_array($attributes) ? $attributes : []),
             );
-
-            return $validated;
         } catch (ValidationException $validationException) {
             $this->dispatchFilamentValidationError($validationException);
 
@@ -139,17 +136,14 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
-            // Livewire returns the validated data but declares no return type.
-            /** @var array<string, mixed> $validated */
-            $validated = parent::validateOnly(
+            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+            return parent::validateOnly(
                 $field,
                 null,
                 array_merge($compiledMessages, is_array($messages) ? $messages : []),
                 array_merge($compiledAttributes, is_array($attributes) ? $attributes : []),
                 $dataOverrides,
             );
-
-            return $validated;
         } catch (ValidationException $validationException) {
             $this->dispatchFilamentValidationError($validationException);
 
