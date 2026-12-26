@@ -150,7 +150,7 @@ trait HasFluentValidation
             $this->toStringMap($attributes),
         );
 
-        /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+        /** @var array<string, mixed> */
         return parent::validate($compiledRules, $compiledMessages, $compiledAttributes);
     }
 
@@ -165,7 +165,7 @@ trait HasFluentValidation
             $this->toStringMap($attributes),
         );
 
-        /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+        /** @var array<string, mixed> */
         return parent::validateOnly($field, $compiledRules, $compiledMessages, $compiledAttributes, $dataOverrides);
     }
 

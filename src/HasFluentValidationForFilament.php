@@ -108,7 +108,7 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
-            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+            /** @var array<string, mixed> */
             return parent::validate(
                 null,
                 array_merge($compiledMessages, is_array($messages) ? $messages : []),
@@ -136,7 +136,7 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
-            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
+            /** @var array<string, mixed> */
             return parent::validateOnly(
                 $field,
                 null,
