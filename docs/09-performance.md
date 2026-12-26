@@ -73,7 +73,9 @@ Laravel parses a rule string such as `max:255` again on every internal check, an
 
 All optimizations are Octane-safe. The shared validation factory is never changed.
 
-The state kept across requests is a set of caches keyed by the rules: parse results, compiled checks, and a plan per wildcard rule set. A plan also keeps the rules reduced for up to 256 values of the field its conditional rules read, such as `type`, when the value is at most 128 bytes long. Those values, and the attribute paths that a date rule checks, such as `events.0.start_date`, are the only request data kept. Each cache resets when it reaches its size cap. Rules that compare with the current time, such as `after:today`, are compiled again on each request.
+The state kept across requests is a set of caches keyed by the rules: parse results, compiled checks, and a plan per wildcard rule set. A plan also keeps the rules reduced for up to 256 values of the field its conditional rules read, such as `type`, when the value is at most 128 bytes long. Those values, and the attribute paths that a date rule checks, such as `events.0.start_date`, are the only request data kept.
+
+Each cache resets when it reaches its size cap. Rules that compare with the current time, such as `after:today`, are compiled again on each request.
 
 ## Form requests validate with RuleSet first
 
