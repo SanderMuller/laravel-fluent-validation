@@ -2,6 +2,22 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.59.0 - 2026-12-26
+
+### Changed
+
+- Livewire and Filament components can now reject data that passed before, because of the first two fixes below.
+- `validate()` and `validateOnly()` without rules no longer call the protected `compileFluentRules()`. Override `getRules()` instead (#57).
+- Made `validateOnly()` faster in Livewire components with large arrays.
+
+### Fixed
+
+- Fixed Livewire components with fluent rules skipping the rules of Form objects and `#[Validate]` attributes (#57).
+- Fixed `distinct` finding no duplicates in Livewire components, also when the rules are passed to `validate()` (#57).
+- Fixed PHPStan rejecting a typed rule parameter in the callback of `RuleSet::modify()` (#56).
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.58.1...1.59.0
+
 ## 1.58.1 - 2026-12-26
 
 ### Fixed
