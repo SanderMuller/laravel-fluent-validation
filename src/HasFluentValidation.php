@@ -139,6 +139,9 @@ trait HasFluentValidation
         return $result;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function validate(mixed $rules = null, mixed $messages = [], mixed $attributes = []): mixed
     {
         [$compiledRules, $compiledMessages, $compiledAttributes] = $this->compileFluentRules(
@@ -147,9 +150,13 @@ trait HasFluentValidation
             $this->toStringMap($attributes),
         );
 
+        /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
         return parent::validate($compiledRules, $compiledMessages, $compiledAttributes);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function validateOnly(mixed $field, mixed $rules = null, mixed $messages = [], mixed $attributes = [], mixed $dataOverrides = []): mixed
     {
         [$compiledRules, $compiledMessages, $compiledAttributes] = $this->compileFluentRules(
@@ -158,6 +165,7 @@ trait HasFluentValidation
             $this->toStringMap($attributes),
         );
 
+        /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
         return parent::validateOnly($field, $compiledRules, $compiledMessages, $compiledAttributes, $dataOverrides);
     }
 

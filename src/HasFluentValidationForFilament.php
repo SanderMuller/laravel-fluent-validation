@@ -92,6 +92,8 @@ trait HasFluentValidationForFilament
      * When no inline rules are passed, delegates to Livewire's base validate()
      * which calls getRules() — this ensures both FluentRules and form-schema
      * rules are included. When inline rules are passed, compiles those directly.
+     *
+     * @return array<string, mixed>
      */
     public function validate(mixed $rules = null, mixed $messages = [], mixed $attributes = []): mixed
     {
@@ -106,6 +108,7 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
+            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
             return parent::validate(
                 null,
                 array_merge($compiledMessages, is_array($messages) ? $messages : []),
@@ -120,6 +123,8 @@ trait HasFluentValidationForFilament
 
     /**
      * Validate a single field with FluentRule compilation + form-schema rules + Filament error dispatch.
+     *
+     * @return array<string, mixed>
      */
     public function validateOnly(mixed $field, mixed $rules = null, mixed $messages = [], mixed $attributes = [], mixed $dataOverrides = []): mixed
     {
@@ -131,6 +136,7 @@ trait HasFluentValidationForFilament
             $compiledMessages = $this->getMessages();
             $compiledAttributes = $this->getValidationAttributes();
 
+            /** @var array<string, mixed> Livewire returns the validated data but declares no return type. */
             return parent::validateOnly(
                 $field,
                 null,
