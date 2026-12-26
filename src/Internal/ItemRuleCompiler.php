@@ -291,6 +291,10 @@ final class ItemRuleCompiler
      */
     private function fieldCheck(string $field, string $rule, array $compiledRules): ?Closure
     {
+        if (str_ends_with($field, '.*')) {
+            return PathFastCheck::eachValue($field, $rule);
+        }
+
         if (str_contains($rule, 'sometimes')) {
             $parts = explode('|', $rule);
             $otherParts = array_diff($parts, ['sometimes']);

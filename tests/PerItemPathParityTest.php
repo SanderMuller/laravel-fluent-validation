@@ -27,6 +27,39 @@ it('checks nested wildcard elements of an item like native', function (mixed $ta
     'array form, valid elements' => [['nullable', 'string'], ['a', null]],
 ]);
 
+it('checks a list of plain values in an item like native', function (string $rule, mixed $tags, string $field = 'tags'): void {
+    $rules = ['items.*.name' => 'required|string', "items.*.{$field}.*" => $rule];
+    $item = ['name' => 'a'];
+    data_set($item, $field, $tags);
+    $data = ['items' => [['name' => 'b'], $item]];
+
+    $native = validator($data, $rules);
+    $result = RuleSet::from($rules)->check($data);
+
+    expect($result->errors()->toArray())->toBe($native->errors()->toArray());
+
+    if ($native->passes()) {
+        expect($result->validated())->toBe($native->validated());
+    }
+})->with([
+    'valid' => ['required|string|max:3', ['a', 'b']],
+    'one invalid value' => ['required|string|max:3', ['a', 'long', 'b']],
+    'null' => ['string', ['a', null]],
+    'null with nullable' => ['nullable|string', ['a', null]],
+    'an empty text' => ['required', ['']],
+    'an empty text without required' => ['integer', ['']],
+    'an empty list' => ['required|string', []],
+    'not a list' => ['required|string', 'a'],
+    'keys that are names' => ['integer', ['x' => 1, 'y' => 'b']],
+    'a key with a dot' => ['integer', ['x.y' => 'b']],
+    'a value that is a list' => ['string', [['a']]],
+    'only sometimes' => ['sometimes', ['a', null]],
+    'sometimes, valid' => ['sometimes|required|string', ['a']],
+    'sometimes, invalid' => ['sometimes|required|string', ['a', '']],
+    'a rule for another field' => ['different:items.*.name', ['a', 'b']],
+    'a list below another field' => ['integer', [1, 'x'], 'meta.tags'],
+]);
+
 it('checks nested wildcard elements of a FluentRule each() like native', function (): void {
     $data = ['items' => [['tags' => [123, 'a']]]];
 

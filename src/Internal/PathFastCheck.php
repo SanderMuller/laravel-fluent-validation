@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
 use SanderMuller\FluentValidation\FastCheck\SizeFastPath;
+use SanderMuller\FluentValidation\FastCheckCompiler;
 
 /**
  * Wraps a compiled fast check so it reads its value from a path inside the
@@ -17,9 +18,10 @@ final class PathFastCheck
 {
     /**
      * Split off the fields a fast check cannot read. A check reads a plain or
-     * dotted field, the scalar each `*`, or `parent.*.child` with a flat
-     * parent and a plain or dotted child. Any other wildcard field (`tags.*`,
-     * `a.*.b.*`, a child with an escaped dot) goes to Laravel.
+     * dotted field, the scalar each `*`, each value of a plain or dotted
+     * field (`tags.*`), or `parent.*.child` with a flat parent and a plain or
+     * dotted child. Any other wildcard field (`a.*.b.*`, a child with an
+     * escaped dot) goes to Laravel.
      *
      * @param  array<string, mixed>  $rules
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} readable rules, then the rest
@@ -35,7 +37,9 @@ final class PathFastCheck
     {
         return match (substr_count($field, '*')) {
             0 => true,
-            1 => $field === '*' || preg_match('/\A[^.]+\.\*\.[^.\\\\]+(\.[^.\\\\]+)*\z/', $field) === 1,
+            1 => $field === '*'
+                || preg_match('/\A[^.]+\.\*\.[^.\\\\]+(\.[^.\\\\]+)*\z/', $field) === 1
+                || (str_ends_with($field, '.*') && ! str_contains($field, '\\')),
             default => false,
         };
     }
@@ -75,6 +79,35 @@ final class PathFastCheck
 
             foreach ($valueChecks as $field => $valueCheck) {
                 if (! $valueCheck($fields[$field] ?? null)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+    }
+
+    /**
+     * The check of a field such as `tags.*`, or null when its rule has no
+     * fast check. A `tags` that is not an array has no values. Laravel makes
+     * an attribute only of a value that exists, so `sometimes` adds nothing.
+     *
+     * @return (Closure(array<string, mixed>): bool)|null
+     */
+    public static function eachValue(string $field, string $rule): ?Closure
+    {
+        $path = explode('.', substr($field, 0, -2));
+        $valueCheck = FastCheckCompiler::compile(implode('|', array_diff(explode('|', $rule), ['sometimes'])));
+
+        if (! $valueCheck instanceof Closure) {
+            return null;
+        }
+
+        return static function (array $data) use ($path, $valueCheck): bool {
+            $values = self::read($data, $path);
+
+            foreach (is_array($values) ? $values : [] as $value) {
+                if (! $valueCheck($value)) {
                     return false;
                 }
             }

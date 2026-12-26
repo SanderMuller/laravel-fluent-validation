@@ -192,3 +192,17 @@ it('leaves a field with sometimes to Laravel when the check cannot tell whether 
     'a rule of a nested item that names another field' => ['rows.*.end', 'sometimes|date|after:rows.*.start'],
     'a rule that Laravel runs' => ['file', 'sometimes|uploaded'],
 ]);
+
+it('leaves a list of plain values to Laravel only when its rule has no fast check', function (string $field, string $rule, bool $isFast): void {
+    [$checks, $slowRules] = (new ItemRuleCompiler())->buildFastChecks([$field => $rule]);
+
+    expect(array_keys($checks))->toBe($isFast ? [$field] : [])
+        ->and(array_keys($slowRules))->toBe($isFast ? [] : [$field]);
+})->with([
+    'a list' => ['tags.*', 'required|string', true],
+    'with sometimes' => ['tags.*', 'sometimes|string', true],
+    'a list below another field' => ['meta.tags.*', 'string', true],
+    'a rule without a fast check' => ['tags.*', 'exists:tags,name', false],
+    'a list in a nested item' => ['rows.*.tags.*', 'string', false],
+    'an escaped dot' => ['a\\.b.*', 'string', false],
+]);
