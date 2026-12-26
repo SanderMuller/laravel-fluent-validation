@@ -3,6 +3,8 @@
 namespace SanderMuller\FluentValidation\Tests\Types\Data;
 
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\Rules\ArrayRule;
+use SanderMuller\FluentValidation\Rules\StringRule;
 use SanderMuller\FluentValidation\RuleSet;
 use SanderMuller\FluentValidation\Validated;
 
@@ -51,4 +53,11 @@ function bare(RuleSet $set): Validated
     assertType('array<string, mixed>', $set->check([])->validated());
 
     return $set->check([]);
+}
+
+/** The callback of modify() may name the rule type it expects. */
+function modifyCallback(RuleSet $set): void
+{
+    assertType('SanderMuller\FluentValidation\RuleSet<array<string, mixed>>', $set->modify('a', static fn (ArrayRule $rule): ArrayRule => $rule->max(5)));
+    assertType('SanderMuller\FluentValidation\RuleSet<array<string, mixed>>', $set->modify('a', static fn (string|StringRule $rule): string|StringRule => $rule));
 }
