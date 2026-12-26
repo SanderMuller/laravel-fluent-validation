@@ -201,13 +201,18 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * chain methods like `->rule(new X)` don't bleed back to prior captures
      * of the original.
      *
-     *     $ruleSet->modify('email', fn (FluentRule $rule) => $rule->rule(new AllowedEducationEmail()));
+     *     $ruleSet->modify('email', fn (EmailRule $rule) => $rule->rule(new AllowedEducationEmail()));
      *
      * Throws when the field is not already in the rule set — use `put()` to
      * add new fields. The throw differentiates `modify` from `put` semantically:
      * silently creating missing keys would conflate the two.
      *
-     * @param Closure(mixed): mixed $callback Receives the clone, returns the replacement rule.
+     * The callback may declare the rule type it expects. PHPStan cannot check
+     * that the field holds that type.
+     *
+     * @template TRule
+     *
+     * @param Closure(TRule): mixed $callback Receives the clone, returns the replacement rule.
      * @return self<array<string, mixed>>
      *
      * @throws LogicException When `$field` is not in the rule set.
@@ -221,6 +226,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         $original = $this->fields[$field];
+        /** @var TRule $clone */
         $clone = is_object($original) ? clone $original : $original;
         $this->fields[$field] = $callback($clone);
 
