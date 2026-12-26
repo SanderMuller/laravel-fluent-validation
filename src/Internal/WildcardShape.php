@@ -58,6 +58,11 @@ final class WildcardShape
             if (str_contains($key, '\\')) {
                 return true;
             }
+
+            // The per-item validator reads `foo_*` as the name of a field.
+            if (PartialWildcards::isIn($key)) {
+                return true;
+            }
         }
 
         return self::hasIntegerKey($topKeys, $wildcardKeys) || self::overlap($wildcardKeys) || self::expandsTo($topKeys, $wildcardKeys);

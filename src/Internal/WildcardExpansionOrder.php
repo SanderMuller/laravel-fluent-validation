@@ -8,8 +8,9 @@ use Illuminate\Support\Arr;
  * The order in which Laravel expands the attributes of one wildcard rule key.
  * `Arr::dot()` lists a value that is not a non-empty array at its place in
  * the data, and Laravel adds the other attributes of a key that ends in `*`
- * after them. For another key it sets every attribute to null first, so the
- * order is the data order.
+ * after them. The same holds for a key with a `*` in a part of a name. For
+ * another key it sets every attribute to null first, so the order is the data
+ * order.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -24,7 +25,7 @@ final class WildcardExpansionOrder
      */
     public static function ofPaths(array $paths, string $ruleKey, array $data): array
     {
-        if (count($paths) < 2 || ! str_ends_with($ruleKey, '*')) {
+        if (count($paths) < 2 || ! self::listsArraysLast($ruleKey)) {
             return $paths;
         }
 
@@ -43,7 +44,7 @@ final class WildcardExpansionOrder
      */
     public static function ofAttributes(array $attributes, string $ruleKey, array $data): array
     {
-        if (count($attributes) < 2 || ! str_ends_with($ruleKey, '*')) {
+        if (count($attributes) < 2 || ! self::listsArraysLast($ruleKey)) {
             return $attributes;
         }
 
@@ -81,6 +82,11 @@ final class WildcardExpansionOrder
         return $byAttribute;
     }
 
+    private static function listsArraysLast(string $ruleKey): bool
+    {
+        return str_ends_with($ruleKey, '*') || PartialWildcards::isIn($ruleKey);
+    }
+
     /**
      * @param  list<string>  $attributes
      * @param  list<mixed>  $values  the value of each attribute
@@ -114,10 +120,12 @@ final class WildcardExpansionOrder
 
         $segment = array_shift($segments);
 
-        if ($segment === '*') {
+        if (str_contains($segment, '*')) {
             if (! is_array($current)) {
                 return [];
             }
+
+            $current = PartialWildcards::itemsFor($segment, $current, ! $afterWildcard);
 
             if ($segments === []) {
                 return array_values($current);
@@ -137,6 +145,6 @@ final class WildcardExpansionOrder
         }
 
         // WildcardExpander still lists a missing key after a wildcard.
-        return $afterWildcard && ! in_array('*', $segments, true) ? [null] : [];
+        return $afterWildcard && ! str_contains(implode('.', $segments), '*') ? [null] : [];
     }
 }

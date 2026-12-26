@@ -62,7 +62,8 @@ final class ValidatedKeyOrder
 
     /**
      * What decides the order: each rule key and its string rules. Null for a
-     * rule key with an escaped dot, which RuleOrderedData cannot split.
+     * rule key with an escaped dot or a partial wildcard, which RuleOrderedData
+     * cannot split.
      *
      * @param  array<array-key, mixed>  $compiledRules
      */
@@ -71,7 +72,7 @@ final class ValidatedKeyOrder
         $signature = $excludesUnvalidated ? '1' : '0';
 
         foreach ($compiledRules as $key => $rules) {
-            if (str_contains((string) $key, '\\')) {
+            if (str_contains((string) $key, '\\') || PartialWildcards::isIn((string) $key)) {
                 return null;
             }
 

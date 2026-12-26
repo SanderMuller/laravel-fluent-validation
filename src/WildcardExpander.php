@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use SanderMuller\FluentValidation\Internal\AsteriskPlaceholder;
 use SanderMuller\FluentValidation\Internal\EscapedFieldNames;
+use SanderMuller\FluentValidation\Internal\PartialWildcards;
 
 class WildcardExpander
 {
@@ -23,7 +24,7 @@ class WildcardExpander
             return [$pattern];
         }
 
-        if (str_contains($pattern, '\\')) {
+        if (str_contains($pattern, '\\') || PartialWildcards::isIn($pattern)) {
             return self::resolve(EscapedFieldNames::segments($pattern), $data, [], escapesNames: true);
         }
 
@@ -90,16 +91,16 @@ class WildcardExpander
         $segment = $segments[0];
         $remaining = array_slice($segments, 1);
 
-        if ($segment === '*') {
+        if (str_contains($segment, '*')) {
             if (! is_array($current)) {
                 return [];
             }
 
             $paths = [];
 
-            foreach (array_keys($current) as $key) {
+            foreach (PartialWildcards::itemsFor($segment, $current, ! $afterWildcard) as $key => $item) {
                 // Escaped as in a rule key, so a key such as `2.5` or `c*d` stays one key.
-                array_push($paths, ...self::resolve($remaining, $current[$key], [...$path, is_int($key) ? (string) $key : self::escapeKey($key)], true, $escapesNames));
+                array_push($paths, ...self::resolve($remaining, $item, [...$path, is_int($key) ? (string) $key : self::escapeKey($key)], true, $escapesNames));
             }
 
             return $paths;
@@ -111,7 +112,7 @@ class WildcardExpander
             // the path so rules like `required` can validate against it.
             // But only if the remaining segments have no more wildcards —
             // we can't resolve wildcards without data to iterate.
-            if (! $afterWildcard || in_array('*', $remaining, true)) {
+            if (! $afterWildcard || str_contains(implode('.', $remaining), '*')) {
                 return [];
             }
 

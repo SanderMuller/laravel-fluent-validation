@@ -72,3 +72,32 @@ it('keeps the item order of the input in RuleSet, where Laravel sets the items t
     expect(validator($data, $rules)->validated())->toBe(['items' => [1 => ['b' => 3, 'a' => 2], 0 => ['a' => 1]]])
         ->and(RuleSet::from($rules)->check($data)->validated())->toBe(['items' => [['a' => 1], ['a' => 2, 'b' => 3]]]);
 });
+
+it('checks only the fields of the data for a wildcard at the start of a name', function (): void {
+    // Laravel adds an attribute named `*_id` to each item, so `required` always fails.
+    $rules = ['items.*.*_id' => 'required'];
+    $valid = ['items' => [['user_id' => 1], ['name' => 'a']]];
+
+    expect(validator($valid, $rules)->errors()->keys())->toBe(['items.0.*_id', 'items.1.*_id'])
+        ->and(RuleSet::from($rules)->check($valid)->errors()->keys())
+        ->toBeEmpty()
+        ->and(RuleSet::from($rules)->check(['items' => [['user_id' => '']]])->errors()->keys())->toBe(['items.0.user_id']);
+});
+
+it('names the item that misses a field below a wildcard in a part of a name', function (): void {
+    $rules = ['items.*.foo_*.x' => 'required'];
+    $data = ['items' => [['foo_a' => ['x' => 1], 'foo_b' => []]]];
+
+    expect(validator($data, $rules)->errors()->keys())->toBe(['items.0.foo_*.x'])
+        ->and(RuleSet::from($rules)->check($data)->errors()->keys())->toBe(['items.0.foo_b.x']);
+});
+
+it('returns an array whose fields do not fit a wildcard in a part of a name', function (): void {
+    // As Laravel does for `items.*.tags.*` without tags: no rule applies below `items`.
+    $rules = ['items' => 'array', 'items.*.*_id' => 'integer'];
+
+    expect(validator(['items' => [['name' => 'a']]], $rules)->validated())
+        ->toBeEmpty()
+        ->and(RuleSet::from($rules)->validate(['items' => [['name' => 'a']]]))->toBe(['items' => [['name' => 'a']]])
+        ->and(RuleSet::from($rules)->validate(['items' => [['name' => 'a', 'user_id' => 1]]]))->toBe(['items' => [['user_id' => 1]]]);
+});
