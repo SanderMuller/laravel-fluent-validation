@@ -3,6 +3,8 @@
 use Illuminate\Contracts\Validation\Factory;
 use SanderMuller\FluentValidation\Contracts\FluentRuleContract;
 use SanderMuller\FluentValidation\FluentRule;
+use SanderMuller\FluentValidation\FluentValidator;
+use SanderMuller\FluentValidation\RuleSet;
 
 it('validates a form request whose body is a list with a top-level wildcard rule', function (array $data, array $errors): void {
     $formRequest = createFormRequest(rules: ['*' => FluentRule::array()->children([
@@ -38,4 +40,32 @@ it('validates a list body for every FluentRule shape on a top-level wildcard', f
     'string() with a list of arrays' => [fn (): FluentRuleContract => FluentRule::string()->required(), [['t' => 'x']], [0]],
     'string() with a label and a list of strings' => [fn (): FluentRuleContract => FluentRule::string()->label('Item'), ['a'], []],
     'string() with a label and a list of arrays' => [fn (): FluentRuleContract => FluentRule::string()->label('Item'), [['t' => 'x']], [0]],
+]);
+
+it('gives the result of Laravel for a rule key that starts with a wildcard and has a second one', function (array $rules, array $data, string $outcome): void {
+    /** @var array<string, mixed> $rules */
+    /** @var array<string, mixed> $data */
+    $expected = validationOutcome(fn (): array => validator($data, $rules)->validate());
+
+    $formRequest = createFormRequest($rules, $data);
+    $validator = new class ($data, $rules) extends FluentValidator {};
+    $validator->excludeUnvalidatedArrayKeys = true;
+
+    expect(validator($data, $rules)->passes())->toBe($outcome === 'valid')
+        ->and(validationOutcome(fn (): array => RuleSet::from($rules)->validate($data)))->toBe($expected)
+        ->and(validationOutcome(function () use ($formRequest): array {
+            $formRequest->validateResolved();
+
+            return $formRequest->validated();
+        }))->toBe($expected)
+        ->and(validationOutcome(fn (): array => $validator->validate()))->toBe($expected);
+})->with([
+    'an invalid field' => [['*.lines.*.price' => 'integer'], [['lines' => [['price' => 1], ['price' => 'x']]]], 'invalid'],
+    'a missing required field' => [['*.lines.*.price' => 'required'], [['lines' => [[]]]], 'invalid'],
+    'valid fields' => [['*.lines.*.price' => 'required|integer'], [['lines' => [['price' => 1, 'other' => 2]]]], 'valid'],
+    'an invalid value in a list' => [['*.tags.*' => 'integer'], [['tags' => [1, 'x']]], 'invalid'],
+    'valid values in a list' => [['*.tags.*' => 'required|integer'], [['tags' => [1, 2]]], 'valid'],
+    'names in place of the first wildcard' => [['*.tags.*' => 'integer'], ['a' => ['tags' => ['x']], 'b' => ['tags' => [1]]], 'invalid'],
+    'next to a rule for another list' => [['items.*.name' => 'string', '*.lines.*.price' => 'integer'], ['items' => [['name' => 'a']], 'order' => ['lines' => [['price' => 'x']]]], 'invalid'],
+    'an excluded value' => [['*.lines.*.price' => 'exclude_if:*.kind,a|integer'], [['kind' => 'a', 'lines' => [['price' => 'x']]]], 'valid'],
 ]);
