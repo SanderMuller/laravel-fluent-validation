@@ -124,7 +124,7 @@ final class WildcardGroupPasses
     {
         return WildcardValidatedData::excludesFields($uncoveredGroups, $parent)
             || TopLevelValidation::mayExcludeInsideItem($topRules, $parent)
-            || DottedItemKeys::exist($items, array_map(strval(...), array_keys($groupRules)))
+            || DottedItemKeys::exist($items)
             || OutsideItemReferences::exist($groupRules, $parent, $data, $topRules)
             || OtherKeyReads::fromTopRules($topRules, $groupRules, $parent);
     }

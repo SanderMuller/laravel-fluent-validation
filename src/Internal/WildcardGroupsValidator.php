@@ -46,7 +46,7 @@ final readonly class WildcardGroupsValidator
             $errors = $this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded);
             $failed = CustomRuleOrder::run($this->runs, $errors, $wildcardKeys, $this->stopOnFirstFailure, $data);
 
-            return match ($failed) {
+            $errors = match ($failed) {
                 null => null,
                 [] => $errors,
                 default => WildcardExpansionOrder::inDataOrder($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $failed) + $errors, $data),
@@ -54,6 +54,27 @@ final readonly class WildcardGroupsValidator
         } catch (ExpandedRulesNeeded) {
             return null;
         }
+
+        return $errors === null || $errors === [] || ! $this->mayMisnameField($wildcardKeys, $data) ? $errors : null;
+    }
+
+    /**
+     * The validator of an item leaves the item out of the name of a field
+     * below a nested key with a dot or an asterisk, and orders its errors in
+     * another way than Laravel.
+     *
+     * @param  list<string>  $wildcardKeys
+     * @param  array<string, mixed>  $data
+     */
+    private function mayMisnameField(array $wildcardKeys, array $data): bool
+    {
+        foreach ($wildcardKeys as $key) {
+            if (substr_count($key, '*') > 1) {
+                return ValidatedRuleKeys::holdsKey($data, ['.', '*']);
+            }
+        }
+
+        return false;
     }
 
     /**

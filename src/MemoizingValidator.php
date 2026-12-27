@@ -527,7 +527,7 @@ class MemoizingValidator extends Validator
         }
 
         $customRule = $this->placeholderAttribute instanceof Closure
-            ? $this->customRuleRuns->once($rule, ($this->placeholderAttribute)($attribute))
+            ? $this->customRuleRuns->once($rule, $this->replacePlaceholderInString(($this->placeholderAttribute)($attribute)))
             : $this->customRuleRuns->kept($rule, $this->replacePlaceholderInString($attribute));
 
         if ($customRule === null) {

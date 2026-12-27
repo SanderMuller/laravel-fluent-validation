@@ -315,3 +315,20 @@ it('names a field below a data key with a dot or an asterisk in a message as Lar
     'a third wildcard' => [['items.*.a.*.b.*.w' => 'integer'], ['items' => [['a' => [['b' => ['x.y' => ['w' => 'bad']]]]]]]],
     'a wildcard below a nested field' => [['items.*.meta.tags.*' => 'integer'], ['items' => [['meta' => ['tags' => ['x.y' => 'bad', 'z' => 'bad']]]]]],
 ]);
+
+it('runs a closure rule once for each value when a nested data key holds a dot', function (): void {
+    $fields = [];
+    $rules = ['items.*.tags.*.w' => ['string', function (string $attribute, mixed $value, Closure $fail) use (&$fields): void {
+        $fields[] = $attribute;
+
+        if ($value === 'bad') {
+            $fail('The :attribute is bad.');
+        }
+    }]];
+    $data = ['items' => [['tags' => ['x.y' => ['w' => 'bad'], 'z' => ['w' => 'good']]], ['tags' => [['w' => 'bad']]]]];
+
+    expect(RuleSet::from($rules)->check($data)->errors()->toArray())->toBe([
+        'items.0.tags.x.y.w' => ['The items.0.tags.x.y.w is bad.'],
+        'items.1.tags.0.w' => ['The items.1.tags.0.w is bad.'],
+    ])->and($fields)->toBe(['items.0.tags.x.y.w', 'items.0.tags.z.w', 'items.1.tags.0.w']);
+});
