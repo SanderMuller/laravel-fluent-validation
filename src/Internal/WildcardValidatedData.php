@@ -220,15 +220,10 @@ final class WildcardValidatedData
         $paths = [];
 
         foreach (array_keys($excluded) as $field) {
-            $name = (string) $field;
-
             // A field below a nested wildcard (`tags.*`) reaches the reducer
             // only when its condition reads a field of the item itself, so
-            // it holds for every nested item. A field with an escaped dot
-            // has no plain path to remove.
-            if (! str_contains($name, '\\')) {
-                $paths[] = explode('.', $name);
-            }
+            // it holds for every nested item.
+            $paths[] = EscapedFieldNames::dataKeys((string) $field);
         }
 
         return ExcludedFieldTree::fromPaths($paths) ?? false;

@@ -59,4 +59,24 @@ final class EscapedFieldNames
 
         return array_map(static fn (string $segment): string => str_replace("\0", '.', $segment), explode('.', str_replace('\\.', "\0", $ruleKey)));
     }
+
+    /**
+     * The data keys of an attribute of Laravel's validator, which holds a dot
+     * or an asterisk in a data key as a placeholder.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function dataKeys(string $attribute): array
+    {
+        $keys = explode('.', $attribute);
+
+        if (! str_contains($attribute, '__dot__') && ! str_contains($attribute, '__asterisk__')) {
+            return $keys;
+        }
+
+        $asterisk = AsteriskPlaceholder::value();
+        $dot = str_replace('__asterisk__', '__dot__', $asterisk);
+
+        return array_map(static fn (string $key): string => str_replace([$dot, $asterisk], ['.', '*'], $key), $keys);
+    }
 }

@@ -3,12 +3,14 @@
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentValidator;
 use SanderMuller\FluentValidation\Internal\PrevalidatedValidator;
 use SanderMuller\FluentValidation\OptimizedValidator;
+use SanderMuller\FluentValidation\RuleSet;
 
 // =========================================================================
 // Laravel removes the data of a field below an excluded field when its loop
@@ -371,3 +373,31 @@ it('keeps the exclusions of an earlier run after setData, as Laravel does', func
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);
+
+it('removes an excluded value below a data key with a special character', function (string $key, array $rules, array $item): void {
+    /** @var array<string, mixed> $rules */
+    // Before 12.77 and 13.47, Laravel keeps the value for a key with a dot or an asterisk.
+    $data = ['items' => [['k' => 'a', 'tags' => [$key => ['v' => 1, 'w' => 2]]]]];
+    $request = createFormRequest($rules, $data);
+    $request->validateResolved();
+
+    expect(RuleSet::from($rules)->validate($data))->toBe(['items' => [$item]])
+        ->and($request->validated())->toBe(['items' => [$item]]);
+})->with([
+    'a dot' => ['x.y'],
+    'an asterisk' => ['x*y'],
+    'only an asterisk' => ['*'],
+    'a backslash' => ['x\\y'],
+    'no special character' => ['xy'],
+])->with([
+    'exclude' => [['items' => 'array', 'items.*.tags.*' => 'exclude'], ['k' => 'a', 'tags' => []]],
+    'exclude_with' => [['items' => 'array', 'items.*.tags.*' => 'exclude_with:items.*.k'], ['k' => 'a', 'tags' => []]],
+    'Rule::excludeIf()' => [['items' => 'array', 'items.*.tags.*' => [Rule::excludeIf(true)]], ['k' => 'a', 'tags' => []]],
+]);
+
+it('removes an excluded field below a data key with a dot and keeps the field next to it', function (): void {
+    $rules = ['items' => 'array', 'items.*.tags' => 'array', 'items.*.tags.*.v' => 'exclude_with:items.*.k', 'items.*.tags.*.w' => 'integer'];
+    $data = ['items' => [['k' => 'a', 'tags' => ['x.y' => ['v' => 1, 'w' => 2]]]]];
+
+    expect(RuleSet::from($rules)->validate($data))->toBe(['items' => [['tags' => ['x.y' => ['w' => 2]]]]]);
+});
