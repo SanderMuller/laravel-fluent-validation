@@ -2,6 +2,30 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.60.0 - 2026-12-27
+
+### Added
+
+- Added support for a list as the data in `RuleSet`, with rules on `*` and `*.name`.
+
+### Changed
+
+- Requests that passed before can now fail, because of the security fixes and the `items.*.foo_*` fix below.
+- Made `RuleSet` and form requests faster for nested lists of plain values, such as `items.*.tags.*`.
+
+### Fixed
+
+- **Security:** fixed skipped rules below a data key that ends in a backslash, such as `{"items": {"a\\": {"price": "bad"}}}`. Whoever sends the request could get invalid, prohibited or excluded values accepted. This affects apps with wildcard rules such as `items.*.price` in form requests with `HasFluentRules`, in `FluentValidator`, in `RuleSet::prepare()` and `expandWildcards()`, and with `FluentRule` objects in Laravel's own validator. `RuleSet::validate()` is affected with rules such as `distinct` or `items.*.*`. Affects 1.0.0 to 1.59.0.
+- **Security:** fixed skipped rules for a rule key that starts with `*` and has a second wildcard, such as `*.lines.*.price`. Whoever sends the request could get invalid values accepted. This affects `RuleSet` in 1.0.0 to 1.59.0 and form requests in 1.48.0 to 1.59.0.
+- Fixed `distinct` on `*` finding no duplicates in form requests and `FluentValidator`.
+- Fixed rules with a wildcard inside a name, such as `items.*.foo_*`, being skipped.
+- Fixed `date_equals:items.*.b` in `RuleSet` for the next Laravel 13 release (#58).
+- Fixed `validated()` keeping excluded values below data keys with a dot, `*` or backslash.
+- Fixed `validated()` in form requests changing the field order of items with an empty list.
+- Fixed `RuleSet` messages shortening field names below nested data keys with a dot or `*`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.59.0...1.60.0
+
 ## 1.59.0 - 2026-12-26
 
 ### Changed
