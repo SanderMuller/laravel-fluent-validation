@@ -57,7 +57,8 @@ trait PreparesOptimizedRules
                 $conditions = ExcludeConditionExtractor::extractLeading($ruleSet);
             }
 
-            if ($conditions !== [] && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $wildcards, $excludeRuleParents, $matches)) {
+            // A key that still has its wildcard names no attribute, see EscapedFieldNames::canBeMisread().
+            if ($conditions !== [] && ! str_contains((string) $attribute, '*') && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $wildcards, $excludeRuleParents, $matches)) {
                 $excluded[$attribute] = true;
             }
         }

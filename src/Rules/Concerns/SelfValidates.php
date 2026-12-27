@@ -75,7 +75,7 @@ trait SelfValidates
         [$presenceRules, $otherRules] = $this->splitPresenceRules($this->buildValidationRules());
         $rules = [$key => [...$presenceRules, ...$otherRules]] + $nestedRules;
 
-        $innerValidator = $this->makeInnerValidator($rules, $attribute);
+        $innerValidator = $this->makeInnerValidator($rules, $attribute, $key);
 
         $this->shareWildcardKeys($innerValidator, $key, array_keys($nestedRules));
 
@@ -464,11 +464,16 @@ trait SelfValidates
      * the common case: `===` returns at once when both hold the same array.
      *
      * @param  array<string, mixed>  $rules
+     * @param  string  $key  the attribute as a key in the parsed data, which each rule key starts with
      */
-    private function makeInnerValidator(array $rules, string $attribute): \Illuminate\Validation\Validator
+    private function makeInnerValidator(array $rules, string $attribute, string $key): \Illuminate\Validation\Validator
     {
         $messages = $this->buildMessages($attribute);
         $attributes = $this->buildAttributes($attribute);
+
+        if (str_contains($key . '.', '\\.')) {
+            return self::withoutAfterHooks(BackslashKeyRules::set(Validator::make([], [], $messages, $attributes), $rules, $key, $this->data));
+        }
 
         if (! isset($this->validator) || $this->data !== $this->validator->getData()) {
             return self::withoutAfterHooks(Validator::make($this->data, $rules, $messages, $attributes));

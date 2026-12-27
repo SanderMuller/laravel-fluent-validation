@@ -83,6 +83,10 @@ function dottedDataKeyCases(): array
         'key that ends in a backslash, two wildcards in a row' => [['items' => 'array', 'items.*.*' => 'integer'], ['items' => ['a\\' => ['w' => 'bad']]]],
         'key that ends in a backslash, excluded field' => [['items' => 'array', 'items.*.v' => 'exclude'], ['items' => ['a\\' => ['v' => 1, 'w' => 2]]]],
         'key that ends in a backslash, excluded field next to a valid one' => [['items.*.v' => 'exclude', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, exclude_if with a top-level field' => [['items' => 'array', 'items.*.v' => 'exclude_if:flag,1'], ['flag' => 1, 'items' => ['c\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, exclude_unless with a top-level field' => [['items.*' => 'array', 'items.*.v' => 'exclude_unless:flag,2'], ['flag' => 1, 'items' => ['c\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, exclude_if next to two wildcards in a row' => [['items.*.v' => 'exclude_if:flag,1', 'items.*.*' => 'array'], ['flag' => 1, 'items' => ['c\\' => ['v' => 1]]]],
+        'key that ends in a backslash, exclude_if below a key with a dot' => [['items.*.*' => 'exclude_if:flag,1', 'items.*' => 'required'], ['flag' => 1, 'items' => ['p.q' => ['p\\' => 1]]]],
         'key that ends in a backslash, next to a key with a dot' => [['items' => 'array', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['w' => 'bad'], 'a.w' => ['w' => 5]]]],
         'key that ends in a backslash, wildcard at the end' => [['items' => 'array', 'items.*' => 'integer'], ['items' => ['a\\' => 'bad', 'b' => 1]]],
         'key that ends in two backslashes, below a second wildcard' => [['items.*.tags' => 'array', 'items.*.tags.*.w' => 'integer'], ['items' => [['tags' => ['a\\\\' => ['w' => 'bad']]]]]],
@@ -226,6 +230,34 @@ it('uses the fluent label and message for a field below a key that ends in a bac
 
     expect($errors->toArray())->toBe(['rows.a\\.w' => ['Give row value as text.']]);
 })->with(['prepare', 'expandWildcards', 'FluentValidator', 'check', 'check with full expansion']);
+
+it("validates the fields below a key that ends in a backslash with a fluent rule in Laravel's validator", function (string $key, array $fluentRules, array $rules, bool $passes): void {
+    /** @var array<string, mixed> $fluentRules */
+    /** @var array<string, mixed> $rules */
+    $data = ['items' => [$key => ['a.b' => 'xy', 'w' => 'xy', 'v' => 'xy']]];
+
+    $validator = Validator::make($data, $fluentRules);
+    $native = Validator::make($data, $rules);
+
+    expect($native->passes())->toBe($passes)
+        ->and($validator->passes())->toBe($passes)
+        ->and($validator->errors()->toArray())->toBe($native->errors()->toArray());
+})->with(['a\\', '\\', 'a\\\\', 'a.b\\', 'a*\\'])->with([
+    'each()' => [['items' => FluentRule::array()->each(['w' => FluentRule::string()->min(3)])], ['items' => 'array', 'items.*.w' => 'string|min:3'], false],
+    'each(), valid' => [['items' => FluentRule::array()->each(['w' => FluentRule::string()->min(2)])], ['items' => 'array', 'items.*.w' => 'string|min:2'], true],
+    'a wildcard key' => [['items.*.w' => FluentRule::string()->min(3)], ['items.*.w' => 'string|min:3'], false],
+    'same()' => [['items.*.w' => FluentRule::string()->same('items.*.v')], ['items.*.w' => 'string|same:items.*.v'], true],
+    'children()' => [
+        ['items.*' => FluentRule::array()->children(['a\\.b' => FluentRule::string()->min(3), 'w' => FluentRule::string()->min(3)])],
+        ['items.*' => 'array', 'items.*.a\\.b' => 'string|min:3', 'items.*.w' => 'string|min:3'],
+        false,
+    ],
+    'children(), valid' => [
+        ['items.*' => FluentRule::array()->children(['a\\.b' => FluentRule::string()->required()])],
+        ['items.*' => 'array', 'items.*.a\\.b' => 'required|string'],
+        true,
+    ],
+]);
 
 it('keeps the label of a nested field when a literal dotted field decodes to the same name', function (string $entryPoint): void {
     $rules = ['rows' => FluentRule::array()->children([
