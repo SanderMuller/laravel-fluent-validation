@@ -62,7 +62,7 @@ final class EventScheduleBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('events-100', instructions: '9.376M', cycles: '11.55M', memory: '55.86KiB')]
+    #[ExpectedFor('events-100', instructions: '3.742M', cycles: '4.436M', memory: '11.95KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
