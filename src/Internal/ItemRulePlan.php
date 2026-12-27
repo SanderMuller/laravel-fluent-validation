@@ -298,10 +298,36 @@ final class ItemRulePlan
      */
     private static function cacheKey(array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar): ?string
     {
+        foreach ($itemRules as $rule) {
+            if (! is_string($rule) && (! is_array($rule) || ! self::holdsScalarsOnly($rule))) {
+                return null;
+            }
+        }
+
+        $key = serialize([$itemRules, array_keys($conditionalFields), $itemMessages, $isScalar]);
+
+        // One search settles most rule sets, without a look at each rule.
+        if (! ClockRules::canHoldDateRule($key)) {
+            return $key;
+        }
+
+        $suffix = self::dateSuffix($itemRules);
+
+        return $suffix === null ? null : $key . $suffix;
+    }
+
+    /**
+     * {@see ClockRules::cacheSuffix()} for all rules. A rule list with a date
+     * rule gets no key.
+     *
+     * @param  array<string, mixed>  $itemRules
+     */
+    private static function dateSuffix(array $itemRules): ?string
+    {
         $suffix = '';
 
         foreach ($itemRules as $rule) {
-            $ruleSuffix = is_array($rule) ? self::arrayRuleSuffix($rule) : (is_string($rule) ? ClockRules::cacheSuffix($rule) : null);
+            $ruleSuffix = is_string($rule) ? ClockRules::cacheSuffix($rule) : (ClockRules::canHoldDateRule(serialize($rule)) ? null : '');
 
             if ($ruleSuffix === null) {
                 return null;
@@ -310,15 +336,7 @@ final class ItemRulePlan
             $suffix = $ruleSuffix === '' ? $suffix : $ruleSuffix;
         }
 
-        return serialize([$itemRules, array_keys($conditionalFields), $itemMessages, $isScalar]) . $suffix;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $rule
-     */
-    private static function arrayRuleSuffix(array $rule): ?string
-    {
-        return self::holdsScalarsOnly($rule) && ! ClockRules::canHoldDateRule(serialize($rule)) ? '' : null;
+        return $suffix;
     }
 
     /**

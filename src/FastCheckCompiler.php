@@ -46,6 +46,10 @@ final class FastCheckCompiler
      */
     public static function compile(string $ruleString): ?Closure
     {
+        if (array_key_exists($ruleString, self::$compileCache)) {
+            return self::$compileCache[$ruleString];
+        }
+
         // A date rule such as `after:today` bakes the current time into the
         // closure. A cached closure would freeze it for the lifetime of an
         // Octane worker.
