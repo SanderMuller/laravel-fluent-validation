@@ -43,6 +43,45 @@ final class RuleOrderTouches
     }
 
     /**
+     * Does each key have a rule key that ends at it? Laravel then sets each
+     * of the keys that the data holds. Otherwise the data can hold a key that
+     * no rule key sets, such as an empty `tags` with only `tags.*`, and when
+     * none sets a key, Laravel sets the whole array in the order of the input.
+     *
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
+     */
+    public static function namesEachKey(array $touches): bool
+    {
+        $ending = array_filter($touches, static fn (array $touch): bool => $touch[1] === []);
+
+        return array_diff(array_column($touches, 0), array_column($ending, 0)) === [];
+    }
+
+    /**
+     * The named keys in rule order, when the rule keys of each key follow
+     * each other. The data then cannot change which key comes first.
+     *
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
+     * @return list<string>|null
+     */
+    public static function fixedKeys(array $touches): ?array
+    {
+        $keys = [];
+        $previous = null;
+
+        foreach ($touches as [$segment]) {
+            if ($segment !== $previous && isset($keys[$segment])) {
+                return null;
+            }
+
+            $keys[$segment] = true;
+            $previous = $segment;
+        }
+
+        return array_map(strval(...), array_keys($keys));
+    }
+
+    /**
      * The keys one rule key sets, in the order it sets them.
      *
      * @param  array<array-key, mixed>  $node

@@ -77,7 +77,8 @@ final class RuleOrderedData
             return new RuleOrderPlan($fields);
         }
 
-        $whole = false;
+        // Null when no rule key ends at this array.
+        $whole = null;
         $touches = [];
         $shared = [];
         $own = [];
@@ -87,7 +88,7 @@ final class RuleOrderedData
 
             if ($segment === null) {
                 // Laravel sets the whole array, in the order of the input.
-                $whole = $whole || ! $skipsArray;
+                $whole = $whole === true || ! $skipsArray;
 
                 continue;
             }
@@ -106,11 +107,11 @@ final class RuleOrderedData
 
         return new RuleOrderPlan(
             null,
-            $whole,
+            $whole === true,
             $touches,
             $star,
             $ownPlans,
-            $shared === [] ? self::fixedKeys($touches) : null,
+            $shared === [] && ($whole === null || RuleOrderTouches::namesEachKey($touches)) ? RuleOrderTouches::fixedKeys($touches) : null,
             self::readsInput($touches, $star, $ownPlans),
         );
     }
@@ -138,30 +139,6 @@ final class RuleOrderedData
         }
 
         return $star instanceof RuleOrderPlan && $star->readsInput;
-    }
-
-    /**
-     * The named keys in rule order, when the rule keys of each key follow
-     * each other. The data then cannot change which key comes first.
-     *
-     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
-     * @return list<string>|null
-     */
-    private static function fixedKeys(array $touches): ?array
-    {
-        $keys = [];
-        $previous = null;
-
-        foreach ($touches as [$segment]) {
-            if ($segment !== $previous && isset($keys[$segment])) {
-                return null;
-            }
-
-            $keys[$segment] = true;
-            $previous = $segment;
-        }
-
-        return array_map(strval(...), array_keys($keys));
     }
 
     /**
