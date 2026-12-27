@@ -13,7 +13,8 @@ class WildcardExpander
      *
      * Instead of flattening the entire data array with Arr::dot() and
      * regex-matching every key (Laravel's O(n²) approach), this traverses
-     * the data structure directly — O(n) where n = matching paths.
+     * the data structure directly — O(n) where n = matching paths, or the
+     * keys at a wildcard in a part of a name.
      *
      * @param  array<string, mixed>  $data
      * @return list<string>
@@ -24,14 +25,14 @@ class WildcardExpander
             return [$pattern];
         }
 
-        if (str_contains($pattern, '\\') || PartialWildcards::isIn($pattern)) {
+        if (str_contains($pattern, '\\')) {
             return self::resolve(EscapedFieldNames::segments($pattern), $data, [], escapesNames: true);
         }
 
         $segments = explode('.', $pattern);
         $wildcard = array_search('*', $segments, true);
 
-        if ($wildcard === false || count($segments) > 50 || in_array('*', array_slice($segments, $wildcard + 1), true)) {
+        if ($wildcard === false || count($segments) > 50 || substr_count($pattern, '*') > 1) {
             return self::resolve($segments, $data, []);
         }
 

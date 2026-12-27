@@ -109,7 +109,7 @@ final class EngineRules
 
             // A '*' outside a '.*' segment (the typo 'items*', or a root-level
             // '*.foo') has no parent, so no item would be validated. Throw
-            // instead of skipping the rule.
+            // instead of skipping the rule. This also refuses 'items.foo_*'.
             if (! str_contains($field, '.*')) {
                 throw new InvalidArgumentException(
                     "Malformed wildcard rule key [{$field}]: a wildcard segment must be written as '.*' "

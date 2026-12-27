@@ -89,8 +89,8 @@ final class PathFastCheck
 
     /**
      * The check of a field such as `tags.*`, or null when its rule has no
-     * fast check. A `tags` that is not an array has no values. Laravel makes
-     * an attribute only of a value that exists, so `sometimes` adds nothing.
+     * fast check. Laravel makes an attribute only of a value that exists, so
+     * `sometimes` adds nothing.
      *
      * @return (Closure(array<string, mixed>): bool)|null
      */

@@ -4,8 +4,9 @@ namespace SanderMuller\FluentValidation\Internal;
 
 /**
  * A `*` in a part of a name, such as in `items.*.foo_*`, stands for each data
- * key that fits the name. Laravel also adds an attribute with the name itself,
- * so there `required` on `items.*.*_id` always fails. This package does not.
+ * key that fits the name. For a rule key that does not end in `*`, Laravel also
+ * adds an attribute with the name itself to each item, so there `required` on
+ * `items.*.*_id` fails for every item. This package does not.
  *
  * @internal
  */

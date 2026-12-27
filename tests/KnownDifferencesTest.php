@@ -74,7 +74,6 @@ it('keeps the item order of the input in RuleSet, where Laravel sets the items t
 });
 
 it('checks only the fields of the data for a wildcard at the start of a name', function (): void {
-    // Laravel adds an attribute named `*_id` to each item, so `required` always fails.
     $rules = ['items.*.*_id' => 'required'];
     $valid = ['items' => [['user_id' => 1], ['name' => 'a']]];
 

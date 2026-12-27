@@ -168,7 +168,7 @@ For Rector rules, PHPStan extensions and the Livewire bridge. Application code u
 - `RuleSet::compileToArrays($rules)`: compile to the array-of-rules shape Livewire's `$this->validate()` expects.
 - `RuleSet::compileWithMetadata($rules)`: compile alongside extracted custom messages and attribute labels in one pass. For tooling that needs the metadata without re-walking the rule tree.
 - `RuleSet::extractMetadata($rules)`: extract `[messages, attributes]` from labelled fluent rules without compiling. For tooling that only wants the metadata side.
-- `$set->expandWildcards($data)`: pre-expand wildcard rules against a concrete payload without validating. Useful when generating per-row error keys ahead of time.
+- `$set->expandWildcards($data)`: pre-expand wildcard rules against a concrete payload without validating. Useful when generating per-row error keys ahead of time. The rules can keep their wildcards when a data key ends in a backslash.
 
 </details>
 

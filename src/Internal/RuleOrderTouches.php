@@ -43,10 +43,10 @@ final class RuleOrderTouches
     }
 
     /**
-     * Does each key have a rule key that ends at it? Laravel then sets each
-     * of the keys that the data holds. Otherwise the data can hold a key that
-     * no rule key sets, such as an empty `tags` with only `tags.*`, and when
-     * none sets a key, Laravel sets the whole array in the order of the input.
+     * Does each key have a rule key that ends at it? Laravel then never sets
+     * the array that holds the keys as a whole. Otherwise the data can hold
+     * only keys that no rule key sets, such as an empty `tags` with only
+     * `tags.*`, and Laravel sets the whole array in the order of the input.
      *
      * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
      */
@@ -59,7 +59,8 @@ final class RuleOrderTouches
 
     /**
      * The named keys in rule order, when the rule keys of each key follow
-     * each other. The data then cannot change which key comes first.
+     * each other. The data then cannot change which key comes first, unless
+     * no rule key sets one of them, see {@see namesEachKey()}.
      *
      * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
      * @return list<string>|null

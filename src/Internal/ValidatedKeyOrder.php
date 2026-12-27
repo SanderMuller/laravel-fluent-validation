@@ -63,7 +63,7 @@ final class ValidatedKeyOrder
     /**
      * What decides the order: each rule key and its string rules. Null for a
      * rule key with an escaped dot or a partial wildcard, which RuleOrderedData
-     * cannot split.
+     * does not read.
      *
      * @param  array<array-key, mixed>  $compiledRules
      */
