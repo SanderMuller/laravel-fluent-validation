@@ -107,16 +107,17 @@ final class EngineRules
                 continue;
             }
 
-            // A '*' outside a '.*' segment (the typo 'items*', or a root-level
-            // '*.foo') has no parent, so no item would be validated. Throw
-            // instead of skipping the rule. This also refuses 'items.foo_*'.
-            if (! str_contains($field, '.*')) {
+            // Laravel reads the text before the first '*' as a whole name, so
+            // a rule on 'items*' or 'meta.foo_*' does not reach the items or
+            // the fields. Throw instead of skipping the rule.
+            if ($field !== '*' && ! str_starts_with($field, '*.') && ! str_contains($field, '.*')) {
                 throw new InvalidArgumentException(
                     "Malformed wildcard rule key [{$field}]: a wildcard segment must be written as '.*' "
                     . "(e.g. 'items.*.name'). Did you mean '" . str_replace('*', '.*', $field) . "'?"
                 );
             }
 
+            // A key such as '*.name' has no parent, see WildcardShape.
             $starPos = (int) strpos($field, '.*');
             $parent = substr($field, 0, $starPos);
             $child = substr($field, $starPos + 2);

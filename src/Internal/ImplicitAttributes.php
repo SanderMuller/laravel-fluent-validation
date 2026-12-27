@@ -32,6 +32,12 @@ final class ImplicitAttributes
                 : $attributes;
         }
 
+        // The rules of a list as the data have integer keys, and Laravel
+        // compares the type too.
+        if (isset($encoded['*'])) {
+            $encoded['*'] = array_keys(array_flip($encoded['*']));
+        }
+
         (new ReflectionProperty(Validator::class, 'implicitAttributes'))->setValue($validator, $encoded);
     }
 }

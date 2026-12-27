@@ -89,8 +89,9 @@ final class RuleSetFirstGate
     }
 
     /**
-     * RuleSet rejects a wildcard key without a parent, such as `*`. A key with
-     * an escaped dot has segments that `RuleOrderedData` cannot split.
+     * RuleSet expands the rules for a key such as `*` or `*.name`, and rejects
+     * `items*`. A key with an escaped dot has segments that `RuleOrderedData`
+     * cannot split.
      */
     private static function allowsKey(string $key): bool
     {

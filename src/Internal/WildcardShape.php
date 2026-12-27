@@ -47,7 +47,7 @@ final class WildcardShape
     private static function splitsBadly(array $topKeys, array $wildcardKeys): bool
     {
         foreach ($wildcardKeys as $key) {
-            // A key such as `*.lines.*.price` has no field that holds the items.
+            // A key such as `*.name` or `*.lines.*.price` has no field that holds the items.
             if (str_starts_with($key, '*')) {
                 return true;
             }

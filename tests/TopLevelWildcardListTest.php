@@ -42,7 +42,7 @@ it('validates a list body for every FluentRule shape on a top-level wildcard', f
     'string() with a label and a list of arrays' => [fn (): FluentRuleContract => FluentRule::string()->label('Item'), [['t' => 'x']], [0]],
 ]);
 
-it('gives the result of Laravel for a rule key that starts with a wildcard and has a second one', function (array $rules, array $data, string $outcome): void {
+it('gives the result of Laravel for a rule key that starts with a wildcard', function (array $rules, array $data, string $outcome): void {
     /** @var array<string, mixed> $rules */
     /** @var array<string, mixed> $data */
     $expected = validationOutcome(fn (): array => validator($data, $rules)->validate());
@@ -67,5 +67,18 @@ it('gives the result of Laravel for a rule key that starts with a wildcard and h
     'valid values in a list' => [['*.tags.*' => 'required|integer'], [['tags' => [1, 2]]], 'valid'],
     'names in place of the first wildcard' => [['*.tags.*' => 'integer'], ['a' => ['tags' => ['x']], 'b' => ['tags' => [1]]], 'invalid'],
     'next to a rule for another list' => [['items.*.name' => 'string', '*.lines.*.price' => 'integer'], ['items' => [['name' => 'a']], 'order' => ['lines' => [['price' => 'x']]]], 'invalid'],
+    'a value of the list' => [['*' => 'integer'], [1, 'x'], 'invalid'],
+    'valid values of the list' => [['*' => 'integer'], [1, 2], 'valid'],
+    'a duplicate value of the list' => [['*' => 'distinct'], ['a', 'b', 'a'], 'invalid'],
+    'different values of the list' => [['*' => 'distinct'], ['a', 'b'], 'valid'],
+    'a field of an item' => [['*.name' => 'required|string'], [['name' => 'a'], []], 'invalid'],
+    'a valid field of an item' => [['*.name' => 'required|string'], [['name' => 'a', 'other' => 1]], 'valid'],
     'an excluded value' => [['*.lines.*.price' => 'exclude_if:*.kind,a|integer'], [['kind' => 'a', 'lines' => [['price' => 'x']]]], 'valid'],
 ]);
+
+it('uses the label and message of a fluent rule for a list in RuleSet', function (): void {
+    $rules = ['*' => FluentRule::array()->children(['name' => FluentRule::string('Name')->required()->min(2, message: 'Too short.')])];
+
+    expect(RuleSet::from($rules)->check(['a' => ['name' => ''], 'b' => ['name' => 'a']])->errors()->toArray())
+        ->toBe(['a.name' => ['The Name field is required.'], 'b.name' => ['Too short.']]);
+});
