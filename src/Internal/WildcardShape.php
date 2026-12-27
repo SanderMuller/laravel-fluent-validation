@@ -59,7 +59,8 @@ final class WildcardShape
                 return true;
             }
 
-            // The per-item validator reads `foo_*` as the name of a field.
+            // In the data of one item, Laravel reads the text before the first
+            // `*` as a whole name, so `foo_*` matches nothing there.
             if (PartialWildcards::isIn($key)) {
                 return true;
             }
@@ -86,7 +87,7 @@ final class WildcardShape
         return false;
     }
 
-    /** Can one attribute match both keys, with a `*` for any segment? */
+    /** Can one attribute match both keys? A segment with a `*` counts as a match for any segment. */
     public static function keysOverlap(string $a, string $b): bool
     {
         return self::segmentsOverlap(explode('.', $a), explode('.', $b));
@@ -147,7 +148,7 @@ final class WildcardShape
         }
 
         foreach ($a as $depth => $segment) {
-            if ($segment !== $b[$depth] && $segment !== '*' && $b[$depth] !== '*') {
+            if ($segment !== $b[$depth] && ! str_contains($segment, '*') && ! str_contains($b[$depth], '*')) {
                 return false;
             }
         }

@@ -9,7 +9,8 @@ use SanderMuller\FluentValidation\WildcardExpander;
 
 // =========================================================================
 // A `*` can be a part of a name, such as in `items.*.foo_*`. Every entry point
-// must give the result of Laravel for such a rule key.
+// must give the result of Laravel for such a rule key, except for the
+// differences in KnownDifferencesTest.
 // =========================================================================
 
 /**
@@ -47,6 +48,13 @@ it('gives the result of Laravel for a wildcard in a part of a name', function (a
 
     expect(partialWildcardOutcome(fn (): array => $validator->validate()))->toBe($expected);
 })->with([
+    'a condition on a field with a boolean rule' => [['items.*.foo_*' => 'boolean', 'items.*.b' => 'required_if:items.*.foo_a,true'], ['items' => [['foo_a' => '1'], ['foo_a' => '0']]], 'errors'],
+    'a condition on a field with a boolean rule, at the end of a name' => [['items' => 'array', 'items.*.b' => 'required_if:items.*.is_a,true', 'items.*.*_a' => 'boolean'], ['items' => [['is_a' => '1']]], 'errors'],
+    'a name that only ends as the rule key does' => [['items.*.foo_*' => 'integer'], ['items' => [['my_foo_a' => 'x', 'foo_a' => 1]]], 'validated'],
+    'no text in place of the wildcard' => [['items.*.foo_*' => 'integer'], ['items' => [['foo_' => 'x']]], 'errors'],
+    'a missing parent' => [['items.*.meta.foo_*' => 'required'], ['items' => [['a' => 1], ['meta' => ['foo_a' => 1]]]], 'validated'],
+    'two wildcards in a name' => [['items.*.a*b*' => 'integer'], ['items' => [['axb1' => 'x', 'ac' => 'x']]], 'errors'],
+    'an escaped dot in a name' => [['items.*.a\\.b_*' => 'integer'], ['items' => [['a.b_c' => 1, 'axb_c' => 'x']]], 'validated'],
     'an invalid field' => [['items.*.foo_*' => 'required|string'], ['items' => [['foo_a' => '', 'foo_b' => 'x', 'bar' => ''], ['foo_c' => 1]]], 'errors'],
     'valid fields' => [['items.*.foo_*' => 'required|string'], ['items' => [['foo_a' => 'a', 'bar' => ''], ['foo_c' => 'c', 'foo_b' => 'b'], []]], 'validated'],
     'an array and a text' => [['items.*.foo_*' => 'required'], ['items' => [['foo_a' => ['x' => 1], 'foo_b' => 'b']]], 'validated'],
