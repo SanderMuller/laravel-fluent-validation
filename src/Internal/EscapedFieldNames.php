@@ -61,16 +61,17 @@ final class EscapedFieldNames
     }
 
     /**
-     * Whether Laravel reads one of the paths, made from the keys of the data,
-     * as another field. A data key that ends in a backslash gives `a\.b` for
-     * its field `b`, which Laravel reads as the one key `a.b`.
+     * Whether Laravel can read one of the paths, made from the keys of the
+     * data, as another field. A data key that ends in a backslash gives `a\.b`
+     * for its field `b`, which Laravel reads as the one key `a.b`. True also
+     * when such a key is elsewhere in the data.
      *
      * @param  list<string>  $paths
      * @param  array<array-key, mixed>  $data
      */
-    public static function misread(array $paths, array $data): bool
+    public static function canBeMisread(array $paths, array $data): bool
     {
-        // A key with a dot gives a `\.` too, and most data has neither.
+        // A dot in a data key gives a `\.` too.
         return str_contains(implode("\n", $paths), '\\.') && self::hasKeyEndingInBackslash($data);
     }
 
@@ -91,14 +92,14 @@ final class EscapedFieldNames
     }
 
     /**
-     * The data keys of an attribute of Laravel's validator, which holds a dot
-     * or an asterisk in a data key as a placeholder.
+     * The keys of an attribute of Laravel's validator in an ExcludedFieldTree.
+     * The attribute holds a dot or an asterisk in a data key as a placeholder.
      *
      * @return non-empty-list<string>
      */
-    public static function dataKeys(string $attribute): array
+    public static function treeKeys(string $attribute): array
     {
-        $keys = explode('.', $attribute);
+        $keys = array_map(static fn (string $key): string => $key === '*' ? ExcludedFieldTree::EVERY_KEY : $key, explode('.', $attribute));
 
         if (! str_contains($attribute, '__dot__') && ! str_contains($attribute, '__asterisk__')) {
             return $keys;
@@ -107,6 +108,6 @@ final class EscapedFieldNames
         $asterisk = AsteriskPlaceholder::value();
         $dot = str_replace('__asterisk__', '__dot__', $asterisk);
 
-        return array_map(static fn (string $key): string => str_replace([$dot, $asterisk], ['.', '*'], $key), $keys);
+        return str_replace([$dot, $asterisk], ['.', '*'], $keys);
     }
 }

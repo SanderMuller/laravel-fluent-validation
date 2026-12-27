@@ -403,3 +403,19 @@ it('removes an excluded field below a data key with a dot and keeps the field ne
 
     expect(RuleSet::from($rules)->validate($data))->toBe(ValidatorFacade::make($data, $rules)->validate());
 });
+
+it('keeps a field that is excluded only below a data key that is an asterisk', function (): void {
+    $version = app()->version();
+
+    if (version_compare($version, version_compare($version, '13', '<') ? '12.77' : '13.47', '<')) {
+        $this->markTestSkipped('Laravel names an excluded field below such a key as it names a wildcard.');
+    }
+
+    $rules = ['items' => 'array', 'items.*.tags.*.v' => 'exclude_if:items.*.tags.*.k,1', 'items.*.tags.*.k' => 'integer'];
+    $data = ['items' => [['tags' => ['*' => ['k' => 1, 'v' => 1], 'b' => ['k' => 2, 'v' => 2]]]]];
+    $request = createFormRequest($rules, $data);
+    $request->validateResolved();
+
+    expect(RuleSet::from($rules)->validate($data)['items'][0]['tags']['b'])->toEqual(['k' => 2, 'v' => 2])
+        ->and($request->validated()['items'][0]['tags']['b'])->toEqual(['k' => 2, 'v' => 2]);
+});

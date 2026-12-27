@@ -5,12 +5,15 @@ namespace SanderMuller\FluentValidation\Internal;
 /**
  * The fields an exclude rule removed from one item, as a tree: the keys to
  * remove at this level, and a tree for each key whose children lose fields.
- * A `*` key stands for every key at its level, as in a rule key.
+ * The key EVERY_KEY stands for every key at its level, as a `*` in a rule key.
  *
  * @internal
  */
 final readonly class ExcludedFieldTree
 {
+    /** Not a plain `*`, which can be a key of the data. */
+    public const EVERY_KEY = "\0*";
+
     private bool $hasWildcard;
 
     /**
@@ -21,7 +24,7 @@ final readonly class ExcludedFieldTree
         public array $keys,
         public array $children,
     ) {
-        $this->hasWildcard = isset($keys['*']) || isset($children['*']);
+        $this->hasWildcard = isset($keys[self::EVERY_KEY]) || isset($children[self::EVERY_KEY]);
     }
 
     /**
@@ -94,12 +97,12 @@ final readonly class ExcludedFieldTree
             return isset($this->keys[$key]) ? true : $this->children[$key] ?? null;
         }
 
-        if (isset($this->keys[$key]) || isset($this->keys['*'])) {
+        if (isset($this->keys[$key]) || isset($this->keys[self::EVERY_KEY])) {
             return true;
         }
 
         $named = $this->children[$key] ?? null;
-        $every = $this->children['*'] ?? null;
+        $every = $this->children[self::EVERY_KEY] ?? null;
 
         return $named instanceof self && $every instanceof self ? $named->with($every) : $named ?? $every;
     }
@@ -122,14 +125,14 @@ final readonly class ExcludedFieldTree
      */
     public function removeFrom(array $data): array
     {
-        if (isset($this->keys['*'])) {
+        if (isset($this->keys[self::EVERY_KEY])) {
             return [];
         }
 
         $data = array_diff_key($data, $this->keys);
 
         foreach ($this->children as $key => $child) {
-            foreach ($key === '*' ? array_keys($data) : [$key] as $dataKey) {
+            foreach ($key === self::EVERY_KEY ? array_keys($data) : [$key] as $dataKey) {
                 if (isset($data[$dataKey]) && is_array($data[$dataKey])) {
                     $data[$dataKey] = $child->removeFrom($data[$dataKey]);
                 }

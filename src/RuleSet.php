@@ -860,7 +860,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * `expandWildcards()` (rules only) or `prepare()` (full PreparedRules
      * payload) instead.
      *
-     * The rules keep their wildcards when a data key ends in a backslash.
+     * Returns `$flatRules` with their wildcards, and no implicit attributes,
+     * for data that {@see EscapedFieldNames::canBeMisread()} finds.
      *
      * @internal Used by {@see prepare()}, {@see validate()}, and the
      *     compile pipeline. Not covered by the package's BC promise.
@@ -889,8 +890,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
             $paths = WildcardExpansionOrder::ofPaths(WildcardExpander::expand($field, $data), $field, $data);
 
-            if (EscapedFieldNames::misread($paths, $data)) {
-                // Laravel validates such a field only when it expands the wildcards itself.
+            if (EscapedFieldNames::canBeMisread($paths, $data)) {
+                // Laravel reads such a field correctly only when it expands the wildcards itself.
                 return [$flatRules, []];
             }
 

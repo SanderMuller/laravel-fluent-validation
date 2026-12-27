@@ -223,7 +223,7 @@ final class WildcardValidatedData
             // A field below a nested wildcard (`tags.*`) reaches the reducer
             // only when its condition reads a field of the item itself, so
             // it holds for every nested item.
-            $paths[] = EscapedFieldNames::dataKeys((string) $field);
+            $paths[] = EscapedFieldNames::treeKeys((string) $field);
         }
 
         return ExcludedFieldTree::fromPaths($paths) ?? false;
