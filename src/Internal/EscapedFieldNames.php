@@ -61,6 +61,36 @@ final class EscapedFieldNames
     }
 
     /**
+     * Whether Laravel reads one of the paths, made from the keys of the data,
+     * as another field. A data key that ends in a backslash gives `a\.b` for
+     * its field `b`, which Laravel reads as the one key `a.b`.
+     *
+     * @param  list<string>  $paths
+     * @param  array<array-key, mixed>  $data
+     */
+    public static function misread(array $paths, array $data): bool
+    {
+        // A key with a dot gives a `\.` too, and most data has neither.
+        return str_contains(implode("\n", $paths), '\\.') && self::hasKeyEndingInBackslash($data);
+    }
+
+    /** @param  array<array-key, mixed>  $data */
+    private static function hasKeyEndingInBackslash(array $data): bool
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && str_ends_with($key, '\\')) {
+                return true;
+            }
+
+            if (is_array($value) && self::hasKeyEndingInBackslash($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The data keys of an attribute of Laravel's validator, which holds a dot
      * or an asterisk in a data key as a placeholder.
      *

@@ -74,6 +74,19 @@ function dottedDataKeyCases(): array
         'escaped dots in a list name and a field, valid' => [['a\\.b.*.c\\.d' => 'integer', 'z' => 'nullable'], ['z' => 1, 'a.b' => [['c.d' => 2, 'e' => 1]]]],
         'escaped dot in a nested list name, required field' => [['o.it\\.ems.*.a' => 'required|integer'], ['o' => ['it.ems' => [['a' => 1], ['a' => 'x'], []]]]],
         'escaped dot in a list name next to a plain list' => [['items.*' => 'integer', 'it\\.ems.*' => 'integer'], ['items' => [1, 'x'], 'it.ems' => ['y', 2]]],
+        'key that ends in a backslash, invalid value' => [['items.*' => 'array', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['w' => 'bad']]]],
+        'key that ends in a backslash, valid value' => [['items' => 'array', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['w' => 1], 'b' => ['w' => 2]]]],
+        'key that ends in a backslash, prohibited field' => [['items.*' => 'array', 'items.*.admin' => 'prohibited'], ['items' => ['a\\' => ['admin' => 1]]]],
+        'key that ends in a backslash, required field missing' => [['items.*.w' => 'required'], ['items' => ['a\\' => ['v' => 1]]]],
+        'key that ends in a backslash, same' => [['items.*.v' => 'same:items.*.w'], ['items' => ['a\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, distinct' => [['items.*' => 'array', 'items.*.w' => 'integer|distinct'], ['items' => ['a\\' => ['w' => 'bad'], 'b' => ['w' => 'bad']]]],
+        'key that ends in a backslash, two wildcards in a row' => [['items' => 'array', 'items.*.*' => 'integer'], ['items' => ['a\\' => ['w' => 'bad']]]],
+        'key that ends in a backslash, excluded field' => [['items' => 'array', 'items.*.v' => 'exclude'], ['items' => ['a\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, excluded field next to a valid one' => [['items.*.v' => 'exclude', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['v' => 1, 'w' => 2]]]],
+        'key that ends in a backslash, next to a key with a dot' => [['items' => 'array', 'items.*.w' => 'integer'], ['items' => ['a\\' => ['w' => 'bad'], 'a.w' => ['w' => 5]]]],
+        'key that ends in a backslash, wildcard at the end' => [['items' => 'array', 'items.*' => 'integer'], ['items' => ['a\\' => 'bad', 'b' => 1]]],
+        'key that ends in two backslashes, below a second wildcard' => [['items.*.tags' => 'array', 'items.*.tags.*.w' => 'integer'], ['items' => [['tags' => ['a\\\\' => ['w' => 'bad']]]]]],
+        'key that ends in a backslash, below an escaped list name' => [['it\\.ems.*.w' => 'integer', 'it\\.ems.*' => 'array'], ['it.ems' => ['a\\' => ['w' => 'bad']]]],
         'escaped dot in a list name, gt' => [['it\\.ems.*.a' => 'gt:it\\.ems.*.b'], ['it.ems' => [['a' => 1, 'b' => 2], ['a' => 3, 'b' => 1]]]],
     ];
 }
@@ -193,6 +206,26 @@ it('uses the fluent label and message for a key that contains a dot or an asteri
 
     expect($errors->toArray())->toBe(["rows.{$key}" => $expected]);
 })->with(['prepare', 'FluentValidator', 'check', 'check with full expansion'])->with(['a.b', 'c*d']);
+
+it('uses the fluent label and message for a field below a key that ends in a backslash', function (string $entryPoint): void {
+    $rules = ['rows' => FluentRule::array()->each(['w' => FluentRule::string(label: 'row value')->message('Give :attribute as text.')])];
+    $data = ['rows' => ['a\\' => ['w' => 5]]];
+
+    $errors = match ($entryPoint) {
+        'prepare' => (static function () use ($rules, $data) {
+            $prepared = RuleSet::from($rules)->prepare($data);
+
+            return Validator::make($data, $prepared->rules, $prepared->messages, $prepared->attributes)->errors();
+        })(),
+        'expandWildcards' => Validator::make($data, RuleSet::compile(RuleSet::from($rules)->expandWildcards($data)), ['string' => 'Give row value as text.'])->errors(),
+        'FluentValidator' => (new class ($data, $rules) extends FluentValidator {})->errors(),
+        'check' => RuleSet::from($rules)->check($data)->errors(),
+        'check with full expansion' => RuleSet::from($rules)->dropUnknownFields()->check($data)->errors(),
+        default => throw new LogicException($entryPoint),
+    };
+
+    expect($errors->toArray())->toBe(['rows.a\\.w' => ['Give row value as text.']]);
+})->with(['prepare', 'expandWildcards', 'FluentValidator', 'check', 'check with full expansion']);
 
 it('keeps the label of a nested field when a literal dotted field decodes to the same name', function (string $entryPoint): void {
     $rules = ['rows' => FluentRule::array()->children([
