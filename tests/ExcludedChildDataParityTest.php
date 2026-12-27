@@ -380,8 +380,8 @@ it('removes an excluded value below a data key with a special character', functi
     $request = createFormRequest($rules, $data);
     $request->validateResolved();
 
-    // Before 12.77 and 13.47, Laravel keeps the value for a key with a dot or an asterisk. The package keeps it only for a dot.
-    $expected = $key === 'x.y' ? ValidatorFacade::make($data, $rules)->validate() : ['items' => [$item]];
+    // Before 12.77 and 13.47, Laravel keeps the value for a key with a dot or an asterisk.
+    $expected = strpbrk($key, '.*') !== false ? ValidatorFacade::make($data, $rules)->validate() : ['items' => [$item]];
 
     expect(RuleSet::from($rules)->validate($data))->toBe($expected)
         ->and($request->validated())->toBe($expected);

@@ -301,3 +301,17 @@ it('validates a key with an asterisk before any validator sets the placeholder h
 
     expect(Validator::make($data, $prepared->rules)->errors()->keys())->toBe(['items.c*d.name']);
 });
+
+it('names a field below a data key with a dot or an asterisk in a message as Laravel does', function (array $rules, array $data): void {
+    /** @var array<string, mixed> $rules */
+    /** @var array<string, mixed> $data */
+    expect(RuleSet::from($rules)->check($data)->errors()->toArray())
+        ->toBe(Validator::make($data, $rules)->errors()->toArray())
+        ->not->toBeEmpty();
+})->with([
+    'a field below a second wildcard' => [['items.*.tags.*.w' => 'required'], ['items' => [['tags' => ['x.y' => ['v' => 1]]]]]],
+    'a key with an asterisk' => [['items.*.tags.*.w' => 'required'], ['items' => [['tags' => ['a*b' => ['v' => 1]]]]]],
+    'the order of the errors' => [['items.*.tags.*.w' => 'integer', 'items.*.tags.*' => 'array'], ['items' => [['tags' => ['x.y' => ['w' => 'bad'], 'z' => 'bad']], ['tags' => ['q' => ['w' => 'bad']]]]]],
+    'a third wildcard' => [['items.*.a.*.b.*.w' => 'integer'], ['items' => [['a' => [['b' => ['x.y' => ['w' => 'bad']]]]]]]],
+    'a wildcard below a nested field' => [['items.*.meta.tags.*' => 'integer'], ['items' => [['meta' => ['tags' => ['x.y' => 'bad', 'z' => 'bad']]]]]],
+]);
