@@ -67,6 +67,12 @@ it('reports the same errors as native for references inside each()', function (a
         ['start_date' => 'required|date', 'items' => 'required|array', 'items.*.start_date' => 'required|date', 'items.*.d' => 'required|date|before:start_date'],
         ['start_date' => '2025-01-01', 'items' => [['start_date' => '2025-06-01', 'd' => '2025-03-01']]],
     ],
+    // Laravel after 13.49 reads the field of the same item for `date_equals` too.
+    'sibling path whose name parses as a date, date_equals' => [
+        ['items' => FluentRule::array()->required()->each(['b' => FluentRule::date()->required(), 'd' => FluentRule::date()->required()->rule('date_equals:items.*.b')])],
+        ['items' => 'required|array', 'items.*.b' => 'required|date', 'items.*.d' => 'required|date|date_equals:items.*.b'],
+        ['items' => [['b' => '2025-01-01', 'd' => '2025-01-01'], ['b' => '2025-01-01', 'd' => '2025-01-02']]],
+    ],
     'sibling path whose name parses as a date' => [
         ['items' => FluentRule::array()->required()->each(['s' => FluentRule::date()->required(), 'd' => FluentRule::date()->required()->after('items.*.s')])],
         ['items' => 'required|array', 'items.*.s' => 'required|date', 'items.*.d' => 'required|date|after:items.*.s'],

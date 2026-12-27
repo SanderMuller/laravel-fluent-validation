@@ -171,7 +171,6 @@ final class OutsideItemReferences
     private static function becomesDate(string $name, string $field, string $prefix, array $data): bool
     {
         return isset(self::DATE_RULES[$name])
-            && $name !== 'DateEquals'
             && (DateLikePaths::parses(substr($field, strlen($prefix))) || (self::$resolvedDates[$field] ??= self::resolvedPathParsesAsDate($field, $data)));
     }
 

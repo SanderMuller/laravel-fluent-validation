@@ -81,7 +81,7 @@ final class ItemFieldChecks
         foreach ($parts as $i => $part) {
             [$name, $parameter] = array_pad(explode(':', $part, 2), 2, null);
 
-            // Laravel does not resolve a field of `date_equals` per attribute.
+            // Laravel up to 13.49 does not resolve a field of `date_equals` per attribute.
             if ($name === 'date_equals' && ($parameter === null || strtotime($parameter) === false)) {
                 return null;
             }
