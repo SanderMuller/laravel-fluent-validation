@@ -5,6 +5,7 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\NotIn;
+use SanderMuller\FluentValidation\FastCheck\ClockRules;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 use SanderMuller\FluentValidation\PresenceConditionalReducer;
 use SanderMuller\FluentValidation\ValueConditionalReducer;
@@ -221,8 +222,7 @@ final class ItemRulePlan
 
     /**
      * The check of the field's value alone, or null when the field's check
-     * reads more, or the field is deeper than `parent.child`. A date rule
-     * compiles anew on each call, so it keeps its own closure.
+     * reads more, or the field is deeper than `parent.child`.
      *
      * @param  array<string, mixed>  $rules
      * @return (Closure(mixed): bool)|null
@@ -231,7 +231,7 @@ final class ItemRulePlan
     {
         $rule = is_string($field) && ! str_contains($field, '*') && substr_count($field, '.') < 2 ? $rules[$field] ?? null : null;
 
-        return is_string($rule) && ! self::readsTheClock($rule) ? FastCheckCompiler::compile($rule) : null;
+        return is_string($rule) ? FastCheckCompiler::compile($rule) : null;
     }
 
     /**
@@ -290,7 +290,7 @@ final class ItemRulePlan
      * The key of a plan, or null when the plan must not outlive the call: an
      * object id can return for another object once the first one is freed,
      * and a date rule such as `after:today` compiles the current time into
-     * its fast check, see {@see FastCheckCompiler::compile()}.
+     * its fast check, see {@see ClockRules}.
      *
      * @param  array<string, mixed>  $itemRules
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
@@ -298,23 +298,27 @@ final class ItemRulePlan
      */
     private static function cacheKey(array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar): ?string
     {
+        $suffix = '';
+
         foreach ($itemRules as $rule) {
-            if (! is_string($rule) && (! is_array($rule) || ! self::holdsScalarsOnly($rule))) {
+            $ruleSuffix = is_array($rule) ? self::arrayRuleSuffix($rule) : (is_string($rule) ? ClockRules::cacheSuffix($rule) : null);
+
+            if ($ruleSuffix === null) {
                 return null;
             }
+
+            $suffix = $ruleSuffix === '' ? $suffix : $ruleSuffix;
         }
 
-        $key = serialize([$itemRules, array_keys($conditionalFields), $itemMessages, $isScalar]);
-
-        return self::readsTheClock($key) ? null : $key;
+        return serialize([$itemRules, array_keys($conditionalFields), $itemMessages, $isScalar]) . $suffix;
     }
 
     /**
-     * Can the text hold a date rule? A false match only costs speed.
+     * @param  array<array-key, mixed>  $rule
      */
-    private static function readsTheClock(string $text): bool
+    private static function arrayRuleSuffix(array $rule): ?string
     {
-        return str_contains($text, 'after') || str_contains($text, 'before') || str_contains($text, 'date_equals');
+        return self::holdsScalarsOnly($rule) && ! ClockRules::canHoldDateRule(serialize($rule)) ? '' : null;
     }
 
     /**

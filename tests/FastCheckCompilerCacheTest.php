@@ -6,7 +6,7 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * Pins the {@see FastCheckCompiler::compile()} cache contract.
  *
  * The cache is a per-process static map, so any rule whose compiled closure
- * captures a time-sensitive value (date literals resolved via `strtotime()`)
+ * captures a time-sensitive value (relative dates resolved via `strtotime()`)
  * cannot be cached across Octane requests without freezing the timestamp.
  * This file documents and enforces that property at the closure-identity
  * level — a regression in the cache logic flips one of these tests.
@@ -42,8 +42,31 @@ it('skips cache for date-comparison rules to keep relative timestamps fresh', fu
     'after_or_equal:tomorrow' => ['required|date|after_or_equal:tomorrow'],
     'before_or_equal:+1 week' => ['required|date|before_or_equal:+1 week'],
     'date_equals:today' => ['required|date|date_equals:today'],
-    'absolute date literal' => ['required|date|after:2030-01-01'],
+    'an absolute date before a relative one' => ['required|date|after:2030-01-01|before:tomorrow'],
+    'a date with a time, which is often now() in the rules' => ['required|date|after:2030-01-01 10:00:00'],
 ]);
+
+it('reuses the closure of an absolute date in the same time zone only', function (): void {
+    $rule = 'required|date|after:2030-01-01';
+    $timezone = date_default_timezone_get();
+    date_default_timezone_set('UTC');
+
+    try {
+        $utc = FastCheckCompiler::compile($rule);
+
+        expect(FastCheckCompiler::compile($rule))->toBe($utc);
+
+        date_default_timezone_set('Asia/Tokyo');
+        $tokyo = FastCheckCompiler::compile($rule);
+
+        // Midnight in Tokyo is 15:00 UTC on the day before.
+        expect($tokyo)->not->toBe($utc)
+            ->and($tokyo?->__invoke('2029-12-31T16:00:00Z'))->toBeTrue()
+            ->and($utc?->__invoke('2029-12-31T16:00:00Z'))->toBeFalse();
+    } finally {
+        date_default_timezone_set($timezone);
+    }
+});
 
 /**
  * Pins the cap-reset behaviour at `COMPILE_CACHE_MAX = 1024`. Octane workers

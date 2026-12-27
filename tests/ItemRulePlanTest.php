@@ -1,11 +1,14 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\Internal\ItemRuleCompiler;
 use SanderMuller\FluentValidation\Internal\ItemRulePlan;
 use SanderMuller\FluentValidation\RuleSet;
+
+afterEach(fn () => Date::setTestNow());
 
 /**
  * A plan outlives the validation only when nothing in it can change between
@@ -29,7 +32,7 @@ it('reuses the plan for the same plain rules', function (): void {
         ->and(itemRulePlan($rules, ['size.integer' => 'Whole numbers only']))->not->toBe(itemRulePlan($rules));
 });
 
-it('makes a new plan for rules that compile the current time', function (string $rule): void {
+it('makes a new plan for rules that compile the current time', function (string|array $rule): void {
     $rules = ['starts_at' => $rule];
 
     expect(itemRulePlan($rules))->not->toBe(itemRulePlan($rules));
@@ -37,7 +40,36 @@ it('makes a new plan for rules that compile the current time', function (string 
     'after:today' => ['required|date|after:today'],
     'before:now' => ['required|date|before:now'],
     'date_equals:today' => ['required|date|date_equals:today'],
+    'a date with a time' => ['required|date|after:2030-01-01 10:00:00'],
+    'a rule list' => [['required', ['after', 'today']]],
 ]);
+
+it('reuses the plan for a plain date in the same time zone, and for a field', function (): void {
+    $rules = ['starts_at' => 'required|date|after:2030-01-01', 'ends_at' => 'required|date|after:starts_at'];
+    $timezone = date_default_timezone_get();
+    $plan = itemRulePlan($rules);
+
+    expect(itemRulePlan($rules))->toBe($plan);
+
+    try {
+        date_default_timezone_set($timezone === 'Asia/Tokyo' ? 'UTC' : 'Asia/Tokyo');
+
+        expect(itemRulePlan($rules))->not->toBe($plan);
+    } finally {
+        date_default_timezone_set($timezone);
+    }
+});
+
+it('reads a relative date again for the next validation', function (): void {
+    $rules = ['items' => FluentRule::array()->each(['day' => FluentRule::date()->required()->after('today')])];
+    $passes = static fn (): bool => RuleSet::from($rules)->check(['items' => [['day' => '2030-06-02']]])->passes();
+
+    Date::setTestNow('2030-06-01 12:00:00');
+    expect($passes())->toBeTrue();
+
+    Date::setTestNow('2030-06-02 12:00:00');
+    expect($passes())->toBeFalse();
+});
 
 it('makes a new plan for rules that hold an object', function (): void {
     $rules = ['name' => ['required', FluentRule::string()]];

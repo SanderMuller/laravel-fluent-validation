@@ -24,6 +24,16 @@ final class DateLikePaths
     /** @var array<string, bool> */
     private static array $parses = [];
 
+    /**
+     * Can a path with this start and this end parse as a date, whatever the
+     * keys between them are? PHP reads a `_` only in the name of a time zone
+     * with a capital, such as `New_York`, and Carbon only after a leading `@`.
+     */
+    public static function mayParse(string $start, string $end): bool
+    {
+        return str_starts_with($start, '@') || preg_match('/\A[a-z0-9.]*_[a-z0-9_.]*\z/', $end) !== 1;
+    }
+
     public static function parses(string $value): bool
     {
         if (isset(self::$parses[$value])) {

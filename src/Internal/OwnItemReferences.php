@@ -20,8 +20,8 @@ final class OwnItemReferences
     /**
      * Does each rule name no field, or one field by the wildcard path of the
      * item, with a rule key of its own? False also when only the exact test
-     * can tell: for a date rule, a rule with more fields, and a rule object
-     * without a rule list.
+     * can tell: for a date rule whose field may read as a date, a rule with
+     * more fields, and a rule object without a rule list.
      *
      * @param  array<string, mixed>  $groupRules  the group's rules before the per-item rewrite
      * @param  array<string, int>  $fieldRules  studly names of the rules whose parameters name fields
@@ -78,14 +78,22 @@ final class OwnItemReferences
             return $name !== 'InArray' && ($name !== 'Unique' || ! FormattedParameters::exist((array) $part));
         }
 
-        if (! is_string($field) || ! str_starts_with($field, $prefix) || isset(OutsideItemReferences::DATE_RULES[$name])) {
+        $isDateRule = isset(OutsideItemReferences::DATE_RULES[$name]);
+
+        if (! is_string($field)) {
             return false;
+        }
+
+        if (! str_starts_with($field, $prefix)) {
+            // A plain date such as `after:2025-01-01` names no field.
+            return $isDateRule && is_string($part) && preg_match('/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d)\z/', $field) === 1;
         }
 
         $start = strlen($prefix);
         $itemField = substr($field, $start, is_string($part) ? strcspn($field, ',', $start) : null);
 
         return isset($groupRules[$itemField])
+            && (! $isDateRule || ! DateLikePaths::mayParse($prefix, $itemField))
             && (! str_contains($itemField, '*') || ! self::hasMoreWildcards($itemField, $ruleKey))
             && ! self::isFormatted($part, $field, $itemField, $start)
             && (isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name])

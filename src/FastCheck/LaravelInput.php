@@ -53,10 +53,38 @@ final class LaravelInput
     }
 
     /**
+     * A timestamp that has the same order against each of the given timestamps
+     * as the one that Laravel compares, or null when there is no date.
+     *
+     * @param  list<int>  $others
+     */
+    public static function timestampAgainst(string $value, array $others): ?int
+    {
+        $rough = PlainDate::roughTimestamp($value);
+
+        if ($rough === null) {
+            return self::timestamp($value);
+        }
+
+        foreach ($others as $other) {
+            if (! PlainDate::areFarApart($rough, $other)) {
+                return self::timestamp($value);
+            }
+        }
+
+        return $rough;
+    }
+
+    /**
      * Laravel's `date` needs a string that strtotime() reads, with a real
      * year, month and day: strtotime() reads 'b' or 'now' as a time.
      */
     public static function isCalendarDate(string $value): bool
+    {
+        return PlainDate::isCalendarDate($value) ?? self::parsesAsCalendarDate($value);
+    }
+
+    private static function parsesAsCalendarDate(string $value): bool
     {
         $date = date_parse($value);
 

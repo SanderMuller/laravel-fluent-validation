@@ -3,6 +3,7 @@
 namespace SanderMuller\FluentValidation;
 
 use Closure;
+use SanderMuller\FluentValidation\FastCheck\ClockRules;
 use SanderMuller\FluentValidation\FastCheck\CoreValueCompiler;
 use SanderMuller\FluentValidation\FastCheck\ItemContextCompiler;
 use SanderMuller\FluentValidation\FastCheck\PresenceConditionalCompiler;
@@ -45,25 +46,27 @@ final class FastCheckCompiler
      */
     public static function compile(string $ruleString): ?Closure
     {
-        // Date-comparison rules (`after:today`, `before:now`, `date_equals:`,
-        // ...) bake the result of `strtotime()` into the compiled closure at
-        // compile time. Caching that closure across requests would freeze
-        // relative timestamps for the lifetime of the Octane worker. Skip
-        // the cache entirely for these — re-compilation is cheap.
-        if (self::hasDateComparison($ruleString)) {
+        // A date rule such as `after:today` bakes the current time into the
+        // closure. A cached closure would freeze it for the lifetime of an
+        // Octane worker.
+        $suffix = ClockRules::cacheSuffix($ruleString);
+
+        if ($suffix === null) {
             return CoreValueCompiler::compile($ruleString)
                 ?? ProhibitedCompiler::compile($ruleString);
         }
 
-        if (array_key_exists($ruleString, self::$compileCache)) {
-            return self::$compileCache[$ruleString];
+        $key = $ruleString . $suffix;
+
+        if (array_key_exists($key, self::$compileCache)) {
+            return self::$compileCache[$key];
         }
 
         if (count(self::$compileCache) >= self::COMPILE_CACHE_MAX) {
             self::$compileCache = [];
         }
 
-        return self::$compileCache[$ruleString] = CoreValueCompiler::compile($ruleString)
+        return self::$compileCache[$key] = CoreValueCompiler::compile($ruleString)
             ?? ProhibitedCompiler::compile($ruleString);
     }
 
@@ -77,15 +80,6 @@ final class FastCheckCompiler
     public static function resetCompileCache(): void
     {
         self::$compileCache = [];
-    }
-
-    private static function hasDateComparison(string $ruleString): bool
-    {
-        return str_contains($ruleString, 'after:')
-            || str_contains($ruleString, 'before:')
-            || str_contains($ruleString, 'after_or_equal:')
-            || str_contains($ruleString, 'before_or_equal:')
-            || str_contains($ruleString, 'date_equals:');
     }
 
     /**

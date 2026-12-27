@@ -34,3 +34,19 @@ it('reads a string as a date exactly when Laravel does', function (string $value
     'next with a time' => 'next 5pm',
     'last with an hour' => 'last 10h',
 ]);
+
+it('finds no date in a path that ends with a lowercase name with an underscore', function (string $start, string $end): void {
+    expect(DateLikePaths::mayParse($start, $end))->toBeFalse()
+        ->and(DateLikePaths::parses($start . '.' . $end))->toBeFalse()
+        ->and(DateLikePaths::parses($end))->toBeFalse();
+})->with(['events.0', 'x.now', 'apr.5', 'x.2025-01-01', 'x.America/New_York', 'utc', 'x.next', "x.now\n"])
+    ->with(['start_date', 'a_b.now', 'now.a_b', '_5', 'utc_', '2025_01_01', 'new_york']);
+
+it('leaves a path to the parser when an underscore can be part of a date', function (string $start, string $end): void {
+    expect(DateLikePaths::mayParse($start, $end))->toBeTrue()
+        ->and(DateLikePaths::parses($start . '.' . $end))->toBeTrue();
+})->with([
+    'a capital, which PHP reads as a time zone' => ['x', 'Start_date'],
+    'a timestamp in front' => ['@5', 'start_date'],
+    'no underscore' => ['x.now', 'from'],
+]);

@@ -393,9 +393,11 @@ final class RuleConfigBuilder
             $checks[] = static fn (mixed $v): bool => is_string($v) && LaravelInput::isCalendarDate($v);
         }
 
-        if ($after !== null || $afterOrEqual !== null || $before !== null || $beforeOrEqual !== null || $dateEquals !== null) {
-            $checks[] = static function (mixed $v) use ($after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals): bool {
-                $ts = is_string($v) ? LaravelInput::timestamp($v) : null;
+        $limits = array_values(array_filter([$after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals], is_int(...)));
+
+        if ($limits !== []) {
+            $checks[] = static function (mixed $v) use ($after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals, $limits): bool {
+                $ts = is_string($v) ? LaravelInput::timestampAgainst($v, $limits) : null;
 
                 return $ts !== null
                     && ($after === null || $ts > $after)

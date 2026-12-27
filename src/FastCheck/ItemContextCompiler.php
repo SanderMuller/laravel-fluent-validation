@@ -340,17 +340,11 @@ final class ItemContextCompiler
                 return false;
             }
 
-            $ts = LaravelInput::timestamp($value);
-
-            if ($ts === null) {
-                return false;
-            }
-
-            return ($afterField === null || self::dateHolds($ts, '>', $item[$afterField] ?? null))
-                && ($afterOrEqualField === null || self::dateHolds($ts, '>=', $item[$afterOrEqualField] ?? null))
-                && ($beforeField === null || self::dateHolds($ts, '<', $item[$beforeField] ?? null))
-                && ($beforeOrEqualField === null || self::dateHolds($ts, '<=', $item[$beforeOrEqualField] ?? null))
-                && ($dateEqualsField === null || self::dateHolds($ts, '=', $item[$dateEqualsField] ?? null));
+            return ($afterField === null || DateComparison::holds($value, '>', $item[$afterField] ?? null))
+                && ($afterOrEqualField === null || DateComparison::holds($value, '>=', $item[$afterOrEqualField] ?? null))
+                && ($beforeField === null || DateComparison::holds($value, '<', $item[$beforeField] ?? null))
+                && ($beforeOrEqualField === null || DateComparison::holds($value, '<=', $item[$beforeOrEqualField] ?? null))
+                && ($dateEqualsField === null || DateComparison::holds($value, '=', $item[$dateEqualsField] ?? null));
         };
     }
 
@@ -385,23 +379,5 @@ final class ItemContextCompiler
         }
 
         return [mb_strlen($value), mb_strlen($ref)];
-    }
-
-    /**
-     * Whether the comparison with a referenced date holds, as in Laravel's
-     * compare(). A reference that is no date compares as null: any date but
-     * 1970-01-01 is after it, and none is before it.
-     */
-    private static function dateHolds(int $timestamp, string $operator, mixed $reference): bool
-    {
-        $date = is_string($reference) || is_int($reference) || is_float($reference) ? LaravelInput::timestamp($reference) : null;
-
-        return match ($operator) {
-            '>' => $timestamp > $date,
-            '>=' => $timestamp >= $date,
-            '<' => $timestamp < $date,
-            '<=' => $timestamp <= $date,
-            default => $timestamp === $date,
-        };
     }
 }

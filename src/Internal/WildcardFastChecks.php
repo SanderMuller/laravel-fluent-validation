@@ -171,7 +171,7 @@ final readonly class WildcardFastChecks
         // Laravel reads a date field as a date when its full path, such as
         // `apr.utc.from`, parses as one.
         foreach ($dates as $field) {
-            if (DateLikePaths::parses($itemPath . '.' . $field)) {
+            if (DateLikePaths::mayParse($itemPath, $field) && DateLikePaths::parses($itemPath . '.' . $field)) {
                 return false;
             }
         }

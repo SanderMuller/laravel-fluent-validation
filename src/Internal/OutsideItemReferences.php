@@ -270,6 +270,10 @@ final class OutsideItemReferences
         $star = (int) strrpos($field, '*');
         $suffix = substr($field, $star + 1);
 
+        if (! DateLikePaths::mayParse($field, $suffix)) {
+            return false;
+        }
+
         foreach (self::resolvedPrefixes(explode('.', substr($field, 0, $star + 1)), $data) as $path) {
             if (DateLikePaths::parses($path . $suffix)) {
                 return true;
