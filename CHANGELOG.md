@@ -2,6 +2,17 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.61.0 - 2026-12-28
+
+### Changed
+
+- Data that passed before can now fail, because of the next two changes. See [UPGRADING](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-161-from-160).
+- Rules can now read a field below an excluded field in each rule order, as in the next Laravel releases (#59).
+- Errors, custom rules and `validated()` now follow the order of the data for rule keys such as `items.*` (#59).
+- Made date rules in wildcard items faster.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.60.0...1.61.0
+
 ## 1.60.0 - 2026-12-27
 
 ### Added
