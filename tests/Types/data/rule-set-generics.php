@@ -61,3 +61,15 @@ function modifyCallback(RuleSet $set): void
     assertType('SanderMuller\FluentValidation\RuleSet<array<string, mixed>>', $set->modify('a', static fn (ArrayRule $rule): ArrayRule => $rule->max(5)));
     assertType('SanderMuller\FluentValidation\RuleSet<array<string, mixed>>', $set->modify('a', static fn (string|StringRule $rule): string|StringRule => $rule));
 }
+
+/**
+ * Laravel validates any array, so a row with int keys (a spreadsheet row, a JSON list) is valid input.
+ *
+ * @param  RuleSet<array{a: int}>  $set
+ * @param  array<int|string, scalar|null>  $row
+ */
+function anyArrayKeys(RuleSet $set, array $row): void
+{
+    assertType('array{a: int}', $set->check($row)->validated());
+    assertType('array{a: int}', $set->validate($row));
+}

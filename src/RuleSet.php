@@ -492,7 +492,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * calls `$request->all()` internally, keeping the unsafe read scoped
      * to the library boundary for static-analysis purposes.
      *
-     * @param  array<string, mixed>|Request  $data
+     * @param  array<array-key, mixed>|Request  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @return Validated<TValidated>
@@ -541,7 +541,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * calls `$request->all()` internally, keeping the unsafe read scoped
      * to the library boundary for static-analysis purposes.
      *
-     * @param  array<string, mixed>|Request  $data
+     * @param  array<array-key, mixed>|Request  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @return TValidated
@@ -564,7 +564,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
     }
 
     /**
-     * @param  array<string, mixed>|Request  $input
+     * @param  array<array-key, mixed>|Request  $input
      * @param  array<string, mixed>  $data  the input as an array
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
@@ -602,18 +602,16 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * through `->all()` here keeps the unsafe-input read scoped to the
      * package boundary, so callers can use `RuleSet::validate($request)`
      * without tripping static-analysis rules against `$request->all()`.
+     * A plain array goes through the same loop, so callers can pass an
+     * array with int keys while the rest of the package keeps string keys.
      *
-     * @param  array<string, mixed>|Request  $data
+     * @param  array<array-key, mixed>|Request  $data
      * @return array<string, mixed>
      */
     private function normalizeInput(array|Request $data): array
     {
-        if (! $data instanceof Request) {
-            return $data;
-        }
-
         $normalized = [];
-        foreach ($data->all() as $key => $value) {
+        foreach ($data instanceof Request ? $data->all() : $data as $key => $value) {
             $normalized[(string) $key] = $value;
         }
 
