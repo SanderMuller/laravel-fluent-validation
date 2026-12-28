@@ -22,20 +22,42 @@ final class ExcludeRulesNeedingExpansion
             return false;
         }
 
-        $excluding = array_filter($fields, static fn (string $field): bool => ExcludeRuleFinder::canExclude([$itemRules[$field]]));
+        $parents = [];
 
-        if ($excluding === []) {
+        foreach ($fields as $field) {
+            if (self::mayHoldExclude($itemRules[$field])) {
+                $parents[$field] = explode('.', $field);
+            }
+        }
+
+        if ($parents === []) {
             return false;
         }
 
-        $parents = array_map(static fn (string $field): array => explode('.', $field), $excluding);
-
-        foreach ($fields as $position => $field) {
-            if (self::isBelowByWildcard(explode('.', $field), $parents)) {
+        foreach ($fields as $field) {
+            if (str_contains($field, '.') && self::isBelowByWildcard(explode('.', $field), $parents, $itemRules)) {
                 return true;
             }
 
-            if (isset($excluding[$position]) && self::comesAfterWildcardBelow($field, array_slice($fields, 0, $position)) && self::leavesExcludeToLaravel($field, $itemRules)) {
+            if (isset($parents[$field]) && self::comesAfterWildcardBelow($field, $fields) && ExcludeRuleFinder::canExclude([$itemRules[$field]]) && self::leavesExcludeToLaravel($field, $itemRules)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A fast test for the rules that {@see ExcludeRuleFinder::canExclude()}
+     * has to read. It is true for each rule that can exclude its field.
+     */
+    private static function mayHoldExclude(mixed $rule): bool
+    {
+        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+            // The first value of a tuple is the rule name.
+            $part = is_array($part) ? $part[0] ?? null : $part;
+
+            if (! is_string($part) || str_contains($part, 'xclude')) {
                 return true;
             }
         }
@@ -48,11 +70,12 @@ final class ExcludeRulesNeedingExpansion
      * matches any key, such as `tags.0.name` below `tags.*`?
      *
      * @param  non-empty-list<string>  $field
-     * @param  array<int, non-empty-list<string>>  $parents  the fields with an exclude rule
+     * @param  array<array-key, non-empty-list<string>>  $parents  the fields that may have an exclude rule
+     * @param  array<string, mixed>  $itemRules
      */
-    private static function isBelowByWildcard(array $field, array $parents): bool
+    private static function isBelowByWildcard(array $field, array $parents, array $itemRules): bool
     {
-        foreach ($parents as $segments) {
+        foreach ($parents as $parent => $segments) {
             if (count($segments) >= count($field)) {
                 continue;
             }
@@ -71,7 +94,7 @@ final class ExcludeRulesNeedingExpansion
                 $differs = true;
             }
 
-            if ($differs) {
+            if ($differs && ExcludeRuleFinder::canExclude([$itemRules[$parent]])) {
                 return true;
             }
         }
@@ -85,15 +108,19 @@ final class ExcludeRulesNeedingExpansion
      * an item's validator `meta` is no wildcard field, and Laravel runs those
      * before the wildcard fields.
      *
-     * @param  list<string>  $earlier
+     * @param  list<string>  $fields
      */
-    private static function comesAfterWildcardBelow(string $field, array $earlier): bool
+    private static function comesAfterWildcardBelow(string $field, array $fields): bool
     {
         if (str_contains($field, '*')) {
             return false;
         }
 
-        foreach ($earlier as $other) {
+        foreach ($fields as $other) {
+            if ($other === $field) {
+                return false;
+            }
+
             if (str_starts_with($other, $field . '.') && str_contains($other, '*')) {
                 return true;
             }
