@@ -2,6 +2,14 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.61.1 - 2026-12-28
+
+### Fixed
+
+- Fixed PHPStan rejecting data with integer keys, such as a list or a spreadsheet row, in `RuleSet` and `FluentValidator` (#60).
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.61.0...1.61.1
+
 ## 1.61.0 - 2026-12-28
 
 ### Changed
