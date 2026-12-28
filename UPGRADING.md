@@ -4,6 +4,26 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.61 from 1.60
+
+### Results that match the next Laravel releases
+
+Laravel fixed two results of its validator after 13.49
+([laravel/framework#63198](https://github.com/laravel/framework/pull/63198) and
+[laravel/framework#63201](https://github.com/laravel/framework/pull/63201)). The
+package gives the new results on each version of Laravel that it supports, so on
+an older version these results differ from Laravel's own validator.
+
+- A rule can read a field below an excluded field in each rule order. Before,
+  the field was gone when its own rule came first. With `address` excluded,
+  `billing` with `required_with:address.street` can now fail, where it passed
+  when the rule of `address.street` came before it. `validated()` still leaves
+  out the excluded field and the fields below it.
+- For a rule key that ends in `*`, such as `items.*`, the errors, the custom
+  rules and the keys of `validated()` follow the order of the data. Before, the
+  items that hold a non-empty array came after the others. With
+  `stopOnFirstFailure`, the first error can be of another item.
+
 ## Upgrading to 1.57 from 1.56
 
 ### Results that now match Laravel

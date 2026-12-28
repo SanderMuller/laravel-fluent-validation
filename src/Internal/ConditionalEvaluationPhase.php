@@ -22,8 +22,6 @@ final class ConditionalEvaluationPhase
     /** @var array<string, mixed> */
     private array $valueCache = [];
 
-    private readonly ExcludeRuleParents $excludeRuleParents;
-
     /**
      * @param  string|null  $dotPlaceholder  what the validator writes for an escaped dot (`\.`) in an attribute
      * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
@@ -32,9 +30,7 @@ final class ConditionalEvaluationPhase
         private readonly ?string $dotPlaceholder = null,
         private readonly array $rules = [],
         private readonly AttributeWildcards $wildcards = new AttributeWildcards(),
-    ) {
-        $this->excludeRuleParents = new ExcludeRuleParents($rules);
-    }
+    ) {}
 
     /**
      * @param  array<array-key, mixed>  $rules  every rule of the validator, also those an exclude rule removed
@@ -118,9 +114,8 @@ final class ConditionalEvaluationPhase
             $field = $this->fieldFor($attribute, $tuple['field']);
 
             // Laravel resolves any wildcard that is left, and reads an escaped
-            // dot as part of a data key. It can also remove a field below an
-            // excluded attribute before it reads the field here.
-            if (strpbrk($field, '*\\') !== false || $this->excludeRuleParents->areAbove($field)) {
+            // dot as part of a data key.
+            if (strpbrk($field, '*\\') !== false) {
                 $deferred = true;
 
                 continue;

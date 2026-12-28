@@ -3,35 +3,13 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 /**
- * Finds the fields below an attribute with an exclude rule. Laravel removes
- * the data and rules of such a field when its loop reaches the field below
- * the excluded attribute, so a condition on it depends on the rule order.
+ * Finds the excluded attributes whose rules, or the rules below them, another
+ * rule reads.
  *
  * @internal Implementation detail of the exclude pre-evaluation.
  */
 final class ExcludeRuleParents
 {
-    /** @var array<string, bool> */
-    private array $mayExclude = [];
-
-    /**
-     * @param  array<array-key, mixed>  $rules
-     */
-    public function __construct(private readonly array $rules) {}
-
-    public function areAbove(string $field): bool
-    {
-        for ($path = $field; ($dot = strrpos($path, '.')) !== false;) {
-            $path = substr($path, 0, $dot);
-
-            if ($this->mayExclude[$path] ??= isset($this->rules[$path]) && ExcludeRuleFinder::canExclude([$this->rules[$path]])) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /**
      * The excluded attributes that no rule reads, and that have no attribute
      * below them that a rule reads. Laravel removes the rules of an excluded

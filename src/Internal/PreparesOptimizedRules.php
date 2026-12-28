@@ -44,7 +44,6 @@ trait PreparesOptimizedRules
         $conditions = [];
         $excluded = [];
         $matches = [];
-        $excludeRuleParents = new ExcludeRuleParents($rules);
 
         foreach ($rules as $attribute => $ruleSet) {
             // Recognise both the array-tuple and the string/pipe-joined forms of
@@ -58,7 +57,7 @@ trait PreparesOptimizedRules
             }
 
             // A key that still has its wildcard names no attribute, see EscapedFieldNames::canBeMisread().
-            if ($conditions !== [] && ! str_contains((string) $attribute, '*') && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $wildcards, $excludeRuleParents, $matches)) {
+            if ($conditions !== [] && ! str_contains((string) $attribute, '*') && $this->preExcludeConditionsMatch((string) $attribute, $conditions, $data, $rules, $wildcards, $matches)) {
                 $excluded[$attribute] = true;
             }
         }
@@ -83,7 +82,7 @@ trait PreparesOptimizedRules
      * @param  array<string, mixed>  $rules
      * @param  array<string, bool>  $matches  the match of each field and value list, shared between the attributes
      */
-    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, AttributeWildcards $wildcards, ExcludeRuleParents $excludeRuleParents, array &$matches): bool
+    private function preExcludeConditionsMatch(string $attribute, array $conditions, array $data, array $rules, AttributeWildcards $wildcards, array &$matches): bool
     {
         foreach ($conditions as $condition) {
             // Laravel throws on this rule, before it reaches a later exclude rule.
@@ -96,8 +95,7 @@ trait PreparesOptimizedRules
             // Unresolved wildcard (the dep position has no matching wildcard), or
             // a data key with an escaped dot — leave the rule for the validator
             // to resolve rather than guess.
-            // Laravel can remove a field below an excluded attribute first.
-            if (strpbrk($conditionField, '*\\') !== false || $excludeRuleParents->areAbove($conditionField)) {
+            if (strpbrk($conditionField, '*\\') !== false) {
                 continue;
             }
 

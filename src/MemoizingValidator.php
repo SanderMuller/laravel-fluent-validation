@@ -131,6 +131,9 @@ class MemoizingValidator extends Validator
     /** @var array<array-key, mixed> the data the values come from */
     private array $inArrayData = [];
 
+    /** @var array<array-key, string> the excluded attributes that go when the loop ends, see {@see removeAttribute()} */
+    private array $attributesToRemove = [];
+
     /**
      * Clear the static parse cache. Used by tests that need a known cache
      * state; the Octane lifecycle is not a caller — workers tolerate the
@@ -413,6 +416,31 @@ class MemoizingValidator extends Validator
     protected function excludeAttribute(string $attribute): void
     {
         $this->excludeAttributes[$attribute] = $attribute;
+    }
+
+    /**
+     * Removes the attribute after the loop, before the other after hooks.
+     * Laravel up to 13.49 removes an attribute below an excluded one while its
+     * loop runs, so a later rule reads the data without it.
+     *
+     * @param  string  $attribute
+     */
+    protected function removeAttribute($attribute): void
+    {
+        $this->attributesToRemove[$attribute] = $attribute;
+        // The key keeps it one hook, also after a run that threw.
+        $this->after = ['removeAttributes' => $this->removeAttributes(...)] + $this->after;
+    }
+
+    private function removeAttributes(): void
+    {
+        unset($this->after['removeAttributes']);
+
+        foreach ($this->attributesToRemove as $attribute) {
+            parent::removeAttribute($attribute);
+        }
+
+        $this->attributesToRemove = [];
     }
 
     /**

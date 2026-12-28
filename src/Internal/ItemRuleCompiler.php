@@ -125,7 +125,7 @@ final class ItemRuleCompiler
      * Rules that let Laravel exclude each given field that has a `boolean`
      * rule, and still see that rule when another rule reads the field.
      *
-     * @param  array<array-key, mixed>  $fields
+     * @param  list<array-key>  $fields  the fields that an exclude rule can remove, and those below them
      * @param  array<string, mixed>  $itemRules
      * @return array<string, list<string>>
      */
@@ -133,7 +133,7 @@ final class ItemRuleCompiler
     {
         $rules = [];
 
-        foreach (array_keys($fields) as $field) {
+        foreach ($fields as $field) {
             if (ConditionalValueMatcher::hasBooleanRule((string) $field, $itemRules)) {
                 $rules[(string) $field] = ['exclude', 'boolean'];
             }

@@ -13,9 +13,11 @@ use SanderMuller\FluentValidation\OptimizedValidator;
 use SanderMuller\FluentValidation\RuleSet;
 
 // =========================================================================
-// Laravel removes the data of a field below an excluded field when its loop
-// reaches that field. A later rule reads the data without it: a rule that
-// reads getData(), and a rule such as required_with that reads another field.
+// Laravel removes the data of an excluded field, and of the fields below it,
+// after its loop. A rule in the loop still reads that data: a rule that reads
+// getData(), and a rule such as required_with that reads another field. Laravel
+// up to 13.49 removes a field below an excluded field when its loop reaches
+// that field. The package does not follow it there.
 // =========================================================================
 
 final class DataReadingRule implements ValidationRule, ValidatorAwareRule
@@ -113,7 +115,11 @@ function excludedChildDataExcludes(): array
     ];
 }
 
-it('removes the data below an excluded field when the loop of a form request reaches it', function (string|array $exclude, bool $stopOnFirstFailure): void {
+it('keeps the data below an excluded field in the loop of a form request', function (string|array $exclude, bool $stopOnFirstFailure): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = excludedChildDataRules($exclude);
     $data = excludedChildDataPayload();
 
@@ -137,7 +143,11 @@ it('removes the data below an excluded field when the loop of a form request rea
     'stop on first failure' => [true],
 ]);
 
-it('removes the data below an excluded field when the loop of FluentValidator reaches it', function (string|array $exclude, bool $stopOnFirstFailure): void {
+it('keeps the data below an excluded field in the loop of FluentValidator', function (string|array $exclude, bool $stopOnFirstFailure): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = excludedChildDataRules($exclude);
     $data = excludedChildDataPayload();
 
@@ -220,7 +230,11 @@ function excludedChildDataShapes(): array
     ];
 }
 
-it('removes the data below an excluded field as Laravel does for each shape', function (array $rules, array $data, bool $stopOnFirstFailure, bool $fluentValidator): void {
+it('keeps the data below an excluded field as Laravel does for each shape', function (array $rules, array $data, bool $stopOnFirstFailure, bool $fluentValidator): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     $data = array_combine(array_map(strval(...), array_keys($data)), $data);
     DataReadingRule::$reads = [];
@@ -258,6 +272,10 @@ it('removes the data below an excluded field as Laravel does for each shape', fu
 ]);
 
 it('gives a dependent rule on a field below an excluded field the result of Laravel', function (string $dependentRule, bool $stopOnFirstFailure): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = [
         'items' => 'array',
         'items.*.type' => 'required|string|in:a,b',
@@ -295,7 +313,11 @@ it('gives a dependent rule on a field below an excluded field the result of Lara
     'stop on first failure' => [true],
 ]);
 
-it('removes the data below an excluded field in a second run of FluentValidator', function (array $rules, array $data): void {
+it('keeps the data below an excluded field in a second run of FluentValidator', function (array $rules, array $data): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     $data = array_combine(array_map(strval(...), array_keys($data)), $data);
 
@@ -313,6 +335,10 @@ it('removes the data below an excluded field in a second run of FluentValidator'
 })->with(excludedChildDataShapes());
 
 it('keeps the exclusions of an earlier run after setData, as Laravel does', function (array $rules, bool $stopOnFirstFailure): void {
+    if (! laravelKeepsExcludedChildren()) {
+        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
+    }
+
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     $first = ['items' => [
         ['type' => 'b', 'check' => 1, 'details' => ['message' => 'm', 'tags' => ['t']]],
@@ -373,6 +399,69 @@ it('keeps the exclusions of an earlier run after setData, as Laravel does', func
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);
+
+it('gives a rule the field below an excluded field on each version of Laravel', function (string $exclude): void {
+    $rules = [
+        'items' => 'array',
+        'items.*.type' => 'required|string',
+        'items.*.details' => $exclude . '|array',
+        'items.*.details.message' => 'string',
+        'items.*.other' => 'required_with:items.*.details.message',
+        'items.*.note' => 'exclude_without:items.*.details.message|string',
+    ];
+    $item = ['type' => 'b', 'details' => ['message' => 'm'], 'note' => 'n'];
+    $outcomes = static function (array $data) use ($rules): array {
+        $data = stringKeyed($data);
+
+        return [
+            validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data)),
+            validationOutcome(static fn (): array => validatedFormRequestData(createFormRequest($rules, $data))),
+            validationOutcome(static fn (): array => validatedFormRequestData(createFullPathFormRequest($rules, $data))),
+            validationOutcome(static function () use ($rules, $data): array {
+                $validator = new class ($data, $rules) extends FluentValidator {};
+                $validator->excludeUnvalidatedArrayKeys = true;
+
+                return $validator->validate();
+            }),
+        ];
+    };
+
+    $errors = ['items.0.other' => ['The items.0.other field is required when items.0.details.message is present.']];
+    $validated = ['items' => [['type' => 'b', 'other' => 'o', 'note' => 'n']]];
+
+    expect($outcomes(['items' => [$item]]))->toBe([$errors, $errors, $errors, $errors])
+        ->and($outcomes(['items' => [[...$item, 'other' => 'o']]]))->toEqual([$validated, $validated, $validated, $validated]);
+})->with([
+    'the package decides' => ['exclude_unless:items.*.type,a'],
+    'Laravel decides' => ['exclude_with:items.*.type'],
+]);
+
+it('runs each after hook once in each run, also after a run that threw', function (): void {
+    $throws = true;
+    $rules = [
+        'type' => 'required',
+        'details' => 'exclude_with:type|array',
+        'details.message' => 'string',
+        'check' => static function () use (&$throws): void {
+            throw_if($throws, RuntimeException::class);
+        },
+    ];
+    $data = ['type' => 'b', 'details' => ['message' => 'm'], 'check' => 1];
+    $validator = new class ($data, $rules) extends FluentValidator {};
+    $seen = [];
+    $validator->after(static function (Validator $validator) use (&$seen): void {
+        $seen[] = $validator->getData();
+    });
+
+    expect(static fn (): bool => $validator->passes())->toThrow(RuntimeException::class);
+
+    $throws = false;
+    $validator->passes();
+    $validator->passes();
+
+    expect($seen)->toBe(array_fill(0, 2, ['type' => 'b', 'check' => 1]))
+        ->and($validator->validated())->toBe(['type' => 'b', 'check' => 1]);
+});
 
 it('removes an excluded value below a data key with a special character', function (string $key, array $rules, array $item): void {
     /** @var array<string, mixed> $rules */

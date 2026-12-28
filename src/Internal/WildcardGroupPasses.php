@@ -219,7 +219,7 @@ final class WildcardGroupPasses
             }
         }
 
-        return ExcludedParentReads::existIn($compiledRules);
+        return ExcludeRulesNeedingExpansion::existIn($compiledRules);
     }
 
     private static function stringNeedsLaravel(string $rule): bool
