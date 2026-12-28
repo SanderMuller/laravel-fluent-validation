@@ -382,10 +382,6 @@ it('runs custom rules that share a value in the order of the fields', function (
 ]);
 
 it('runs a custom rule in the order of Laravel when some items hold an array', function (string $kind): void {
-    if (! laravelKeepsArraysInDataOrder()) {
-        $this->markTestSkipped('Laravel lists the items that hold an array last.');
-    }
-
     $rules = static function () use ($kind): array {
         [$add, $compare] = sumRules()[$kind]();
 
@@ -393,7 +389,7 @@ it('runs a custom rule in the order of Laravel when some items hold an array', f
     };
 
     assertEntryPointParity($rules, ['items' => [['limit' => 4], 5, 1]], passes: false);
-})->with(array_keys(sumRules()));
+})->skip(fn (): bool => ! laravelKeepsArraysInDataOrder(), 'Laravel lists the items that hold an array last.')->with(array_keys(sumRules()));
 
 /**
  * The errors of a rule set, and the attribute of each run of its custom rules.
@@ -450,6 +446,10 @@ it('runs the same custom rules as Laravel, in the same order', function (Closure
     'another rule of a field without a wildcard fails' => [
         static fn (Closure $rule): array => ['code' => [$rule], 'age' => 'integer', 'other' => [$rule], 'items' => 'array', 'items.*.code' => [$rule]],
         ['code' => 'bad', 'age' => 'x', 'other' => 'b', 'items' => [['code' => 'a']]],
+    ],
+    'a custom rule fails on an item after the first failure' => [
+        static fn (Closure $rule): array => ['items' => 'array', 'items.*.age' => 'integer', 'items.*.code' => ['bail', 'string', $rule]],
+        ['items' => [['age' => 1, 'code' => 1], ['age' => 2, 'code' => 'bad']]],
     ],
     'a rule of one custom field fails on a later item' => [
         static fn (Closure $rule): array => ['items' => 'array', 'items.*.age' => 'integer', 'items.*.code' => [$rule]],

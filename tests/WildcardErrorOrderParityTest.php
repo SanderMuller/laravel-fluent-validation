@@ -8,8 +8,7 @@ use SanderMuller\FluentValidation\Tests\Fixtures\MixedItemsFluentFormRequest;
 
 // =========================================================================
 // Laravel validates every top-level attribute first, then each wildcard rule
-// in rule order, for every item in data order. For a rule key that ends in
-// `*`, an item that holds a non-empty array comes after the other items. Its errors come in that order,
+// in rule order, for every item in data order. Its errors come in that order,
 // and stopOnFirstFailure keeps the errors of the first failing attribute.
 // =========================================================================
 
@@ -112,14 +111,10 @@ function mixedItemCases(): array
 }
 
 it('lists the items that hold an array in the order of the data, like native', function (string $case, bool $stopOnFirstFailure): void {
-    if (! laravelKeepsArraysInDataOrder()) {
-        $this->markTestSkipped('Laravel lists the items that hold an array last.');
-    }
-
     [$rules, $data] = mixedItemCases()[$case];
 
     assertErrorOrderParity($rules, $data, $stopOnFirstFailure);
-})->with(array_keys(mixedItemCases()))->with(['all errors' => [false], 'stop on first failure' => [true]]);
+})->skip(fn (): bool => ! laravelKeepsArraysInDataOrder(), 'Laravel lists the items that hold an array last.')->with(array_keys(mixedItemCases()))->with(['all errors' => [false], 'stop on first failure' => [true]]);
 
 it('orders the item errors of a fluent form request by the data on each version of Laravel', function (): void {
     $data = ['items' => ['x', [1], 'y']];

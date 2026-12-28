@@ -6,7 +6,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * Puts per-item errors in the order Laravel reports them. Laravel expands
  * each wildcard rule in rule order, so `items.1.x` comes before `items.0.y`
  * when `items.*.x` comes before `items.*.y`, and the attributes of one rule
- * key in the order of the data.
+ * key in the order of the data, which the errors have already.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -68,20 +68,6 @@ final class WildcardErrorOrder
             return $errors;
         }
 
-        return array_replace(...self::byRule($errors, $wildcardKeys));
-    }
-
-    /**
-     * The errors per rule key index, in rule order.
-     *
-     * @template TValue
-     *
-     * @param  array<string, TValue>  $errors
-     * @param  list<string>  $wildcardKeys
-     * @return array<int, array<string, TValue>>
-     */
-    private static function byRule(array $errors, array $wildcardKeys): array
-    {
         // Numeric item keys written as `*`. Without a numeric segment in a
         // rule key, one shape means one rule key.
         $shapes = preg_replace('/\.\d+(?=\.|$)/', '.*', array_keys($errors));
@@ -103,7 +89,7 @@ final class WildcardErrorOrder
 
         ksort($byRule);
 
-        return $byRule;
+        return array_replace(...$byRule);
     }
 
     /**

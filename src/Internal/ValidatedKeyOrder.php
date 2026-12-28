@@ -259,7 +259,7 @@ final class ValidatedKeyOrder
             return $node;
         }
 
-        $keys = RuleOrderTouches::firstKeys($node, new RuleOrderPlan(null, false, $touches));
+        $keys = RuleOrderTouches::firstKeys($node, $touches);
 
         if ($keys === array_keys($node)) {
             return $node;

@@ -234,10 +234,6 @@ it('gives the errors that Laravel gives when a boolean field in an exclude rule 
 ]);
 
 it('reads a field below an excluded field as Laravel does', function (string $order, string $sameRule, string $billingRule, ?string $billing, string $outcome): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     $all = ['address' => 'exclude_if:item.pickup,1|array', 'address.same' => $sameRule, 'billing' => $billingRule];
     $rules = ['items' => 'array'];
 
@@ -255,7 +251,7 @@ it('reads a field below an excluded field as Laravel does', function (string $or
     }
 
     assertEntryPointParity($rules, $data, passes: $outcome !== 'fails');
-})->with([
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with([
     // Laravel removes the field below after its loop, so each rule reads it in each order.
     'required_if before the field' => ['address, billing, address.same', 'boolean', 'required_if:item.address.same,true', null, 'fails'],
     'required_if before both' => ['billing, address, address.same', 'boolean', 'required_if:item.address.same,true', null, 'fails'],
@@ -269,18 +265,13 @@ it('reads a field below an excluded field as Laravel does', function (string $or
 ]);
 
 it('reads an excluded field with the data of the fields below it, as Laravel does', function (array $rules, array $item, bool $passes): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     $order = ['type' => 'pickup', 'address' => ['street' => 'Main St'], ...$item];
     $rules = stringKeyed(['orders' => 'array', 'orders.*.type' => 'required|string', ...$rules]);
 
     assertEntryPointParity($rules, ['orders' => [$order]], $passes);
-})->with(static function (): iterable {
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with(static function (): iterable {
     $address = ['orders.*.address' => 'exclude_unless:orders.*.type,delivery|array', 'orders.*.address.street' => 'required|string'];
 
-    // Laravel removes the address and the street after its loop.
     yield 'required_without, and no value' => [[...$address, 'orders.*.pickup_point' => 'required_without:orders.*.address|string'], [], true];
     yield 'required_without, and a value' => [[...$address, 'orders.*.pickup_point' => 'required_without:orders.*.address|string'], ['pickup_point' => 'A1'], true];
     yield 'required_with' => [[...$address, 'orders.*.note' => 'required_with:orders.*.address'], [], false];
@@ -298,9 +289,8 @@ it('keeps the per-item path for a rule that reads an excluded field', function (
     expect(ExcludeRulesNeedingExpansion::existIn(stringKeyed($rules)))->toBeFalse();
 })->with([
     // Laravel skips these rules when it excludes the address.
-    'only a field below it reads it' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'required_with:address|string']],
-    'no field below it has a rule' => [['to.address' => 'exclude_unless:type,delivery|array', 'note' => 'required_with:to.address']],
-    'a rule names a value with the same text' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'string', 'type' => 'in:address,other']],
+    'only a field below it reads it' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'required_with:address|string', 'tags.*' => 'string']],
+    'another field reads it' => [['address' => 'exclude_unless:type,delivery|array', 'address.street' => 'string', 'note' => 'required_with:address', 'tags.*' => 'string']],
 ]);
 
 it('reads an item field with a number as its name next to an excluded field as Laravel does', function (mixed $value, bool $passes): void {

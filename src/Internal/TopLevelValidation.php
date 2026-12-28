@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ClosureValidationRule;
 use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\Validator as BaseValidator;
+use SanderMuller\FluentValidation\MemoizingValidator;
 
 /**
  * Validates the rules without a wildcard, which Laravel runs before every
@@ -96,7 +97,7 @@ final class TopLevelValidation
      */
     public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure, Closure $fail): TopLevelResult
     {
-        $validator = Validator::make($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
+        $validator = self::validator($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
 
         if (! $validator->fails()) {
             return self::passed($validator, $rules);
@@ -110,6 +111,22 @@ final class TopLevelValidation
         }
 
         return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator));
+    }
+
+    /**
+     * Laravel's validator, or the package's one for rules that can exclude an
+     * attribute, see {@see MemoizingValidator::removeAttribute()}.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $rules  compiled
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     */
+    public static function validator(array $data, array $rules, array $messages, array $attributes): BaseValidator
+    {
+        return ExcludeRuleFinder::canExclude($rules)
+            ? ItemValidator::makeMemoizingValidator($data, $rules, $messages, $attributes, new CustomRuleRuns())
+            : Validator::make($data, $rules, $messages, $attributes);
     }
 
     /**

@@ -6,9 +6,7 @@ use SanderMuller\FluentValidation\FluentFormRequest;
 use SanderMuller\FluentValidation\FluentRule;
 
 /**
- * A rule on each item, for items that mix arrays and scalars. Laravel
- * orders the errors as `Arr::dot()` orders the keys: a non-empty array
- * after the scalars.
+ * A rule on each item, for items that mix arrays and scalars.
  *
  * @internal
  */

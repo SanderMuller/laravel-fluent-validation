@@ -2,10 +2,13 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use SanderMuller\FluentValidation\MemoizingValidator;
+
 /**
  * The rules that code in Laravel's loop reads through the optimized
  * validator, which takes fast-checked and excluded attributes out of that
- * loop. Laravel keeps every rule until its loop ends.
+ * loop. The validator keeps every rule until its loop ends, see
+ * {@see MemoizingValidator::removeAttribute()}.
  *
  * @internal Implementation detail of `OptimizedValidator`.
  */

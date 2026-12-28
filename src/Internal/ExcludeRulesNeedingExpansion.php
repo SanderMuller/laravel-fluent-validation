@@ -3,8 +3,9 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 /**
- * Finds the exclude rules of an item whose rules below the item's validator
- * runs or skips in another way than Laravel. Each case needs a wildcard field.
+ * Finds the exclude rules of an item for which the item's validator does not
+ * treat the rules below the excluded field as Laravel does. Each case needs a
+ * wildcard field.
  *
  * @internal Implementation detail of `WildcardGroupPasses`.
  */
@@ -85,8 +86,7 @@ final class ExcludeRulesNeedingExpansion
      * Does a wildcard field below the field come before it, such as `meta.*`
      * before `meta`? Laravel runs the rules of `items.*.meta.*` first then. In
      * an item's validator `meta` is no wildcard field, and Laravel runs those
-     * before the wildcard fields. An exclude rule that
-     * {@see ItemRuleCompiler} decides keeps the rule order.
+     * before the wildcard fields.
      *
      * @param  list<string>  $earlier
      */

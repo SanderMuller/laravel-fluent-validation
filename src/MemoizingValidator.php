@@ -131,9 +131,6 @@ class MemoizingValidator extends Validator
     /** @var array<array-key, mixed> the data the values come from */
     private array $inArrayData = [];
 
-    /** @var array<array-key, string> the excluded attributes that go when the loop ends, see {@see removeAttribute()} */
-    private array $attributesToRemove = [];
-
     /**
      * Clear the static parse cache. Used by tests that need a known cache
      * state; the Octane lifecycle is not a caller — workers tolerate the
@@ -418,29 +415,38 @@ class MemoizingValidator extends Validator
         $this->excludeAttributes[$attribute] = $attribute;
     }
 
+    public function passes(): bool
+    {
+        try {
+            return parent::passes();
+        } finally {
+            unset($this->after['removeExcluded']);
+        }
+    }
+
     /**
-     * Removes the attribute after the loop, before the other after hooks.
-     * Laravel up to 13.49 removes an attribute below an excluded one while its
-     * loop runs, so a later rule reads the data without it.
+     * Removes the excluded attributes after the loop, before the other after
+     * hooks. Laravel up to 13.49 removes an attribute below an excluded one
+     * while its loop runs, so a later rule reads the data without it.
      *
      * @param  string  $attribute
      */
     protected function removeAttribute($attribute): void
     {
-        $this->attributesToRemove[$attribute] = $attribute;
-        // The key keeps it one hook, also after a run that threw.
-        $this->after = ['removeAttributes' => $this->removeAttributes(...)] + $this->after;
-    }
-
-    private function removeAttributes(): void
-    {
-        unset($this->after['removeAttributes']);
-
-        foreach ($this->attributesToRemove as $attribute) {
+        if ($this->shouldBeExcluded($attribute)) {
+            $this->after = ['removeExcluded' => $this->removeExcludedAfterLoop(...)] + $this->after;
+        } else {
             parent::removeAttribute($attribute);
         }
+    }
 
-        $this->attributesToRemove = [];
+    private function removeExcludedAfterLoop(): void
+    {
+        foreach (array_keys($this->rules) as $attribute) {
+            if ($this->shouldBeExcluded((string) $attribute)) {
+                parent::removeAttribute((string) $attribute);
+            }
+        }
     }
 
     /**

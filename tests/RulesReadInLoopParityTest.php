@@ -21,7 +21,8 @@ use SanderMuller\FluentValidation\Tests\Fixtures\RemainingRulesProbe;
 // gets the rules that Laravel holds there, also in the optimized validator,
 // which takes fast-checked and excluded attributes out of the loop. The read
 // changes nothing: the data of an excluded attribute still goes. The rules of
-// an excluded attribute, and of those below it, stay until the loop ends.
+// an excluded attribute, and of those below it, stay until the loop ends, see
+// laravelKeepsExcludedChildren() for Laravel up to 13.49.
 // =========================================================================
 
 final class RulesReadingRule implements ValidationRule, ValidatorAwareRule
@@ -327,24 +328,16 @@ function excludedChildrenCases(): array
 }
 
 it('gives a rule in the loop the rules below an excluded field, as Laravel does', function (array $rules, array $data, bool $stopOnFirstFailure): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     RulesReadingRule::$asks = [['items.0.details.message', 'String'], ['items.0.details.level', 'String'], ['items.0.details', 'Array']];
 
     expect(rulesReadingRequestOutcome($rules, $data, $stopOnFirstFailure))->toBe(rulesReadingNativeOutcome($rules, $data, $stopOnFirstFailure));
-})->with(excludedChildrenCases())->with([
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with(excludedChildrenCases())->with([
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);
 
 it('gives a rule in the loop of FluentValidator the rules below an excluded field, as Laravel does', function (array $rules, array $data): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     $rules = array_combine(array_map(strval(...), array_keys($rules)), $rules);
     $data = array_combine(array_map(strval(...), array_keys($data)), $data);
     RulesReadingRule::$asks = [['items.0.details.message', 'String'], ['items.0.details.level', 'String']];
@@ -359,13 +352,9 @@ it('gives a rule in the loop of FluentValidator the rules below an excluded fiel
 
     expect($validator)->toBeInstanceOf(OptimizedValidator::class)
         ->and($outcome)->toBe(['errors' => $native->errors()->toArray(), 'reads' => RulesReadingRule::$reads]);
-})->with(excludedChildrenCases());
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with(excludedChildrenCases());
 
 it('gives a rule in the second run the rules below an excluded field, as Laravel does', function (): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     [$rules, $data] = excludedChildrenCases()['reader between the children'];
     $data['last'] = 'x';
     RulesReadingRule::$asks = [['items.0.details.message', 'String'], ['items.0.details', 'Array']];
@@ -391,7 +380,7 @@ it('gives a rule in the second run the rules below an excluded field, as Laravel
 
     expect($validator)->toBeInstanceOf(OptimizedValidator::class)
         ->and($run($validator))->toBe($run(validator($data, $rules)));
-});
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.');
 
 /**
  * Runs a validator of its own, whose rule reads the rules of the outer validator.
@@ -418,16 +407,12 @@ final class NestedRulesReadingRule implements ValidationRule, ValidatorAwareRule
 }
 
 it('gives a rule that reads the rules from a nested validator the rules of its own loop', function (bool $stopOnFirstFailure): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     [$rules, $data] = excludedChildrenCases()['reader between the children'];
     $rules = ['probe' => ['required', new NestedRulesReadingRule()], ...$rules];
     RulesReadingRule::$asks = [];
 
     expect(rulesReadingRequestOutcome($rules, $data, $stopOnFirstFailure))->toBe(rulesReadingNativeOutcome($rules, $data, $stopOnFirstFailure));
-})->with([
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with([
     'all failures' => [false],
     'stop on first failure' => [true],
 ]);

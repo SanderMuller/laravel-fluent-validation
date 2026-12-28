@@ -121,10 +121,6 @@ it('reports the same errors as native for references inside each()', function (a
 ]);
 
 it('reads a list that an exclude rule removes as native does in an item rule', function (array $rules, array $data): void {
-    if (! laravelKeepsExcludedChildren()) {
-        $this->markTestSkipped('Laravel removes the fields below an excluded field while its loop runs.');
-    }
-
     $rules = stringKeyed($rules);
     $data = stringKeyed($data);
     $native = validator($data, $rules);
@@ -135,7 +131,7 @@ it('reads a list that an exclude rule removes as native does in an item rule', f
     if ($native->errors()->isEmpty()) {
         expect($result->validated())->toBe($native->validated());
     }
-})->with([
+})->skip(fn (): bool => ! laravelKeepsExcludedChildren(), 'Laravel removes the fields below an excluded field while its loop runs.')->with([
     'in_array of the excluded list' => [
         ['off' => 'boolean', 'allowed' => 'exclude_if:off,true|array', 'allowed.*' => 'string', 'items' => 'array', 'items.*.pick' => 'in_array:allowed.*'],
         ['off' => true, 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a'], ['pick' => 'z']]],

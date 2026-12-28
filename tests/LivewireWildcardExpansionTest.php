@@ -198,6 +198,16 @@ it('validates other rules after a validation that threw', function (WildcardOrde
         ->and(wildcardOrderResult($component, 'mode', ['mode' => 'in:off']))->toBe($errors);
 })->with('fluent wildcard components');
 
+it('orders the errors of items that mix arrays and scalars by the data on each version of Laravel', function (WildcardOrderComponent $component): void {
+    $component = clone $component;
+    $component->items = [[1], 'x'];
+
+    expect(wildcardOrderResult($component, rules: ['items.*' => 'integer']))->toBe(['errors' => [
+        'items.0' => ['The items.0 field must be an integer.'],
+        'items.1' => ['The items.1 field must be an integer.'],
+    ]]);
+})->with('fluent wildcard components');
+
 it('gives the result of Laravel for each kind of wildcard rule', function (WildcardOrderComponent $component, Closure $rules): void {
     /** @var array<string, mixed> $wildcardRules */
     $wildcardRules = $rules();

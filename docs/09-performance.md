@@ -79,7 +79,7 @@ Each cache resets when it reaches its size cap. Rules that compare with the curr
 
 ## Form requests validate with RuleSet first
 
-`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order. When it fails, the form request validates again on the full path, so the error messages do not change.
+`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order (up to Laravel 13.49, the order of a list that mixes arrays and other values [can differ](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md)). When it fails, the form request validates again on the full path, so the error messages do not change.
 
 A failing request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
 

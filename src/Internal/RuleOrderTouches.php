@@ -16,17 +16,20 @@ final class RuleOrderTouches
      * in rule order, so a key keeps its first place.
      *
      * @param  array<array-key, mixed>  $node
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
      * @return list<array-key>
      */
-    public static function firstKeys(array $node, RuleOrderPlan $plan): array
+    public static function firstKeys(array $node, array $touches): array
     {
         $first = [];
 
         $count = count($node);
 
-        foreach ($plan->touches as [$segment, $rest, $skipsArray]) {
-            foreach (self::touchedKeys($node, $plan, $segment, $rest, $skipsArray, $first) as $key) {
-                $first[$key] = true;
+        foreach ($touches as [$segment, $rest, $skipsArray]) {
+            foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
+                if (! isset($first[$key]) && self::sets($node[$key], $rest, $skipsArray && self::setsBelow($touches, (string) $key, $rest, $node[$key]))) {
+                    $first[$key] = true;
+                }
             }
 
             if (count($first) === $count) {
@@ -75,27 +78,6 @@ final class RuleOrderTouches
         }
 
         return array_map(strval(...), array_keys($keys));
-    }
-
-    /**
-     * The keys one rule key sets, in the order it sets them.
-     *
-     * @param  array<array-key, mixed>  $node
-     * @param  list<string>  $rest
-     * @param  array<array-key, true>  $placed  the keys an earlier rule key set
-     * @return list<array-key>
-     */
-    private static function touchedKeys(array $node, RuleOrderPlan $plan, string $segment, array $rest, bool $skipsArray, array $placed): array
-    {
-        $keys = [];
-
-        foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
-            if (! isset($placed[$key]) && self::sets($node[$key], $rest, $skipsArray && self::setsBelow($plan->touches, (string) $key, $rest, $node[$key]))) {
-                $keys[] = $key;
-            }
-        }
-
-        return $keys;
     }
 
     /**

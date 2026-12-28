@@ -11,18 +11,28 @@ releases and the steps to adopt them. For the full per-release log, see
 Laravel fixed two results of its validator after 13.49
 ([laravel/framework#63198](https://github.com/laravel/framework/pull/63198) and
 [laravel/framework#63201](https://github.com/laravel/framework/pull/63201)). The
-package gives the new results on each version of Laravel that it supports, so on
-an older version these results differ from Laravel's own validator.
+validators of the package give the new results on each version of Laravel that it
+supports, so on an older version these results differ from Laravel's own
+validator.
 
 - A rule can read a field below an excluded field in each rule order. Before,
   the field was gone when its own rule came first. With `address` excluded,
   `billing` with `required_with:address.street` can now fail, where it passed
   when the rule of `address.street` came before it. `validated()` still leaves
   out the excluded field and the fields below it.
-- For a rule key that ends in `*`, such as `items.*`, the errors, the custom
-  rules and the keys of `validated()` follow the order of the data. Before, the
-  items that hold a non-empty array came after the others. With
-  `stopOnFirstFailure`, the first error can be of another item.
+- For a rule key that ends in `*`, such as `items.*`, or has a `*` in a part of a
+  name, the errors, the custom rules and the keys of `validated()` follow the
+  order of the data. Before, the items that hold a non-empty array came after the
+  others. With `stopOnFirstFailure`, the first error can be of another item.
+
+Some results can still follow the installed version of Laravel:
+
+- The fields below an excluded field, when Laravel or the application makes the
+  validator: in Livewire components, with `Validator::make()`, and with a
+  validator class from `Validator::resolver()`.
+- The order of the data, when Laravel expands the wildcard: for `RuleSet`, the
+  errors of a list inside one item, such as `items.*.tags.*`, and rule keys next
+  to a key with an escaped dot.
 
 ## Upgrading to 1.57 from 1.56
 

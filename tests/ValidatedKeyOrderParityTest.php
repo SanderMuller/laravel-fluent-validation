@@ -11,7 +11,8 @@ use SanderMuller\FluentValidation\RuleSet;
 // follows the rules, not the input. A fluent form request gives the same keys
 // in the same order. RuleSet does too, except for the fields inside an item
 // and the items of a list whose first rule key names a field, see
-// KnownDifferencesTest.
+// KnownDifferencesTest. The names of the cases that Laravel up to 13.49 orders
+// in another way start with `mixed`.
 // =========================================================================
 
 /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
@@ -24,6 +25,7 @@ function validatedKeyOrderCases(): array
         'mixed items under an array rule' => [['items' => 'array', 'items.*' => 'nullable'], ['items' => [[1], 'x']]],
         'mixed items under a list rule' => [['items' => 'list', 'items.*' => 'nullable'], ['items' => [[1], 'x']]],
         'mixed items under a second wildcard' => [['items.*.tags.*' => 'nullable'], ['items' => [['tags' => [[1]]], ['tags' => ['b']]]]],
+        'tags in one item only' => [['items.*.tags.*' => 'string', 'items.*.a' => 'integer'], ['items' => [['a' => 1], ['tags' => ['x'], 'a' => 2]]]],
         'mixed tags in one item' => [['items.*.tags.*' => 'nullable'], ['items' => [['tags' => [[1], 'a']]]]],
         'a skipped array before a later field' => [['o.r' => 'nullable|array', 'o.r.*' => 'required', 'flag' => 'nullable'], ['flag' => 0, 'o' => ['r' => [[true]]]]],
         'an array that nothing below sets' => [['r' => 'array', 'r.*.l.*.a' => 'nullable', 'flag' => 'nullable'], ['flag' => 1, 'r' => [[true]]]],

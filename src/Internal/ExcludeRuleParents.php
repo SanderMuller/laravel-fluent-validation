@@ -3,8 +3,8 @@
 namespace SanderMuller\FluentValidation\Internal;
 
 /**
- * Finds the excluded attributes whose rules, or the rules below them, another
- * rule reads.
+ * Leaves out the excluded attributes whose rules, or the rules below them,
+ * another rule reads.
  *
  * @internal Implementation detail of the exclude pre-evaluation.
  */

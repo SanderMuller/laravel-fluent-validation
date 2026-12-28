@@ -5,18 +5,17 @@ namespace SanderMuller\FluentValidation\Internal;
 use Illuminate\Support\Arr;
 
 /**
- * The order in which Laravel expands the attributes of one wildcard rule key:
- * the order of the data. Laravel up to 13.49 lists the items that hold a
- * non-empty array after the others for a key that ends in `*`. The package
- * gives the order of the data on each version.
+ * The order of the data, in which Laravel expands the attributes of one
+ * wildcard rule key. Laravel up to 13.49 lists the attributes that hold a
+ * non-empty array after the others for a key that ends in `*` or has a `*` in
+ * a part of a name. The package keeps the order of the data where it expands
+ * the key itself.
  *
  * @internal Implementation detail of `RuleSet`.
  */
 final class DataOrder
 {
     /**
-     * Sorts a list by its attributes, in the order of the data.
-     *
      * @template TValue
      *
      * @param  array<string, TValue>  $byAttribute

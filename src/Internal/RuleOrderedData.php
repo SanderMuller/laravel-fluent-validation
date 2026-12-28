@@ -119,7 +119,7 @@ final class RuleOrderedData
             return $node;
         }
 
-        $keys = $plan->keys ?? RuleOrderTouches::firstKeys($node, $plan);
+        $keys = $plan->keys ?? RuleOrderTouches::firstKeys($node, $plan->touches);
 
         if (self::inOrder($node, $keys)) {
             return self::orderChildren($node, $plan, $changed);

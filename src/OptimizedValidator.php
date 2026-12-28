@@ -325,9 +325,8 @@ class OptimizedValidator extends MemoizingValidator
 
     /**
      * Restores the fast-checked rules in their original order, so validated()
-     * returns their data in rule order. Excluded rules are intentionally NOT
-     * restored, nor are the rules and the data below a path Laravel excluded,
-     * which Laravel removes after its loop.
+     * returns their data in rule order. Those at or below a path that Laravel
+     * excluded stay out, and their data goes, as Laravel does after its loop.
      *
      * @param  array<string, mixed>  $removedRules
      * @param  array<array-key, mixed>  $originalRules
@@ -373,8 +372,8 @@ class OptimizedValidator extends MemoizingValidator
     }
 
     /**
-     * Laravel runs the after hooks inside its passes(), so a hook that runs
-     * first restores the fast-checked rules for validated() and safe() in the
+     * Laravel runs the after hooks inside its passes(), so a hook before those
+     * restores the fast-checked rules for validated() and safe() in the
      * hooks. Laravel removes the data of the excluded attributes after its
      * loop and before the after hooks, so that data goes in the same hook.
      *

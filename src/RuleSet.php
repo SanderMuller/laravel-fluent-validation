@@ -704,7 +704,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             }
 
             /** @var array<string, mixed> */
-            return $this->withOptions(Validator::make($data, $laravelRules, $messages, $attributes))->validate();
+            return $this->withOptions(TopLevelValidation::validator($data, $laravelRules, $messages, $attributes))->validate();
         }
 
         // Decided before a rule runs, so that a closure or database rule does not run again in the expanded validator.

@@ -101,7 +101,7 @@ final readonly class ItemValidator
                 }
 
                 if ($fastPass) {
-                    $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $plan->excludedBooleanRules, $dispatchValue, $laravelRulesByDispatch);
+                    $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $effectiveRules, $plan, $itemData, $dispatchValue, $laravelRulesByDispatch);
 
                     if ($reducedSlowRules === []) {
                         continue;
@@ -118,7 +118,7 @@ final readonly class ItemValidator
             }
 
             $laravelRules = ($plan->laravelFields)($effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $itemData);
-            $effectiveRules = $this->rulesForLaravel($laravelRules, $effectiveRules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $plan->excludedBooleanRules, $dispatchValue, $laravelRulesByDispatch);
+            $effectiveRules = $this->rulesForLaravel($laravelRules, $effectiveRules, $plan, $itemData, $dispatchValue, $laravelRulesByDispatch);
             $failed = $validators->validate($effectiveRules, $itemData, $index, $names, $excludedFields);
 
             if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
@@ -136,50 +136,41 @@ final readonly class ItemValidator
      *
      * @param  array<string, mixed>  $rules  the reduced rules that Laravel must run
      * @param  array<string, mixed>  $reducedRules  all reduced rules for the item, without the excluded fields
-     * @param  array<string, mixed>  $itemRules
      * @param  array<string, mixed>  $itemData
-     * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
-     * @param  array<string, string>  $itemMessages
-     * @param  array<string, true>  $siblingFields
-     * @param  array<string, list<string>>  $excludedBooleanRules  {@see ItemRuleCompiler::excludedBooleanRules()}
      * @param  array<string, array<string, mixed>>  $byDispatch
      * @return array<string, mixed>
      */
-    private function rulesForLaravel(array $rules, array $reducedRules, array $itemRules, array $itemData, array $conditionalFields, array $itemMessages, array $siblingFields, array $excludedBooleanRules, ?string $dispatchValue, array &$byDispatch): array
+    private function rulesForLaravel(array $rules, array $reducedRules, ItemRulePlan $plan, array $itemData, ?string $dispatchValue, array &$byDispatch): array
     {
-        if (array_intersect_key($rules, $siblingFields) !== []) {
-            $rules = $this->withActiveConditionals($rules, $itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, $dispatchValue, $byDispatch);
+        if (array_intersect_key($rules, $plan->siblingFields) !== []) {
+            $rules = $this->withActiveConditionals($rules, $plan, $itemData, $dispatchValue, $byDispatch);
         }
 
-        // Laravel removes an excluded field, and the fields below it, only after
-        // its rule loop, so a rule that reads one still sees its `boolean` rule.
+        // The validator removes an excluded field, and the fields below it, only
+        // after its loop, so a rule that reads one still sees its `boolean` rule.
         // A kept field that passed its fast check is not in the rules either,
         // but is not excluded.
-        return $rules === [] ? [] : $rules + array_diff_key($excludedBooleanRules, $reducedRules);
+        return $rules === [] ? [] : $rules + array_diff_key($plan->excludedBooleanRules, $reducedRules);
     }
 
     /**
      * @param  array<string, mixed>  $rules
-     * @param  array<string, mixed>  $itemRules
      * @param  array<string, mixed>  $itemData
-     * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
-     * @param  array<string, string>  $itemMessages
-     * @param  array<string, true>  $siblingFields
      * @param  array<string, array<string, mixed>>  $byDispatch
      * @return array<string, mixed>
      */
-    private function withActiveConditionals(array $rules, array $itemRules, array $itemData, array $conditionalFields, array $itemMessages, array $siblingFields, ?string $dispatchValue, array &$byDispatch): array
+    private function withActiveConditionals(array $rules, ItemRulePlan $plan, array $itemData, ?string $dispatchValue, array &$byDispatch): array
     {
         $laravelRules = $dispatchValue !== null && isset($byDispatch[$dispatchValue])
             ? $byDispatch[$dispatchValue]
-            : $this->compiler->reduceRulesForItem($itemRules, $itemData, $conditionalFields, $itemMessages, $siblingFields, keepActiveConditionals: true);
+            : $this->compiler->reduceRulesForItem($plan->itemRules, $itemData, $plan->conditionalFields, $plan->itemMessages, $plan->siblingFields, keepActiveConditionals: true);
 
         if ($dispatchValue !== null) {
             $byDispatch[$dispatchValue] = $laravelRules;
         }
 
         // Laravel reads a dependency's rules too: `boolean` makes required_if:flag,true match '1'.
-        $restored = array_intersect_key($laravelRules, $rules, $siblingFields);
+        $restored = array_intersect_key($laravelRules, $rules, $plan->siblingFields);
         $dependencies = array_fill_keys([...PresenceConditionalReducer::dependencies($restored), ...ValueConditionalReducer::dependencies($restored)], true);
 
         return array_intersect_key($laravelRules, $rules + $dependencies);
