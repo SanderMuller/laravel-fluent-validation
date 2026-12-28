@@ -47,7 +47,7 @@ final class FluentRulesTester
 {
     private const UNAUTHORIZED_ERROR_KEY = '_authorization';
 
-    /** @var array<string, mixed>|null */
+    /** @var array<array-key, mixed>|null */
     private ?array $data = null;
 
     private ?Validated $result = null;
@@ -91,7 +91,7 @@ final class FluentRulesTester
     /**
      * @api
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     public function with(array $data): self
     {
@@ -345,7 +345,8 @@ final class FluentRulesTester
             "Expected validation to fail only for [{$field}] but it passed.",
         );
 
-        $keys = $result->errors()->keys();
+        // PHP stores a key such as '1' as an integer.
+        $keys = array_map(strval(...), $result->errors()->keys());
 
         Assert::assertSame(
             [$field],
@@ -429,7 +430,7 @@ final class FluentRulesTester
 
         $needle = $prefix . '.';
         foreach ($result->errors()->keys() as $key) {
-            if (str_starts_with($key, $needle)) {
+            if (str_starts_with((string) $key, $needle)) {
                 return $this;
             }
         }
@@ -518,7 +519,7 @@ final class FluentRulesTester
         return $this->result = $this->run($this->data ?? []);
     }
 
-    /** @param  array<string, mixed>  $data */
+    /** @param  array<array-key, mixed>  $data */
     private function run(array $data): Validated
     {
         if ($this->target instanceof RuleSet) {
@@ -566,7 +567,7 @@ final class FluentRulesTester
      * Internals shift subtly across Laravel majors; CI matrix exercises it.
      *
      * @param  class-string<FormRequest>  $class
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function runFormRequest(string $class, array $data): Validated
     {
@@ -645,7 +646,7 @@ final class FluentRulesTester
 
     /**
      * @param  class-string<FluentValidator>  $class
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function runFluentValidator(string $class, array $data): Validated
     {
@@ -670,7 +671,7 @@ final class FluentRulesTester
      * `$this->target` is a `class-string<\Livewire\Component>` at this point.
      * Asserted at runtime to satisfy PHPStan without inline `@var` overrides.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function runLivewire(array $data): Validated
     {

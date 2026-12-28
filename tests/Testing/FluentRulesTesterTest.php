@@ -429,3 +429,28 @@ it('raises LogicException when failsWith() is called before with()', function ()
         ])->failsWith('email');
     })->toThrow(LogicException::class);
 });
+
+// =========================================================================
+// Integer keys — PHP stores the key '1' as an integer
+// =========================================================================
+
+it('takes a list as the data', function (): void {
+    $tester = FluentRulesTester::for(['*.qty' => FluentRule::integer()->required()]);
+
+    $tester->with([['qty' => 1], ['qty' => 2]])->passes();
+    $tester->with([['qty' => 1], []])->failsOnly('1.qty', 'required');
+});
+
+it('failsOnly passes for a field with an integer key', function (): void {
+    FluentRulesTester::for(['*' => FluentRule::string()])
+        ->with(['Ada', 5])
+        ->failsOnly('1', 'string');
+});
+
+it('failsWithAny raises an AssertionFailedError when an error has an integer key', function (): void {
+    expect(static function (): void {
+        FluentRulesTester::for(['*' => FluentRule::string()])
+            ->with(['Ada', 5])
+            ->failsWithAny('name');
+    })->toThrow(AssertionFailedError::class, 'Got errors on: [1].');
+});
