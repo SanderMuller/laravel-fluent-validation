@@ -42,6 +42,18 @@ it('fails via toFailOn with a snake_case rule key', function (): void {
     ])->toFailOn(['name' => 'Jo'], 'name', 'min');
 });
 
+it('takes a list as the data', function (): void {
+    expect(['*.qty' => FluentRule::integer()->required()])
+        ->toPassWith([['qty' => 1], ['qty' => 2]])
+        ->toFailOn([['qty' => 1], []], '1.qty', 'required');
+});
+
+it('takes rules with integer keys', function (): void {
+    expect([FluentRule::string()->required(), FluentRule::integer()->required()])
+        ->toPassWith(['Ada', 36])
+        ->toFailOn(['Ada'], '1', 'required');
+});
+
 // =========================================================================
 // toBeFluentRuleOf — type assertion on the chain head
 // =========================================================================

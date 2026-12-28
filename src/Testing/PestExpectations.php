@@ -35,36 +35,21 @@ if (! class_exists(Expectation::class)) {
 }
 
 /**
- * Re-key an array as `array<string, mixed>`, throwing on int keys. Used by
- * the narrowers below to satisfy FluentRulesTester's stricter PHPStan types
- * without weakening the public API.
- *
- * @param  array<array-key, mixed>  $array
- * @return array<string, mixed>
+ * @return class-string<FormRequest>|class-string<FluentValidator>|RuleSet|ValidationRule
  */
-$assertStringKeyed = static function (array $array, string $context): array {
-    $stringKeyed = [];
-    foreach ($array as $key => $value) {
-        if (! is_string($key)) {
-            throw new InvalidArgumentException("{$context} must be keyed by strings.");
-        }
-
-        $stringKeyed[$key] = $value;
-    }
-
-    return $stringKeyed;
-};
-
-/**
- * @return array<string, mixed>|class-string<FormRequest>|class-string<FluentValidator>|RuleSet|ValidationRule
- */
-$narrowTarget = static function (mixed $value) use ($assertStringKeyed): array|string|RuleSet|ValidationRule {
+$narrowTarget = static function (mixed $value): string|RuleSet|ValidationRule {
     if ($value instanceof RuleSet || $value instanceof ValidationRule) {
         return $value;
     }
 
     if (is_array($value)) {
-        return $assertStringKeyed($value, 'Rule arrays passed to expect()');
+        $ruleSet = RuleSet::make();
+
+        foreach ($value as $field => $rule) {
+            $ruleSet->field((string) $field, $rule);
+        }
+
+        return $ruleSet;
     }
 
     if (is_string($value) && (is_subclass_of($value, FormRequest::class) || is_subclass_of($value, FluentValidator::class))) {
@@ -75,22 +60,16 @@ $narrowTarget = static function (mixed $value) use ($assertStringKeyed): array|s
 };
 
 /**
- * @param  array<array-key, mixed>  $data
- * @return array<string, mixed>
- */
-$narrowData = static fn (array $data): array => $assertStringKeyed($data, 'Validation data');
-
-/**
  * Assert the expectation value (rules, RuleSet, FluentRule, FormRequest
  * class-string, or FluentValidator class-string) passes validation against
  * the given data.
  */
 expect()->extend(
     'toPassWith',
-    function (array $data) use ($narrowTarget, $narrowData): Expectation {
+    function (array $data) use ($narrowTarget): Expectation {
         /** @var Expectation<mixed> $this */
         FluentRulesTester::for($narrowTarget($this->value))
-            ->with($narrowData($data))
+            ->with($data)
             ->passes();
 
         return $this;
@@ -103,10 +82,10 @@ expect()->extend(
  */
 expect()->extend(
     'toFailOn',
-    function (array $data, string $field, ?string $rule = null) use ($narrowTarget, $narrowData): Expectation {
+    function (array $data, string $field, ?string $rule = null) use ($narrowTarget): Expectation {
         /** @var Expectation<mixed> $this */
         FluentRulesTester::for($narrowTarget($this->value))
-            ->with($narrowData($data))
+            ->with($data)
             ->failsWith($field, $rule);
 
         return $this;
