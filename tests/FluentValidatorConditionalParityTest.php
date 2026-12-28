@@ -352,6 +352,20 @@ it('keeps the per-item path when the item validator runs the rules around an exc
     'two wildcard fields' => ['parts.*.size', 'parts.*'],
 ]);
 
+it('runs a wildcard rule before the exclude rule of a field above a boolean field as Laravel does', function (): void {
+    assertEntryPointParity(
+        [
+            'items' => 'array',
+            'items.*.type' => 'required|string',
+            'items.*.a.b.*' => 'integer',
+            'items.*.a' => 'exclude_if:items.*.type,x|array',
+            'items.*.a.b' => 'boolean',
+        ],
+        ['items' => [['type' => 'x', 'a' => ['b' => ['bad']]]]],
+        passes: false,
+    );
+});
+
 it('keeps the per-item path for an exclude_if listed after a wildcard field below it, which the item validator does not run', function (): void {
     expect(ExcludeRulesNeedingExpansion::existIn(['meta.*' => 'integer', 'meta' => 'exclude_if:type,bag|array']))->toBeFalse();
 });

@@ -18,7 +18,8 @@ use SanderMuller\FluentValidation\Internal\LocalArrayCandidates;
 
 /**
  * Validator subclass that memoizes string-rule parsing. Behaviour-identical
- * to {@see Validator} — pass/fail, messages, and order are byte-identical.
+ * to {@see Validator} — pass/fail, messages, and order are byte-identical,
+ * but on Laravel up to 13.49, see {@see removeAttribute()}.
  *
  * `ValidationRuleParser::parse('max:255')` → `['Max', ['255']]` is a pure,
  * context-free function of the rule string, but vanilla recomputes it

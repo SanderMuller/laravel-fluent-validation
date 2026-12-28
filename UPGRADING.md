@@ -31,8 +31,8 @@ Some results can still follow the installed version of Laravel:
   validator: in Livewire components, with `Validator::make()`, and with a
   validator class from `Validator::resolver()`.
 - The order of the data, when Laravel expands the wildcard: for `RuleSet`, the
-  errors of a list inside one item, such as `items.*.tags.*`, and rule keys next
-  to a key with an escaped dot.
+  errors and custom rules of a list inside one item, such as `items.*.tags.*`, and
+  rule keys next to a key with an escaped dot.
 
 ## Upgrading to 1.57 from 1.56
 
