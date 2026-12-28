@@ -2253,6 +2253,13 @@ it('check() accepts a Request and calls all() internally', function (): void {
         ->and($result->validated())->toHaveKey('name', 'Jane');
 });
 
+it('reads the query and the JSON body of a Request', function (Request $request): void {
+    expect(RuleSet::from(['name' => 'required|string'])->validate($request))->toBe(['name' => 'John']);
+})->with([
+    'query' => fn (): Request => Request::create('/test?name=John'),
+    'JSON body' => fn (): Request => Request::create('/test', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"name":"John"}'),
+]);
+
 it('validate(Request) throws ValidationException on failure', function (): void {
     $request = Request::create('/test', 'POST', ['name' => '']);
 
