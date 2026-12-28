@@ -18,7 +18,7 @@ final class NumberBoundsCheck
      * @param  int|string  $parent  PHP stores a numeric segment as an int key
      * @param  array<array-key, array{bool, int|float, int|float}>  $bounds  {@see SizeFastPath::numberBounds()}
      * @param  array<array-key, Closure(mixed): bool>  $valueChecks
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     public static function eachItem(int|string $parent, array $bounds, array $valueChecks): Closure
     {

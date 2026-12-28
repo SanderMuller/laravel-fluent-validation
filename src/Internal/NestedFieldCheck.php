@@ -22,7 +22,7 @@ final class NestedFieldCheck
      * and a dotted path below the row.
      *
      * @param  array<string, mixed>  $itemRules
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @return (Closure(array<array-key, mixed>): bool)|null
      */
     public static function for(string $parent, string $child, string $rule, array $itemRules): ?Closure
     {
@@ -59,9 +59,9 @@ final class NestedFieldCheck
     }
 
     /**
-     * @param  Closure(mixed, array<string, mixed>): bool  $check
+     * @param  Closure(mixed, array<array-key, mixed>): bool  $check
      * @param  bool  $readsRow  whether the check reads the named fields from the row or from the item
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     private static function eachRow(string $parent, string $child, Closure $check, bool $readsRow): Closure
     {
@@ -89,7 +89,7 @@ final class NestedFieldCheck
      * becomes, so each outcome has a check of its own.
      *
      * @param  array<string, mixed>  $rowRules  the rules of the named fields
-     * @return (Closure(mixed, array<string, mixed>): bool)|null
+     * @return (Closure(mixed, array<array-key, mixed>): bool)|null
      */
     private static function rowCheck(string $rule, string $child, array $rowRules): ?Closure
     {
@@ -141,7 +141,7 @@ final class NestedFieldCheck
 
     /**
      * @param  string|null  $child  the name that `confirmed` adds `_confirmation` to
-     * @return (Closure(mixed, array<string, mixed>): bool)|null
+     * @return (Closure(mixed, array<array-key, mixed>): bool)|null
      */
     private static function compile(string $rule, ?string $child): ?Closure
     {

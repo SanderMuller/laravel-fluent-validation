@@ -22,7 +22,7 @@ use SanderMuller\FluentValidation\FastCheck\Shared\LaravelEmptiness;
 final class PresenceConditionalCompiler
 {
     /**
-     * @return Closure(mixed, array<string, mixed>): bool|null
+     * @return Closure(mixed, array<array-key, mixed>): bool|null
      */
     public static function compile(string $ruleString): ?Closure
     {
@@ -60,7 +60,7 @@ final class PresenceConditionalCompiler
 
         $stripped = implode('|', $remaining);
 
-        /** @var ?Closure(mixed, array<string, mixed>): bool $checkRest */
+        /** @var ?Closure(mixed, array<array-key, mixed>): bool $checkRest */
         $checkRest = $stripped === ''
             ? static fn (mixed $_value, array $_item): bool => true
             : ItemAwareBranchBuilder::build($stripped);

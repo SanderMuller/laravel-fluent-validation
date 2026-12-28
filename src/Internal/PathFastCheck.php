@@ -47,8 +47,8 @@ final class PathFastCheck
     /**
      * @param  list<string>  $path
      * @param  (Closure(mixed): bool)|null  $valueCheck
-     * @param  (Closure(mixed, array<string, mixed>): bool)|null  $itemAwareCheck
-     * @return Closure(array<string, mixed>): bool
+     * @param  (Closure(mixed, array<array-key, mixed>): bool)|null  $itemAwareCheck
+     * @return Closure(array<array-key, mixed>): bool
      */
     public static function build(array $path, ?Closure $valueCheck, ?Closure $itemAwareCheck): Closure
     {
@@ -69,7 +69,7 @@ final class PathFastCheck
      *
      * @param  int|string  $parent  PHP stores a numeric segment as an int key
      * @param  array<array-key, Closure(mixed): bool>  $valueChecks  per field of the parent
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     public static function fieldsOf(int|string $parent, array $valueChecks): Closure
     {
@@ -92,7 +92,7 @@ final class PathFastCheck
      * fast check. Laravel makes an attribute only of a value that exists, so
      * `sometimes` adds nothing.
      *
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @return (Closure(array<array-key, mixed>): bool)|null
      */
     public static function eachValue(string $field, string $rule): ?Closure
     {
@@ -123,7 +123,7 @@ final class PathFastCheck
      *
      * @param  Closure(mixed): bool  $valueCheck
      * @param  bool  $isOptional  whether an element without a plain `$child` passes, as with `sometimes`
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     public static function eachItem(string $parent, string $child, Closure $valueCheck, bool $isOptional = false): Closure
     {
@@ -162,7 +162,7 @@ final class PathFastCheck
      *
      * @param  int|string  $parent  PHP stores a numeric segment as an int key
      * @param  array<array-key, Closure(mixed): bool>  $valueChecks  per field of the item
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     public static function eachItemAll(int|string $parent, array $valueChecks): Closure
     {
@@ -199,7 +199,7 @@ final class PathFastCheck
     /**
      * @param  list<string>  $path
      * @param  Closure(mixed): bool  $valueCheck
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     private static function eachItemPath(string $parent, array $path, Closure $valueCheck): Closure
     {

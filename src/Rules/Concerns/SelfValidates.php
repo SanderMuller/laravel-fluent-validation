@@ -38,7 +38,7 @@ trait SelfValidates
 
     private ?\Illuminate\Validation\Validator $fastChecksFor = null;
 
-    /** @var array{factoryReplaceable?: bool, implicit?: bool, implicitWhenAbsent?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<string, mixed>): bool)|false} */
+    /** @var array{factoryReplaceable?: bool, implicit?: bool, implicitWhenAbsent?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<array-key, mixed>): bool)|false} */
     private array $fastChecks = [];
 
     /** @var list<string> */

@@ -28,7 +28,7 @@ final readonly class ValidationRules
      *
      * @param  array<string, mixed>  $flat
      * @param  array<string, mixed>  $compiled  the flat rules, compiled
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     public static function of(array $flat, array $compiled, array $data): self
     {

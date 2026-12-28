@@ -30,10 +30,10 @@ final class FullPathValidator
      * does not act as the validator of the factory.
      *
      * @param  array<string, mixed>  $flatRules
-     * @param  Closure(array<string, mixed>, array<string, mixed>): PreparedRules  $prepare  prepares the flat rules for the data
+     * @param  Closure(array<array-key, mixed>, array<string, mixed>): PreparedRules  $prepare  prepares the flat rules for the data
      * @param  ConditionResults  $conditions  the results of `Rule::when()` for the data
      * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()` for the data
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  TopLevelResult|null  $topLevel  the result of the rules without a wildcard, when the engine started the validation, see {@see ContinuedValidator}
@@ -62,7 +62,7 @@ final class FullPathValidator
     /**
      * @param  Validator  $base  the validator of the factory to copy the setup of
      * @param  list<array-key>  $ruleKeys
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */

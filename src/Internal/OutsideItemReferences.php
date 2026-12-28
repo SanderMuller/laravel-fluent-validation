@@ -46,7 +46,7 @@ final class OutsideItemReferences
 
     /**
      * @param  array<string, mixed>  $groupRules  the group's rules before the per-item rewrite
-     * @param  array<string, mixed>  $data  the data under validation
+     * @param  array<array-key, mixed>  $data  the data under validation
      * @param  array<string, mixed>  $topRules  compiled
      */
     public static function exist(array $groupRules, string $parent, array $data, array $topRules = []): bool
@@ -90,7 +90,7 @@ final class OutsideItemReferences
      * cannot see.
      *
      * @param  array<string, mixed>  $itemRule
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     public static function fromItemRule(array $itemRule, array $data): bool
     {
@@ -99,7 +99,7 @@ final class OutsideItemReferences
 
     /**
      * @param  array<string, mixed>  $groupRules
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<array-key, mixed>  $items  the items whose fields the per-item validator reads
      * @param  list<string>  $ruleKeys  the group's rule keys, relative to the item
      */
@@ -166,7 +166,7 @@ final class OutsideItemReferences
      * Does a date rule read the name of an item field as a date, with or
      * without the prefix?
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private static function becomesDate(string $name, string $field, string $prefix, array $data): bool
     {
@@ -234,7 +234,7 @@ final class OutsideItemReferences
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<array-key, mixed>  $items
      * @param  list<string>  $itemNames
      */
@@ -263,7 +263,7 @@ final class OutsideItemReferences
      * Does a path that Laravel resolves with the keys of the data parse as a
      * date, such as `x.now.from` for `x.*.from`?
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private static function resolvedPathParsesAsDate(string $field, array $data): bool
     {

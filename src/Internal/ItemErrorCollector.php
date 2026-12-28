@@ -18,7 +18,7 @@ final readonly class ItemErrorCollector
     public function __construct(private bool $needsErrors = true) {}
 
     /**
-     * @param iterable<Closure(array<string, mixed>): bool> $fastChecks
+     * @param iterable<Closure(array<array-key, mixed>): bool> $fastChecks
      * @param  array<string, mixed>  $itemData
      */
     public function passesAllFastChecks(iterable $fastChecks, array $itemData): bool
@@ -37,10 +37,10 @@ final readonly class ItemErrorCollector
      * {@see ItemRuleCompiler::passChecks()} gives the fields of the checks
      * it replaced that fail.
      *
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $fastChecks
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $fastChecks
      * @param  array<string, mixed>  $itemData
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $merged
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $replaced
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $merged
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $replaced
      * @return list<array-key>
      */
     public static function failedFields(array $fastChecks, array $itemData, array $merged, array $replaced): array

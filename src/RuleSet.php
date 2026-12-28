@@ -456,7 +456,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *
      * @internal Used by {@see FluentValidator} and {@see HasFluentRules}.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>|null  $flatRules  Pre-computed flatten() result
      */
     public function prepareForImplicitAttributes(array $data, ?array $flatRules = null): PreparedRules
@@ -555,7 +555,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         return $this->validateWith($data, $normalized, $messages, $attributes, $this->validationRules($normalized));
     }
 
-    /** @param  array<string, mixed>  $data */
+    /** @param  array<array-key, mixed>  $data */
     private function validationRules(array $data): ValidationRules
     {
         $flat = $this->flatten();
@@ -565,7 +565,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
     /**
      * @param  array<array-key, mixed>|Request  $input
-     * @param  array<string, mixed>  $data  the input as an array
+     * @param  array<array-key, mixed>  $data  the input as an array
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @return TValidated
@@ -602,24 +602,17 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * through `->all()` here keeps the unsafe-input read scoped to the
      * package boundary, so callers can use `RuleSet::validate($request)`
      * without tripping static-analysis rules against `$request->all()`.
-     * A plain array goes through the same loop, so callers can pass an
-     * array with int keys while the rest of the package keeps string keys.
      *
      * @param  array<array-key, mixed>|Request  $data
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function normalizeInput(array|Request $data): array
     {
-        $normalized = [];
-        foreach ($data instanceof Request ? $data->all() : $data as $key => $value) {
-            $normalized[(string) $key] = $value;
-        }
-
-        return $normalized;
+        return $data instanceof Request ? $data->all() : $data;
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @return array<array-key, mixed>
@@ -646,10 +639,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * Laravel's form request adds the errors of unknown fields with an after
      * hook, so they come after the errors of the rules, see {@see UnknownFields}.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      *
      * @throws ValidationException
      */
@@ -669,10 +662,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      *
      * @throws ValidationException
      */
@@ -747,7 +740,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * validated data, and builds the rules of the full path when code reads
      * them, see {@see PrevalidatedValidator}.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  ValidationRules  $rules  the rules of the validation, with the results of the closures that ran in it
@@ -800,7 +793,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
     /**
      * Validate the expanded rules in one validator.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  TopLevelResult|null  $topLevel  {@see FullPathValidator::validate()}
@@ -824,7 +817,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * A validator of the factory with the expanded rules. Only the class of a
      * custom resolver needs it: it can have rules that a copy does not have.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @param  array<string, mixed>  $flatRules
@@ -863,7 +856,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      * @internal Used by {@see prepare()}, {@see validate()}, and the
      *     compile pipeline. Not covered by the package's BC promise.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>|null  $flatRules  Pre-computed flatten() result
      * @return array{0: array<string, mixed>, 1: array<string, list<string>>}
      */

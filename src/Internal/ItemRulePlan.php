@@ -39,13 +39,13 @@ final class ItemRulePlan
     /** @var array<string, self> */
     private static array $plans = [];
 
-    /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> */
+    /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}> */
     private array $byDispatch = [];
 
-    /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> */
+    /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}> */
     private array $byShape = [];
 
-    /** @var (Closure(array<string, mixed>): bool)|null */
+    /** @var (Closure(array<array-key, mixed>): bool)|null */
     private ?Closure $passAll = null;
 
     /** Is the plan kept for the next call? */
@@ -56,9 +56,9 @@ final class ItemRulePlan
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
      * @param  array<string, true>  $siblingFields  the fields with a presence or value conditional
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $passChecks  {@see ItemRuleCompiler::passChecks()}
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $passChecks  {@see ItemRuleCompiler::passChecks()}
      * @param  array<string, mixed>  $slowRules
-     * @param  Closure(array<string, mixed>, array<array-key, Closure(array<string, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>  $laravelFields
+     * @param  Closure(array<string, mixed>, array<array-key, Closure(array<array-key, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>  $laravelFields
      * @param  array<string, list<string>>  $rulesBelow  {@see ItemRuleCompiler::rulesBelow()}
      * @param  array<string, list<string>>  $excludedBooleanRules  {@see ItemRuleCompiler::excludedBooleanRules()}
      */
@@ -109,7 +109,7 @@ final class ItemRulePlan
      * with this dispatch value.
      *
      * @param  array<string, mixed>  $itemData  an item with this dispatch value
-     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}
+     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}
      */
     public function forDispatch(string $value, array $itemData): array
     {
@@ -135,7 +135,7 @@ final class ItemRulePlan
     /**
      * Does an item pass every check of {@see $passChecks}?
      *
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     public function passAll(): Closure
     {
@@ -149,7 +149,7 @@ final class ItemRulePlan
      *
      * @param  array<string, mixed>  $rules
      * @param  string|null  $key  their {@see ItemRuleCompiler::ruleCacheKey()}
-     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}
+     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}
      */
     public function reduced(array $rules, ?string $key = null): array
     {
@@ -168,7 +168,7 @@ final class ItemRulePlan
 
     /**
      * @param  array<string, mixed>  $rules
-     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}
+     * @return array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}
      */
     private function withChecks(array $rules): array
     {
@@ -184,8 +184,8 @@ final class ItemRulePlan
      * A plan for one call does not repay the extra arrays and closures.
      *
      * @param  array<string, mixed>  $rules
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $checks
-     * @return Closure(array<string, mixed>): bool
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $checks
+     * @return Closure(array<array-key, mixed>): bool
      */
     private function passAllOf(array $rules, array $checks): Closure
     {
@@ -238,8 +238,8 @@ final class ItemRulePlan
 
     /**
      * @param  array<array-key, Closure(mixed): bool>  $valueChecks  per field
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $checks
-     * @return Closure(array<string, mixed>): bool
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $checks
+     * @return Closure(array<array-key, mixed>): bool
      */
     private function allPass(array $valueChecks, array $checks): Closure
     {
@@ -372,9 +372,9 @@ final class ItemRulePlan
      * rule can read any field, all rules go.
      *
      * @param  array<string, mixed>  $itemRules
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $fieldChecks
-     * @param  array<array-key, Closure(array<string, mixed>): bool>  $passChecks
-     * @return Closure(array<string, mixed>, array<array-key, Closure(array<string, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $fieldChecks
+     * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $passChecks
+     * @return Closure(array<string, mixed>, array<array-key, Closure(array<array-key, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>
      */
     private static function laravelFieldFilter(bool $isScalar, array $itemRules, array $fieldChecks, array $passChecks): Closure
     {

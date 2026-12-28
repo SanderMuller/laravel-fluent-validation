@@ -26,7 +26,7 @@ final class ItemFieldChecks
     /**
      * @param  array<string, mixed>  $patternRules  the rules of each wildcard pattern
      * @param  array<string, mixed>  $rules  all expanded rules
-     * @return array<string, array{0: Closure(mixed, array<string, mixed>): bool, 1: list<string>, 2: list<string>}> the check, the fields it reads and the fields it reads as dates, per pattern
+     * @return array<string, array{0: Closure(mixed, array<array-key, mixed>): bool, 1: list<string>, 2: list<string>}> the check, the fields it reads and the fields it reads as dates, per pattern
      */
     public static function build(array $patternRules, array $rules): array
     {

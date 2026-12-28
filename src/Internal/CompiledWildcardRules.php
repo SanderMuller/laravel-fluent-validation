@@ -26,7 +26,7 @@ final class CompiledWildcardRules
      * @param  array<string, mixed>  $rules  gets the rules of each attribute
      * @param  array<string, list<string>>  $implicitAttributes  gets the wildcard keys that the closure returns
      * @param  list<string>  $paths  the attributes that the rule key expands to
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     public static function mergeInto(array &$rules, array &$implicitAttributes, string $ruleKey, array $paths, CompilableRules $rule, array $data): void
     {

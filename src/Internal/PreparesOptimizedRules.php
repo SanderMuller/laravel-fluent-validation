@@ -31,7 +31,7 @@ trait PreparesOptimizedRules
      * don't match the actual data. Operates on expanded rules (concrete
      * paths like interactions.5.style.top) before they reach the validator.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, list<string>|false>  $referenced  the attributes whose rules a dependent rule reads, see {@see ReferencedAttributes}
      * @return array<string, mixed>
      */
@@ -78,7 +78,7 @@ trait PreparesOptimizedRules
      * the data cannot decide is left to the validator.
      *
      * @param  list<array{action: string, field: string, values: list<string>}>  $conditions
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, bool>  $matches  the match of each field and value list, shared between the attributes
      */
@@ -127,7 +127,7 @@ trait PreparesOptimizedRules
      * @param  array<string, mixed>  $preparedRules  Rules after pre-exclusion
      * @param  list<array-key>  $ruleKeys  the keys of the rule set before wildcard expansion
      * @param  array<string, list<string>|false>  $dependents  the referenced attributes with their dependents, see {@see ReferencedAttributes}
-     * @return array{0: array<string, Closure(mixed): bool>, 1: array<string, string>, 2: array<string, true>, 3: array<string, array{0: Closure(mixed, array<string, mixed>): bool, 1: list<string>, 2: list<string>}>, 4: array<string, list<string>|false>} value checks, attribute patterns, referenced attributes, item checks, dependents of the referenced attributes
+     * @return array{0: array<string, Closure(mixed): bool>, 1: array<string, string>, 2: array<string, true>, 3: array<string, array{0: Closure(mixed, array<array-key, mixed>): bool, 1: list<string>, 2: list<string>}>, 4: array<string, list<string>|false>} value checks, attribute patterns, referenced attributes, item checks, dependents of the referenced attributes
      */
     private function buildFastCheckMaps(PreparedRules $prepared, array $preparedRules, array $ruleKeys, array $dependents): array
     {
@@ -205,7 +205,7 @@ trait PreparesOptimizedRules
      * attributes or the batch checker isn't available (no DB bound).
      *
      * @param  array<string, mixed>  $preparedRules
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function applyBatchPresenceVerifier(Validator $validator, PreparedRules $prepared, array $preparedRules, array $data): void
     {
@@ -228,7 +228,7 @@ trait PreparesOptimizedRules
      * expanded attribute paths.
      *
      * @param  array<string, mixed>  $preparedRules  Full prepared rules (NOT pre-intersected).
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  list<string>  $wildcardAttributes  Concrete expanded wildcard paths (e.g. `items.0.id`).
      */
     private function buildWildcardBatchVerifier(array $preparedRules, array $data, array $wildcardAttributes): ?PrecomputedPresenceVerifier

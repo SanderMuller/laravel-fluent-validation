@@ -31,7 +31,7 @@ final readonly class WildcardGroupsValidator
      * The errors of the items, or null when the expanded rules must give them.
      *
      * @param  array<string, list<GroupPass>>  $groupPasses
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  {@see WildcardValidatedData::withoutExcluded()}
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
      * @return array<string, list<string>>|null
@@ -64,7 +64,7 @@ final readonly class WildcardGroupsValidator
      * another way than Laravel.
      *
      * @param  list<string>  $wildcardKeys
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function mayMisnameField(array $wildcardKeys, array $data): bool
     {
@@ -79,7 +79,7 @@ final readonly class WildcardGroupsValidator
 
     /**
      * @param  array<string, list<GroupPass>>  $groupPasses
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields
      * @param  list<string>  $wildcardKeys
      * @param  list<string>  $topExcluded  the attributes the top-level validator excluded

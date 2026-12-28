@@ -23,7 +23,7 @@ final class WildcardGroupPasses
      * @param  array<string, array<string, mixed>>  $sourceGroups  the groups before the compile step, with the labels and messages of fluent rules
      * @param  array<string, mixed>  $topRules  {@see ReadableRules}
      * @param  array<string, array<string, mixed>>  $uncoveredGroups  {@see WildcardValidatedData::uncovered()}
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      * @return array<string, list<GroupPass>>|null
@@ -70,7 +70,7 @@ final class WildcardGroupPasses
      * @param  array<string, mixed>  $sourceRules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return list<GroupPass>|null
      */
     private static function for(array $groupRules, array $sourceRules, string $parent, array $messages, array $attributes, array $data, bool $stopOnFirstFailure): ?array
@@ -116,7 +116,7 @@ final class WildcardGroupPasses
      *
      * @param  array<string, mixed>  $groupRules
      * @param  array<array-key, mixed>  $items
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $topRules  compiled
      * @param  array<string, array<string, mixed>>  $uncoveredGroups  {@see WildcardValidatedData::uncovered()}
      */

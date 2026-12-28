@@ -27,7 +27,7 @@ final class ReadableRules
 {
     /**
      * @param  array<string, mixed>  $compiledRules
-     * @param  array<string, mixed>  $data  the data under validation: Laravel gives a condition all of it
+     * @param  array<array-key, mixed>  $data  the data under validation: Laravel gives a condition all of it
      * @param  bool  $readsCustomObjects  false when Laravel still reads the rules: an object of the application can give other rules the second time
      * @return array<string, mixed>
      */
@@ -81,7 +81,7 @@ final class ReadableRules
         return array_map(static fn (mixed $rule): mixed => self::resolveConditions($rule, $data), $compiledRules);
     }
 
-    /** @param  array<string, mixed>  $data */
+    /** @param  array<array-key, mixed>  $data */
     private static function resolveConditions(mixed $rule, array $data): mixed
     {
         foreach (is_array($rule) ? $rule : [$rule] as $part) {

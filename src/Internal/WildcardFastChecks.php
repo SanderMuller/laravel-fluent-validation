@@ -17,7 +17,7 @@ final readonly class WildcardFastChecks
 {
     /**
      * @param  array<string, Closure(mixed): bool>  $valueChecks  keyed by pattern
-     * @param  array<string, array{0: Closure(mixed, array<string, mixed>): bool, 1: list<string>, 2: list<string>}>  $itemChecks  checks that read fields of the item of the attribute, with those fields, keyed by pattern
+     * @param  array<string, array{0: Closure(mixed, array<array-key, mixed>): bool, 1: list<string>, 2: list<string>}>  $itemChecks  checks that read fields of the item of the attribute, with those fields, keyed by pattern
      * @param  array<string, list<string>>  $groups  pattern => expanded attributes
      * @param  array<string, array{0: string, 1: list<string>}>  $referenced  referenced attribute => its pattern and the attributes that read its rules
      */
@@ -32,7 +32,7 @@ final readonly class WildcardFastChecks
      * @param  array<string, Closure(mixed): bool>  $valueChecks
      * @param  array<string, string>  $attributePatternMap
      * @param  array<string, true>  $referencedAttributes
-     * @param  array<string, array{0: Closure(mixed, array<string, mixed>): bool, 1: list<string>, 2: list<string>}>  $itemChecks
+     * @param  array<string, array{0: Closure(mixed, array<array-key, mixed>): bool, 1: list<string>, 2: list<string>}>  $itemChecks
      * @param  array<string, list<string>|false>  $dependents
      */
     public static function of(array $valueChecks, array $attributePatternMap, array $referencedAttributes, array $itemChecks, array $dependents): self

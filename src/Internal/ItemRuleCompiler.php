@@ -214,8 +214,8 @@ final class ItemRuleCompiler
      * (`items.*.a`, `items.*.b`) run in one loop over the items.
      *
      * @param  array<string, mixed>  $compiledRules
-     * @param  array<string, Closure(array<string, mixed>): bool>  $fastChecks  from buildFastChecks() for the same rules
-     * @return array<array-key, Closure(array<string, mixed>): bool>
+     * @param  array<string, Closure(array<array-key, mixed>): bool>  $fastChecks  from buildFastChecks() for the same rules
+     * @return array<array-key, Closure(array<array-key, mixed>): bool>
      */
     public function passChecks(array $compiledRules, array $fastChecks): array
     {
@@ -257,7 +257,7 @@ final class ItemRuleCompiler
      *
      * @param  array<string, mixed>  $compiledRules
      * @param  ItemPath  $path  {@see CustomRuleFastCheck::split()}
-     * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the slow rules
+     * @return array{0: array<string, Closure(array<array-key, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the slow rules
      */
     public function buildFastChecks(array $compiledRules, ItemPath $path = new ItemPath()): array
     {
@@ -287,7 +287,7 @@ final class ItemRuleCompiler
      * The fast check of one field of the item, or null when Laravel checks it.
      *
      * @param  array<string, mixed>  $compiledRules
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @return (Closure(array<array-key, mixed>): bool)|null
      */
     private function fieldCheck(string $field, string $rule, array $compiledRules): ?Closure
     {
@@ -342,7 +342,7 @@ final class ItemRuleCompiler
      *
      * @param  string  $rule  without `sometimes`
      * @param  array<string, mixed>  $compiledRules
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @return (Closure(array<array-key, mixed>): bool)|null
      */
     private function optionalFieldCheck(string $field, string $rule, array $compiledRules): ?Closure
     {
@@ -363,7 +363,7 @@ final class ItemRuleCompiler
             : null;
     }
 
-    /** @return (Closure(mixed, array<string, mixed>): bool)|null */
+    /** @return (Closure(mixed, array<array-key, mixed>): bool)|null */
     private function compileItemAwareCheck(string $field, string $rule): ?Closure
     {
         // Pass the attribute name so `confirmed` can rewrite to

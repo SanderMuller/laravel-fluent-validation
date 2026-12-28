@@ -230,7 +230,7 @@ final class BatchDatabaseChecker
      * rules like 'items.0.email', 'items.1.email' and uses data_get().
      *
      * @param  array<string, mixed>  $preparedRules  Expanded rules with concrete paths
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, array{rule: Exists|Unique, values: list<mixed>}>
      */
     public static function collectExpandedValues(array $preparedRules, array $data): array

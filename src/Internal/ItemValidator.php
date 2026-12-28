@@ -50,7 +50,7 @@ final readonly class ItemValidator
         $plan->path->parent = $parent;
         $siblingFields = $plan->siblingFields;
         $reducedRules = null;
-        /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<string, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<string, mixed>): bool}> $byReduced */
+        /** @var array<string, array{0: array<string, mixed>, 1: array<string, Closure(array<array-key, mixed>): bool>, 2: array<string, mixed>, 3: ExcludedFields, 4: Closure(array<array-key, mixed>): bool}> $byReduced */
         $byReduced = [];
         // A local copy saves a method call per item.
         $byDispatch = [];
@@ -184,7 +184,7 @@ final readonly class ItemValidator
      * Call only when {@see LaravelValidatorClass::isMadeByFactory()}
      * is true: the copy does not have the rules and hooks of a resolver's class.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes

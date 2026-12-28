@@ -18,7 +18,7 @@ final class FullPathRules
 
     /**
      * @param  list<array-key>  $ruleKeys  the keys of the rule set before wildcard expansion
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  ConditionClosureResults  $closureResults  the results of the closures of rule objects such as `Rule::requiredIf()` in the rules
      */
     public static function apply(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data, ConditionClosureResults $closureResults): void
@@ -28,7 +28,7 @@ final class FullPathRules
 
     /**
      * @param  list<array-key>  $ruleKeys
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private function applyTo(OptimizedValidator $validator, PreparedRules $prepared, array $ruleKeys, array $data, ConditionClosureResults $closureResults): void
     {
