@@ -49,7 +49,7 @@ final readonly class WildcardGroupsValidator
             $errors = match ($failed) {
                 null => null,
                 [] => $errors,
-                default => WildcardExpansionOrder::inDataOrder($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $failed) + $errors, $data),
+                default => DataOrder::sort($this->validateGroups($groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel->excluded, $failed) + $errors, $data),
             };
         } catch (ExpandedRulesNeeded) {
             return null;

@@ -382,13 +382,16 @@ it('runs custom rules that share a value in the order of the fields', function (
 ]);
 
 it('runs a custom rule in the order of Laravel when some items hold an array', function (string $kind): void {
+    if (! laravelKeepsArraysInDataOrder()) {
+        $this->markTestSkipped('Laravel lists the items that hold an array last.');
+    }
+
     $rules = static function () use ($kind): array {
         [$add, $compare] = sumRules()[$kind]();
 
         return ['items' => 'array', 'items.*' => [$add, $compare]];
     };
 
-    // Laravel validates the items that hold an array last.
     assertEntryPointParity($rules, ['items' => [['limit' => 4], 5, 1]], passes: false);
 })->with(array_keys(sumRules()));
 

@@ -86,7 +86,7 @@ final readonly class ArrayItemRules implements CompilableRules
                 return (new ValidationRuleParser($arrayData))->explode($this->rules);
             }
 
-            $implicitAttributes[$key] = WildcardExpansionOrder::ofPaths(WildcardExpander::expand($key, $arrayData), $key, $arrayData);
+            $implicitAttributes[$key] = WildcardExpander::expand($key, $arrayData);
             ExpandedRuleMerger::mergeInto($rules, $implicitAttributes[$key], $rule);
         }
 

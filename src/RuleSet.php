@@ -39,7 +39,6 @@ use SanderMuller\FluentValidation\Internal\ValidatedKeyOrder;
 use SanderMuller\FluentValidation\Internal\ValidationRules;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
-use SanderMuller\FluentValidation\Internal\WildcardExpansionOrder;
 use SanderMuller\FluentValidation\Internal\WildcardGroupsValidator;
 use SanderMuller\FluentValidation\Rules\ArrayRule;
 use SanderMuller\FluentValidation\Rules\FieldRule;
@@ -639,7 +638,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 ? $this->validateKnownFields($data, $messages, $attributes, $unknownFields, $rules)
                 : $this->validateInternal($data, $messages, $attributes, $rules);
 
-            return ValidatedKeyOrder::of($validated, $rules->compiled, $this->dropUnknownFields, $data);
+            return ValidatedKeyOrder::of($validated, $rules->compiled, $this->dropUnknownFields);
         } finally {
             $rules->closureResults->release($held);
         }
@@ -736,7 +735,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         // The validated data can be a copy of a large array, so the rules of the groups go first.
         $engineRules->groupPasses = [];
         unset($wildcardGroups, $flatRules, $runs);
-        $errors = WildcardErrorOrder::merge($topLevel->errors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure, $data);
+        $errors = WildcardErrorOrder::merge($topLevel->errors, $allErrors, $wildcardKeys, $this->stopOnFirstFailure);
 
         if ($errors !== []) {
             $fail($errors);
@@ -888,7 +887,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
                 continue;
             }
 
-            $paths = WildcardExpansionOrder::ofPaths(WildcardExpander::expand($field, $data), $field, $data);
+            $paths = WildcardExpander::expand($field, $data);
 
             if (EscapedFieldNames::canBeMisread($paths, $data)) {
                 // Laravel reads such a field correctly only when it expands the wildcards itself.

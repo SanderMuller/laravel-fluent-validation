@@ -1,6 +1,5 @@
 <?php declare(strict_types=1);
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\FluentValidator;
@@ -26,15 +25,11 @@ function partialWildcardOutcome(Closure $validate): array
     }
 }
 
-/** @return array<mixed> */
-function validatedFormRequestData(FormRequest $request): array
-{
-    $request->validateResolved();
-
-    return $request->validated();
-}
-
 it('gives the result of Laravel for a wildcard in a part of a name', function (array $rules, array $data, string $outcome): void {
+    if (! laravelKeepsArraysInDataOrder() && in_array($rules, [['items.*.foo_*' => 'required'], ['items.*.*_id' => 'string', 'items.*.foo_*.x' => 'string']], true)) {
+        $this->markTestSkipped('Laravel lists the items that hold an array last.');
+    }
+
     /** @var array<string, mixed> $rules */
     /** @var array<string, mixed> $data */
     $expected = partialWildcardOutcome(fn (): array => validator($data, $rules)->validate());

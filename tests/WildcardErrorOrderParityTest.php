@@ -98,7 +98,7 @@ it('validates the items of a parent that fails a top-level rule, and the other g
 })->with(['all errors' => [false], 'stop on first failure' => [true]]);
 
 /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
-function arraysLastCases(): array
+function mixedItemCases(): array
 {
     return [
         'scalar items with an array between them' => [['items' => 'array', 'items.*' => 'numeric|integer'], ['items' => ['x', [1], 'y']]],
@@ -111,19 +111,21 @@ function arraysLastCases(): array
     ];
 }
 
-it('lists the items that hold a non-empty array last for a key that ends in a wildcard, like native', function (string $case, bool $stopOnFirstFailure): void {
-    [$rules, $data] = arraysLastCases()[$case];
+it('lists the items that hold an array in the order of the data, like native', function (string $case, bool $stopOnFirstFailure): void {
+    if (! laravelKeepsArraysInDataOrder()) {
+        $this->markTestSkipped('Laravel lists the items that hold an array last.');
+    }
+
+    [$rules, $data] = mixedItemCases()[$case];
 
     assertErrorOrderParity($rules, $data, $stopOnFirstFailure);
-})->with(array_keys(arraysLastCases()))->with(['all errors' => [false], 'stop on first failure' => [true]]);
+})->with(array_keys(mixedItemCases()))->with(['all errors' => [false], 'stop on first failure' => [true]]);
 
-it('orders the item errors of a fluent form request like native', function (): void {
+it('orders the item errors of a fluent form request by the data on each version of Laravel', function (): void {
     $data = ['items' => ['x', [1], 'y']];
     $request = MixedItemsFluentFormRequest::createFrom(Request::create('/test', 'POST', $data));
     $request->setContainer(app());
     $request->setRedirector(resolve(Redirector::class));
-
-    $native = validator($data, RuleSet::compile(RuleSet::from(MixedItemsFluentFormRequest::fluentRules())->flattenRules()))->errors()->toArray();
 
     $errors = [];
 
@@ -133,8 +135,10 @@ it('orders the item errors of a fluent form request like native', function (): v
         $errors = $validationException->errors();
     }
 
-    expect($errors)->toBe($native)
-        ->and(array_keys($native))->toBe(['items.0', 'items.2', 'items.1']);
+    $ruleSet = RuleSet::from(MixedItemsFluentFormRequest::fluentRules())->check($data);
+
+    expect(array_keys($errors))->toBe(['items.0', 'items.1', 'items.2'])
+        ->and($ruleSet->errors()->keys())->toBe(['items.0', 'items.1', 'items.2']);
 });
 
 it('orders errors like native when a rule key holds a numeric segment', function (bool $stopOnFirstFailure): void {

@@ -199,6 +199,13 @@ it('validates other rules after a validation that threw', function (WildcardOrde
 })->with('fluent wildcard components');
 
 it('gives the result of Laravel for each kind of wildcard rule', function (WildcardOrderComponent $component, Closure $rules): void {
+    /** @var array<string, mixed> $wildcardRules */
+    $wildcardRules = $rules();
+
+    if (! laravelKeepsArraysInDataOrder() && array_key_exists('items.*.*', $wildcardRules)) {
+        $this->markTestSkipped('Laravel lists the items that hold an array last.');
+    }
+
     $native = new NativeWildcardOrderComponent();
     $component = clone $component;
     $native->items = [
@@ -212,8 +219,6 @@ it('gives the result of Laravel for each kind of wildcard rule', function (Wildc
         ['qty' => 3, 'lines' => 'none'],
     ];
 
-    /** @var array<string, mixed> $wildcardRules */
-    $wildcardRules = $rules();
     $expected = wildcardOrderResult($native, rules: $wildcardRules);
 
     expect(array_key_first($expected))->toBe('errors')

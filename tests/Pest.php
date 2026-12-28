@@ -58,6 +58,14 @@ function createFormRequest(array $rules, array $data): FormRequest
     return bootFormRequest($formRequest, $data);
 }
 
+/** @return array<mixed> */
+function validatedFormRequestData(FormRequest $request): array
+{
+    $request->validateResolved();
+
+    return $request->validated();
+}
+
 /**
  * The validated data, or else the errors.
  *

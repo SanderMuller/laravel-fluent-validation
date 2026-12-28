@@ -47,7 +47,7 @@ final class CustomRuleOrder
     /**
      * Can the engine run the custom rules in another order than Laravel, or
      * run one that Laravel does not reach? With one such field, the items are
-     * in Laravel's order, unless Laravel puts some items last.
+     * in Laravel's order.
      *
      * @param  array<string, non-empty-list<object>>  $ruleObjects  {@see ruleObjects()}
      */
@@ -63,7 +63,7 @@ final class CustomRuleOrder
             }
         }
 
-        return count($keys) > 1 || ($keys !== [] && ($stopOnFirstFailure || str_ends_with(array_key_first($keys), '*')));
+        return count($keys) > 1 || ($keys !== [] && $stopOnFirstFailure);
     }
 
     /**
@@ -79,9 +79,9 @@ final class CustomRuleOrder
     {
         $waiting = $runs->waiting();
         $failed = [];
-        $fields = $stopOnFirstFailure && $errors !== [] ? WildcardExpansionOrder::inDataOrder($waiting + $errors, $data) : $waiting;
+        $fields = $stopOnFirstFailure && $errors !== [] ? DataOrder::sort($waiting + $errors, $data) : $waiting;
 
-        foreach (array_keys(WildcardErrorOrder::sort($fields, $wildcardKeys, $data)) as $path) {
+        foreach (array_keys(WildcardErrorOrder::sort($fields, $wildcardKeys)) as $path) {
             foreach ((array) ($waiting[$path] ?? []) as $id) {
                 if (end($failed) === $path) {
                     return null;

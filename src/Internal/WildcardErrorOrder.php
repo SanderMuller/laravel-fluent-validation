@@ -6,7 +6,7 @@ namespace SanderMuller\FluentValidation\Internal;
  * Puts per-item errors in the order Laravel reports them. Laravel expands
  * each wildcard rule in rule order, so `items.1.x` comes before `items.0.y`
  * when `items.*.x` comes before `items.*.y`, and the attributes of one rule
- * key in the order of {@see WildcardExpansionOrder}.
+ * key in the order of the data.
  *
  * @internal Implementation detail of `RuleSet`.
  */
@@ -19,12 +19,11 @@ final class WildcardErrorOrder
      * @param  array<string, list<string>>  $topErrors
      * @param  array<string, list<string>>  $wildcardErrors
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
-     * @param  array<string, mixed>  $data
      * @return array<string, list<string>>
      */
-    public static function merge(array $topErrors, array $wildcardErrors, array $wildcardKeys, bool $stopOnFirstFailure, array $data): array
+    public static function merge(array $topErrors, array $wildcardErrors, array $wildcardKeys, bool $stopOnFirstFailure): array
     {
-        $wildcardErrors = self::sort($wildcardErrors, $wildcardKeys, $data);
+        $wildcardErrors = self::sort($wildcardErrors, $wildcardKeys);
 
         if ($stopOnFirstFailure) {
             $wildcardErrors = array_slice($wildcardErrors, 0, 1, true);
@@ -55,33 +54,21 @@ final class WildcardErrorOrder
     }
 
     /**
-     * A stable sort by the rule key each attribute comes from, and then by
-     * Laravel's expansion order within one rule key.
+     * A stable sort by the rule key each attribute comes from.
      *
      * @template TValue
      *
      * @param  array<string, TValue>  $errors  by attribute
      * @param  list<string>  $wildcardKeys
-     * @param  array<string, mixed>  $data
      * @return array<string, TValue>
      */
-    public static function sort(array $errors, array $wildcardKeys, array $data): array
+    public static function sort(array $errors, array $wildcardKeys): array
     {
         if (count($errors) < 2) {
             return $errors;
         }
 
-        $sorted = [];
-
-        foreach (self::byRule($errors, $wildcardKeys) as $rule => $ruleErrors) {
-            $attributes = array_map(strval(...), array_keys($ruleErrors));
-
-            foreach (isset($wildcardKeys[$rule]) ? WildcardExpansionOrder::ofAttributes($attributes, $wildcardKeys[$rule], $data) : $attributes as $attribute) {
-                $sorted[$attribute] = $ruleErrors[$attribute];
-            }
-        }
-
-        return $sorted;
+        return array_replace(...self::byRule($errors, $wildcardKeys));
     }
 
     /**
