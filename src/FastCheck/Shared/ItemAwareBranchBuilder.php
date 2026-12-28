@@ -19,7 +19,7 @@ use SanderMuller\FluentValidation\FastCheck\ItemContextCompiler;
 final class ItemAwareBranchBuilder
 {
     /**
-     * @return Closure(mixed, array<string, mixed>): bool|null
+     * @return Closure(mixed, array<array-key, mixed>): bool|null
      */
     public static function build(string $ruleString): ?Closure
     {

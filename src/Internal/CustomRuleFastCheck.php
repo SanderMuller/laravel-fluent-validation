@@ -38,7 +38,7 @@ final class CustomRuleFastCheck
     /**
      * @param  array<string, mixed>  $rules
      * @param  ItemPath  $path  the item that the rules validate
-     * @return array{0: array<string, Closure(array<string, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the other rules
+     * @return array{0: array<string, Closure(array<array-key, mixed>): bool>, 1: array<string, mixed>} checks keyed by field, then the other rules
      */
     public static function split(array $rules, ItemPath $path = new ItemPath()): array
     {
@@ -107,7 +107,7 @@ final class CustomRuleFastCheck
 
     /**
      * @param  array<int|string, mixed>  $rule
-     * @return (Closure(array<string, mixed>): bool)|null
+     * @return (Closure(array<array-key, mixed>): bool)|null
      */
     private static function build(string $field, array $rule, ItemPath $path): ?Closure
     {
@@ -134,7 +134,7 @@ final class CustomRuleFastCheck
     /**
      * @param  Closure(mixed): bool  $valueCheck
      * @param  list<Closure|ValidationRule|Enum>  $objects
-     * @return Closure(array<string, mixed>): bool
+     * @return Closure(array<array-key, mixed>): bool
      */
     private static function check(string $field, Closure $valueCheck, array $objects, bool $nullable, ItemPath $path): Closure
     {

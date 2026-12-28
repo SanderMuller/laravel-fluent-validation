@@ -40,10 +40,10 @@ final class NativeValidatedData
      * wildcard, a conditional rule or nested rules.
      *
      * @param  array<string, mixed>  $rules  compiled, the rules Laravel ran
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  list<string>  $topLevelExcluded  the attributes the top-level validator excluded
      * @param  array<string, array<int|string, ExcludedFieldTree|bool>>  $excludedFields  per parent, per item index; true when the whole item is excluded
-     * @return array<string, mixed>|null
+     * @return array<array-key, mixed>|null
      */
     public static function of(array $rules, array $data, array $topLevelExcluded, array $excludedFields): ?array
     {
@@ -101,9 +101,11 @@ final class NativeValidatedData
      * data key with a dot, such as `a.b`, for the field `b` of `a`. Laravel
      * already removed a field of an object, which the data still holds.
      *
-     * @param  array<string, mixed>  $data
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $data
      * @param  list<string>  $attributes
-     * @return array<string, mixed>
+     * @return array<TKey, mixed>
      */
     private static function without(array $data, array $attributes): array
     {

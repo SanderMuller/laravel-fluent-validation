@@ -16,7 +16,7 @@ class WildcardExpander
      * the data structure directly — O(n) where n = matching paths, or the
      * keys at a wildcard in a part of a name.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return list<string>
      */
     public static function expand(string $pattern, array $data): array

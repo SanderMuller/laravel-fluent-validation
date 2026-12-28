@@ -72,7 +72,7 @@ final class CustomRuleOrder
      *
      * @param  array<string, list<string>>  $errors  the errors of the other rules
      * @param  list<string>  $wildcardKeys  the wildcard rule keys, in rule order
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return list<string>|null the fields that fail a custom rule, or null when only Laravel knows which rules run next: more rules of such a field wait, or a rule put an error on a field that it names itself
      */
     public static function run(CustomRuleRuns $runs, array $errors, array $wildcardKeys, bool $stopOnFirstFailure, array $data): ?array

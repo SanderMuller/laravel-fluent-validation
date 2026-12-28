@@ -18,7 +18,7 @@ use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 final class ExpandedValidatorSetup
 {
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, list<string>>  $implicitAttributes
      * @param  array<string, string>  $messages
@@ -36,7 +36,7 @@ final class ExpandedValidatorSetup
     /**
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, list<string>>  $implicitAttributes
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private static function apply(Validator $validator, array $rules, array $implicitAttributes, array $data): void
     {
@@ -54,7 +54,7 @@ final class ExpandedValidatorSetup
     /**
      * @param  array<string, mixed>  $rules
      * @param  array<string, list<string>>  $implicitAttributes
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      */
     private static function batchDatabaseRules(Validator $validator, array $rules, array $implicitAttributes, array $data): void
     {

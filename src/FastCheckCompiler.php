@@ -93,7 +93,7 @@ final class FastCheckCompiler
      * presence condition(s) against the item, then delegates to the
      * pre-compiled "required active" or "required inactive" variant.
      *
-     * @return Closure(mixed, array<string, mixed>): bool|null
+     * @return Closure(mixed, array<array-key, mixed>): bool|null
      */
     public static function compileWithPresenceConditionals(string $ruleString): ?Closure
     {
@@ -109,7 +109,7 @@ final class FastCheckCompiler
      * to `same:${attr}_confirmation` (or `same:X`) before parse. Without it,
      * rules containing `confirmed` cannot be fast-checked.
      *
-     * @return Closure(mixed, array<string, mixed>): bool|null
+     * @return Closure(mixed, array<array-key, mixed>): bool|null
      */
     public static function compileWithItemContext(string $ruleString, ?string $attributeName = null): ?Closure
     {

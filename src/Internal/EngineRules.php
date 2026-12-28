@@ -37,7 +37,7 @@ final class EngineRules
      * @param  array<string, mixed>  $topRules  {@see separate()}
      * @param  array<string, array<string, mixed>>  $wildcardGroups
      * @param  list<string>  $wildcardKeys
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
      */
@@ -73,8 +73,8 @@ final class EngineRules
 
     /**
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  {@see WildcardValidatedData::withoutExcluded()}
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
      */
     public function validatedData(TopLevelResult $topLevel, array $excludedFields, array $data): array
     {

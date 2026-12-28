@@ -39,7 +39,7 @@ final class WildcardValidatedData
     /**
      * @param  array<string, mixed>  $validated  the validated top-level data
      * @param  array<string, array<string, mixed>>  $groups  {@see uncovered()}
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, mixed>
      */
     public static function add(array $validated, array $groups, array $data): array
@@ -65,7 +65,7 @@ final class WildcardValidatedData
      * message bag lets it shape the data without running the rules again.
      *
      * @param  array<string, mixed>  $rules
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, mixed>
      */
     public static function shapedByLaravel(array $rules, array $data): array
@@ -126,9 +126,11 @@ final class WildcardValidatedData
      * Remove the fields the per-item validator excluded from the validated
      * data, which holds a covered group's parent as the input gave it.
      *
-     * @param  array<string, mixed>  $validated
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $validated
      * @param  array<string, array<int|string, ExcludedItem>>  $excludedFields  per parent, per item index
-     * @return array<string, mixed>
+     * @return array<TKey, mixed>
      */
     public static function withoutExcluded(array $validated, array $excludedFields): array
     {

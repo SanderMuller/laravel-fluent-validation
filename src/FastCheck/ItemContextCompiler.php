@@ -19,7 +19,7 @@ use Closure;
 final class ItemContextCompiler
 {
     /**
-     * @return Closure(mixed, array<string, mixed>): bool|null
+     * @return Closure(mixed, array<array-key, mixed>): bool|null
      */
     public static function compile(string $ruleString, ?string $attributeName = null): ?Closure
     {
@@ -216,7 +216,7 @@ final class ItemContextCompiler
      * value-only closure.
      *
      * @param  array<string, mixed>  $c
-     * @return Closure(mixed, array<string, mixed>): bool
+     * @return Closure(mixed, array<array-key, mixed>): bool
      */
     private static function buildItemAwareClosure(array $c): Closure
     {

@@ -27,7 +27,7 @@ final class TopLevelValidation
      * Also returns the rules for Laravel, with the errors of the custom rules
      * that a check already ran.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $compiled
      * @param  CustomRuleRuns  $runs  gets the runs of the custom rules
      * @return array{0: array<string, mixed>|null, 1: array<string, mixed>}
@@ -89,7 +89,7 @@ final class TopLevelValidation
      * With stopOnFirstFailure a failure calls `$fail`, because Laravel then
      * reports no wildcard error.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
@@ -117,7 +117,7 @@ final class TopLevelValidation
      * Laravel's validator, or the package's one for rules that can exclude an
      * attribute, see {@see MemoizingValidator::removeAttribute()}.
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes

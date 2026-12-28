@@ -20,7 +20,7 @@ final class ReferencedAttributes
      *
      * @param  array<string, mixed>  $rules  expanded rules
      * @param  array<string, list<string>>  $implicitAttributes  pattern => expanded attributes
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, list<string>|false>
      */
     public static function withDependents(array $rules, array $implicitAttributes, array $data): array
