@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentRule;
 use SanderMuller\FluentValidation\RuleSet;
@@ -350,6 +351,14 @@ it('validates an integer top-level key like native Laravel in RuleSet', function
     [$data, $rules] = integerKeyCases()[$case];
 
     expect(ruleSetOutcome($data, $rules))->toBe(nativeOutcome($data, $rules));
+})->with(array_keys(integerKeyCases()));
+
+it('validates a request with an integer top-level key like native Laravel in RuleSet', function (string $case): void {
+    [$data, $rules] = integerKeyCases()[$case];
+    $result = RuleSet::from($rules)->check(Request::create('/test', 'POST', $data));
+
+    expect($result->fails() ? ['errors' => $result->errors()->toArray()] : ['validated' => $result->validated()])
+        ->toBe(nativeOutcome($data, $rules));
 })->with(array_keys(integerKeyCases()));
 
 it('uses the label of a fluent rule under an integer top-level key in RuleSet', function (string $key): void {

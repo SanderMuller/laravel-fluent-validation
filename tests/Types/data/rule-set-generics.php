@@ -72,4 +72,6 @@ function anyArrayKeys(RuleSet $set, array $row): void
 {
     assertType('array{a: int}', $set->check($row)->validated());
     assertType('array{a: int}', $set->validate($row));
+    assertType('array<string, mixed>', $set->prepare($row)->rules);
+    assertType('array<string, mixed>', $set->expandWildcards($row));
 }

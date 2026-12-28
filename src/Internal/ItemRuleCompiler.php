@@ -326,10 +326,7 @@ final class ItemRuleCompiler
         }
 
         if ($itemAwareCheck instanceof Closure) {
-            return static function (array $data) use ($field, $itemAwareCheck): bool {
-                /** @var array<string, mixed> $data — caller guarantees string-keyed. */
-                return $itemAwareCheck($data[$field] ?? null, $data);
-            };
+            return static fn (array $data): bool => $itemAwareCheck($data[$field] ?? null, $data);
         }
 
         return static fn (array $data): bool => $valueCheck($data[$field] ?? null);

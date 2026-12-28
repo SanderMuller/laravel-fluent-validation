@@ -75,7 +75,7 @@ class MemoizingValidator extends Validator
      * data. Null when the initial rules are the rules for any data, or after
      * code set other rules.
      *
-     * @var (Closure(self, array<string, mixed>, bool): void)|null
+     * @var (Closure(self, array<array-key, mixed>, bool): void)|null
      */
     private ?Closure $rulesForData = null;
 
@@ -157,7 +157,6 @@ class MemoizingValidator extends Validator
         if ($this->rulesForData instanceof Closure) {
             $rulesForData = $this->rulesForData;
             $this->data = $this->parseData($data);
-            /** @var array<string, mixed> $data */
             $rulesForData($this, $data, ! $this->attributeNamesReplaced);
             // The closure sets the rules with setRules(), which drops it.
             $this->rulesForData = $rulesForData;
@@ -200,7 +199,7 @@ class MemoizingValidator extends Validator
      *
      * @internal
      *
-     * @param  Closure(self, array<string, mixed>, bool): void  $rulesForData  sets the rules for the data, which the validator already has, and the names of the rules unless code replaced the attribute names
+     * @param  Closure(self, array<array-key, mixed>, bool): void  $rulesForData  sets the rules for the data, which the validator already has, and the names of the rules unless code replaced the attribute names
      * @return $this
      */
     public function withRulesForData(Closure $rulesForData): static

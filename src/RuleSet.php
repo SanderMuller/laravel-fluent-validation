@@ -434,7 +434,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      *     $p = RuleSet::from($rules)->prepare($data);
      *     parent::__construct($translator, $data, $p->rules, $p->messages, $p->attributes);
      *
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>|null  $flatRules  Pre-computed flatten() result
      */
     public function prepare(array $data, ?array $flatRules = null): PreparedRules
@@ -526,7 +526,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, mixed>
      */
     public function expandWildcards(array $data): array

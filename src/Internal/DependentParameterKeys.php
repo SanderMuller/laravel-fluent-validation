@@ -27,13 +27,13 @@ final class DependentParameterKeys
     /** @var array<string, int>|null the dependent rules of Laravel, by studly name */
     private ?array $dependentRules = null;
 
-    /** @param  array<string, mixed>  $data */
+    /** @param  array<array-key, mixed>  $data */
     private function __construct(private readonly array $data) {}
 
     /**
      * @param  array<string, mixed>  $rules  compiled rules, keyed by expanded attribute
      * @param  array<string, list<string>>  $implicitAttributes  wildcard pattern => expanded attributes
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @return array<string, mixed>
      */
     public static function resolve(array $rules, array $implicitAttributes, array $data): array

@@ -39,7 +39,7 @@ abstract class FluentValidator extends OptimizedValidator
     use PreparesOptimizedRules;
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes

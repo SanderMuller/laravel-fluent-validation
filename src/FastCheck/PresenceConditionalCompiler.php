@@ -70,7 +70,6 @@ final class PresenceConditionalCompiler
         }
 
         return static function (mixed $value, array $item) use ($conditions, $checkRest): bool {
-            /** @var array<string, mixed> $item */
             $active = false;
             foreach ($conditions as $condition) {
                 if (self::presenceConditionActive($condition['type'], $condition['fields'], $item)) {
@@ -94,7 +93,7 @@ final class PresenceConditionalCompiler
      * not whitespace-only string, not empty array/Countable.
      *
      * @param  list<string>  $fields
-     * @param  array<string, mixed>  $item
+     * @param  array<array-key, mixed>  $item
      */
     private static function presenceConditionActive(string $type, array $fields, array $item): bool
     {

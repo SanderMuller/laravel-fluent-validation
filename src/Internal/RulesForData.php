@@ -18,12 +18,11 @@ use SanderMuller\FluentValidation\PreparedRules;
 final class RulesForData
 {
     /**
-     * @param  Closure(array<string, mixed>): PreparedRules  $prepare  prepares the rules of the rule set for data
+     * @param  Closure(array<array-key, mixed>): PreparedRules  $prepare  prepares the rules of the rule set for data
      */
     public static function set(MemoizingValidator $validator, Closure $prepare): void
     {
         $validator->withRulesForData(static function (MemoizingValidator $validator, array $data, bool $withRuleNames) use ($prepare): void {
-            /** @var array<string, mixed> $data */
             $prepared = (new ConditionResults($validator->getData(...)))->prepared($prepare($data));
             // The messages and attribute names of the caller come first.
             $validator->customMessages += $prepared->messages;
@@ -38,7 +37,7 @@ final class RulesForData
     }
 
     /**
-     * @param  Closure(array<string, mixed>): PreparedRules  $prepare  prepares the rules of the rule set for data
+     * @param  Closure(array<array-key, mixed>): PreparedRules  $prepare  prepares the rules of the rule set for data
      * @param  Closure(): PreparedRules  $native  gives the compiled rules of the rule set before the wildcard expansion
      */
     public static function setFor(Validator $validator, Closure $prepare, Closure $native): void
