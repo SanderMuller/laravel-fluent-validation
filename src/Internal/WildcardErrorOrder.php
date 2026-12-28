@@ -68,6 +68,21 @@ final class WildcardErrorOrder
             return $errors;
         }
 
+        return array_replace(...self::byRule($errors, $wildcardKeys));
+    }
+
+    /**
+     * The errors per rule key index, in rule order. Its own method frees the
+     * list of shapes before the errors are merged.
+     *
+     * @template TValue
+     *
+     * @param  array<string, TValue>  $errors
+     * @param  list<string>  $wildcardKeys
+     * @return array<int, array<string, TValue>>
+     */
+    private static function byRule(array $errors, array $wildcardKeys): array
+    {
         // Numeric item keys written as `*`. Without a numeric segment in a
         // rule key, one shape means one rule key.
         $shapes = preg_replace('/\.\d+(?=\.|$)/', '.*', array_keys($errors));
@@ -89,7 +104,7 @@ final class WildcardErrorOrder
 
         ksort($byRule);
 
-        return array_replace(...$byRule);
+        return $byRule;
     }
 
     /**

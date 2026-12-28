@@ -61,8 +61,7 @@ it('validates distinct values and the names of nested wildcard attributes like L
     'fluent validator',
 ]);
 
-it('reads the values of an in_array rule when Laravel does, also when an exclusion removes them between two rules', function (string $entryPoint): void {
-    // Laravel 13.x keeps the values that the first in_array rule read. Before that, each rule read the data again.
+it('reads the values of an in_array rule that an exclusion removes', function (string $entryPoint): void {
     $rules = [
         'off' => 'boolean',
         'first' => 'in_array:allowed.*',
@@ -72,12 +71,14 @@ it('reads the values of an in_array rule when Laravel does, also when an exclusi
         'items.*.pick' => 'in_array:allowed.*',
     ];
     $data = ['off' => true, 'first' => 'a', 'allowed' => ['a', 'b'], 'items' => [['pick' => 'a'], ['pick' => 'z']]];
-    $keepsValues = property_exists(BaseValidator::class, 'inArrayValueGroups');
+    $errors = ['items.1.pick' => ['The items.1.pick field must exist in allowed.*.']];
 
-    $laravel = laravelPropertiesErrors('laravel', $rules, $data);
+    expect(laravelPropertiesErrors($entryPoint, $rules, $data))->toBe($errors);
 
-    expect(array_keys($laravel))->toBe($keepsValues ? ['items.1.pick'] : ['items.0.pick', 'items.1.pick'])
-        ->and(laravelPropertiesErrors($entryPoint, $rules, $data))->toBe($laravel);
+    // An older Laravel removes the allowed values before the last rule reads them.
+    if (laravelKeepsExcludedChildren() || property_exists(BaseValidator::class, 'inArrayValueGroups')) {
+        expect(laravelPropertiesErrors('laravel', $rules, $data))->toBe($errors);
+    }
 })->with([
     'rule set',
     'form request',

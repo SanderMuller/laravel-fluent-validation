@@ -26,11 +26,9 @@ final class RuleOrderTouches
         $count = count($node);
 
         foreach ($touches as [$segment, $rest, $skipsArray]) {
-            foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
-                if (! isset($first[$key]) && self::sets($node[$key], $rest, $skipsArray && self::setsBelow($touches, (string) $key, $rest, $node[$key]))) {
-                    $first[$key] = true;
-                }
-            }
+            $first += $segment === '*' && ! $skipsArray && count($rest) === 1 && $rest[0] !== '*'
+                ? self::itemsWith($rest[0], $node)
+                : self::touched($node, $touches, $segment, $rest, $skipsArray, $first);
 
             if (count($first) === $count) {
                 break;
@@ -78,6 +76,48 @@ final class RuleOrderTouches
         }
 
         return array_map(strval(...), array_keys($keys));
+    }
+
+    /**
+     * The items that `*.field` sets, the most common rule key, without a
+     * method call per item.
+     *
+     * @param  array<array-key, mixed>  $node
+     * @return array<array-key, true>
+     */
+    private static function itemsWith(string $field, array $node): array
+    {
+        $keys = [];
+
+        foreach ($node as $key => $value) {
+            if (is_array($value) && array_key_exists($field, $value)) {
+                $keys[$key] = true;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * The keys that one rule key sets, without those of an earlier rule key.
+     *
+     * @param  array<array-key, mixed>  $node
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
+     * @param  list<string>  $rest
+     * @param  array<array-key, true>  $first
+     * @return array<array-key, true>
+     */
+    private static function touched(array $node, array $touches, string $segment, array $rest, bool $skipsArray, array $first): array
+    {
+        $keys = [];
+
+        foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
+            if (! isset($first[$key]) && self::sets($node[$key], $rest, $skipsArray && self::setsBelow($touches, (string) $key, $rest, $node[$key]))) {
+                $keys[$key] = true;
+            }
+        }
+
+        return $keys;
     }
 
     /**
