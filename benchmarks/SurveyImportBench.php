@@ -74,7 +74,7 @@ final class SurveyImportBench
      */
     #[DataProvider('size')]
     #[RelativeTolerance(1.0)]
-    #[ExpectedFor('questions-100', instructions: '1.420B', cycles: '1.638B', memory: '2.113MiB')]
+    #[ExpectedFor('questions-100', instructions: '875.7M', cycles: '1.031B', memory: '5.571MiB')]
     public function benchNative(int $count): void
     {
         Scenarios::validateNative($this->nativeRules, $this->data);

@@ -55,7 +55,7 @@ final class RuleObjectBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('events-100', instructions: '52.42M', cycles: '64.37M', memory: '327.3KiB')]
+    #[ExpectedFor('events-100', instructions: '48.21M', cycles: '61.61M', memory: '519.7KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validateNative($this->rules, $this->data);

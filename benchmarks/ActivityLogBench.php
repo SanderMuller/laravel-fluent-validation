@@ -62,7 +62,7 @@ final class ActivityLogBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('entries-250', instructions: '6.296M', cycles: '6.980M', memory: '122.8KiB')]
+    #[ExpectedFor('entries-250', instructions: '6.126M', cycles: '6.759M', memory: '124.2KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
@@ -74,7 +74,7 @@ final class ActivityLogBench
      */
     #[DataProvider('size')]
     #[RelativeTolerance(1.0)]
-    #[ExpectedFor('entries-250', instructions: '1.853B', cycles: '2.175B', memory: '2.535MiB')]
+    #[ExpectedFor('entries-250', instructions: '957.0M', cycles: '1.174B', memory: '6.980MiB')]
     public function benchNative(int $count): void
     {
         Scenarios::validateNative($this->nativeRules, $this->data);
