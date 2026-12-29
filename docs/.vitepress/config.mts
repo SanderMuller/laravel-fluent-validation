@@ -22,8 +22,8 @@ export default defineConfig({
     },
 
     // llms.txt (https://llmstxt.org): a machine-readable index plus the full
-    // markdown corpus, generated from the same page list as the sidebar so it
-    // cannot drift from the site.
+    // markdown corpus, generated from the same page list as the guide
+    // sidebar so it cannot drift from the site.
     async buildEnd(siteConfig) {
         const index = [
             '# Laravel Fluent Validation',

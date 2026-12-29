@@ -19,7 +19,7 @@
  *
  * Stable surface: the three expectation names (`toPassWith`, `toFailOn`,
  * `toBeFluentRuleOf`) and their signatures are governed by semver alongside
- * `FluentRulesTester`. The internal narrowing helpers in this file are not.
+ * `FluentRulesTester`. The internal narrowing helper in this file is not.
  */
 
 use Illuminate\Contracts\Validation\ValidationRule;

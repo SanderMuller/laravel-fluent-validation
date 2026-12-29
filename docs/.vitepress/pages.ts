@@ -120,7 +120,7 @@ export const sections: DocSection[] = [
     },
 ]
 
-/** Flat reading order — drives rewrites, the sidebar, and the "Next" call to action. */
+/** Flat reading order — drives rewrites, the guide sidebar, and the "Next" call to action. */
 export const pages: DocPage[] = sections.flatMap(section => section.pages)
 
 export const slug = (file: string) => file.replace(/^\d+-/, '')
