@@ -67,7 +67,7 @@ trait SelfValidates
             return;
         }
 
-        if ($nestedRules === [] && $this->passesFastCheck($value, $attribute)) {
+        if ($nestedRules === [] && $this->passesFastCheck($value, $key)) {
             return;
         }
 
@@ -99,7 +99,7 @@ trait SelfValidates
      * the factory makes a subclass of Laravel's validator, every value goes
      * there: a fast check does not have the rules and hooks of that class.
      */
-    private function passesFastCheck(mixed $value, string $attribute): bool
+    private function passesFastCheck(mixed $value, string $key): bool
     {
         $compiled = $this->compiledRules();
 
@@ -131,7 +131,7 @@ trait SelfValidates
             return false;
         }
 
-        $values = $this->referencedValues($fields[1], $attribute);
+        $values = $this->referencedValues($fields[1], $key);
 
         return $values !== null && $check($value, $values);
     }
@@ -203,9 +203,10 @@ trait SelfValidates
      * here.
      *
      * @param  array<string, string>  $fields
+     * @param  string  $key  the attribute as Laravel stores it, see keyInData()
      * @return array<string, mixed>|null
      */
-    private function referencedValues(array $fields, string $attribute): ?array
+    private function referencedValues(array $fields, string $key): ?array
     {
         $indexes = null;
         $values = [];
@@ -214,7 +215,7 @@ trait SelfValidates
             $path = $field;
 
             if (str_contains($field, '*')) {
-                $indexes ??= $this->ownWildcardIndexes($attribute);
+                $indexes ??= $this->ownWildcardIndexes($key);
 
                 if ($indexes === null || substr_count($field, '*') > count($indexes)) {
                     return null;
@@ -223,7 +224,15 @@ trait SelfValidates
                 $path = vsprintf(str_replace('*', '%s', $field), $indexes);
             }
 
-            $values[$reference] = Arr::get($this->data, $path);
+            $value = Arr::get($this->data, $path);
+
+            // Laravel stores a dot or an asterisk in a key as a placeholder, and
+            // gives the field's own value without it, so equal arrays can differ.
+            if (is_array($value)) {
+                return null;
+            }
+
+            $values[$reference] = $value;
         }
 
         return $values;
