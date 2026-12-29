@@ -2,6 +2,18 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.61.2 - 2026-12-29
+
+### Fixed
+
+- Fixed `FluentRule` objects in Laravel's own validator accepting invalid values when a rule compares two fields of a list item. This affects `same()`, `different()` and the date and size comparisons, in 1.47.2 up to 1.61.1. Data that passed before can now fail. Form requests with `HasFluentRules`, `RuleSet` and `FluentValidator` are not affected.
+  - Below a data key with an asterisk, the rule compared with null. A client that chooses its own keys could skip the rule (#63).
+  - Two equal arrays whose keys hold a dot or an asterisk counted as different (#63).
+  - A rule in `each()` below a wildcard, or under two overlapping rule keys, could compare with the wrong item.
+- Fixed `FluentRulesTester` and the Pest expectations rejecting data, rules and errors with integer keys (#61).
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.61.1...1.61.2
+
 ## 1.61.1 - 2026-12-28
 
 ### Fixed
