@@ -738,6 +738,14 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $allErrors = [];
 
         foreach ($wildcardGroups as $parent => $groupRules) {
+            // The items of `*.lines.*.price` are in more than one array, so
+            // there is no single list to validate per item.
+            if (str_starts_with($parent, '*')) {
+                $fallbackResult = $this->validateStandard($data, $messages, $attributes);
+
+                return [];
+            }
+
             $items = data_get($data, $parent, []);
             if (! is_array($items)) {
                 continue;
@@ -979,6 +987,10 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
             $paths = WildcardExpander::expand($field, $data);
 
+            if ($this->laravelReadsAnotherField($field, $paths)) {
+                return [$flatRules, []];
+            }
+
             if ($paths !== []) {
                 $implicitAttributes[$field] = $paths;
             }
@@ -989,6 +1001,23 @@ final class RuleSet implements Arrayable, IteratorAggregate
         }
 
         return [$rules, $implicitAttributes];
+    }
+
+    /**
+     * Whether Laravel would read one of the paths as another field, and then
+     * skip its rules. That is so when a data key holds a dot (`a.b`), holds an
+     * asterisk (`c*d`) or ends in a backslash (`a\\`, which gives the escaped
+     * dot in `items.a\.price`). Laravel must then expand the wildcards itself.
+     *
+     * @param  list<string>  $paths
+     */
+    private function laravelReadsAnotherField(string $field, array $paths): bool
+    {
+        $joined = implode("\n", $paths);
+
+        return str_contains($joined, '*')
+            || str_contains($joined, '\\.')
+            || substr_count($joined, '.') !== count($paths) * substr_count($field, '.');
     }
 
     /**

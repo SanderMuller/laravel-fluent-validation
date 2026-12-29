@@ -27,15 +27,27 @@ trait SelfValidates
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! $this->hasPresenceModifier() && ! Arr::has($this->data, $attribute)) {
+        $paths = isset($this->validator) ? StoredAttributes::of($this->validator, $attribute, $this) : [$attribute];
+
+        foreach ($paths as $path) {
+            $this->validatePath($path, $attribute, $value, $fail);
+        }
+    }
+
+    /**
+     * @param  string  $path  the attribute as Laravel stores it, see {@see StoredAttributes}
+     */
+    private function validatePath(string $path, string $attribute, mixed $value, Closure $fail): void
+    {
+        if (! $this->hasPresenceModifier() && ! Arr::has($this->data, $path)) {
             return;
         }
 
-        if ($this->shouldExclude($attribute)) {
+        if ($this->shouldExclude($path)) {
             return;
         }
 
-        $nestedRules = $this->buildNestedRules($attribute);
+        $nestedRules = $this->buildNestedRules($path);
 
         // A null value with `nullable` skips validation — but only when there
         // are no nested (`each()` / `children()`) rules. With nested rules,
@@ -47,22 +59,48 @@ trait SelfValidates
             return;
         }
 
-        $rules = [$attribute => $this->buildValidationRules()] + $nestedRules;
-
-        $innerValidator = Validator::make(
-            $this->data,
-            $rules,
+        $innerValidator = $this->makeInnerValidator(
+            $path,
+            [$path => $this->buildValidationRules()] + $nestedRules,
             $this->buildMessages($attribute),
             $this->buildAttributes($attribute),
         );
 
-        $this->shareWildcardKey($innerValidator, $attribute);
+        $this->shareWildcardKey($innerValidator, $path);
 
         if ($innerValidator->passes()) {
             return;
         }
 
         $this->forwardErrors($innerValidator, $attribute, $nestedRules !== [], $fail);
+    }
+
+    /**
+     * Laravel reads the `\.` in `items.a\.price`, below a data key that ends in
+     * a backslash, as an escaped dot when it gets the rules in make(). It does
+     * not do so in addRules().
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     */
+    private function makeInnerValidator(string $path, array $rules, array $messages, array $attributes): \Illuminate\Validation\Validator
+    {
+        if (! str_contains($path . '.', '\\.')) {
+            return Validator::make($this->data, $rules, $messages, $attributes);
+        }
+
+        $innerValidator = Validator::make($this->data, [], $messages, $attributes);
+        $dot = (string) array_key_first($innerValidator->parseData(['.' => true]));
+        $stored = [];
+
+        foreach ($rules as $key => $rule) {
+            $stored[$path . str_replace('\\.', $dot, substr((string) $key, strlen($path)))] = $rule;
+        }
+
+        $innerValidator->addRules($stored); // @phpstan-ignore method.internal (the public methods read the `\.` as an escaped dot)
+
+        return $innerValidator;
     }
 
     /**
@@ -124,10 +162,12 @@ trait SelfValidates
         bool $hasNestedRules,
         Closure $fail,
     ): void {
-        /** @var array<string, list<string>> $errors */
+        /** @var array<array-key, list<string>> $errors */
         $errors = $innerValidator->errors()->toArray();
 
         foreach ($errors as $errorAttribute => $errorMessages) {
+            $errorAttribute = StoredAttributes::decode($this->validator, (string) $errorAttribute);
+
             foreach ($errorMessages as $errorMessage) {
                 if ($hasNestedRules && $errorAttribute !== $attribute) {
                     $this->validator->errors()->add($errorAttribute, $errorMessage);
@@ -146,7 +186,7 @@ trait SelfValidates
      */
     private function forwardFailedRuleIdentifiers(\Illuminate\Validation\Validator $innerValidator): void
     {
-        /** @var array<string, array<string, list<mixed>>> $failedRules */
+        /** @var array<array-key, array<string, list<mixed>>> $failedRules */
         $failedRules = $innerValidator->failed();
 
         if ($failedRules === []) {
@@ -159,6 +199,8 @@ trait SelfValidates
         $existing = $prop->getValue($this->validator);
 
         foreach ($failedRules as $failedAttribute => $rules) {
+            $failedAttribute = StoredAttributes::decode($this->validator, (string) $failedAttribute);
+
             /** @var array<string, list<mixed>> $rules */
             foreach ($rules as $rule => $params) {
                 $existing[$failedAttribute][$rule] = $params;
