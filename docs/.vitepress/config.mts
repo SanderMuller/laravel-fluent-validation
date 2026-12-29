@@ -96,10 +96,14 @@ export default defineConfig({
             { text: 'Packagist', link: 'https://packagist.org/packages/sandermuller/laravel-fluent-validation' },
         ],
 
-        sidebar: sections.map(section => ({
-            text: section.text,
-            items: section.pages.map(page => ({ text: page.text, link: link(page.file) })),
-        })),
+        sidebar: [
+            ...sections.map(section => ({
+                text: section.text,
+                items: section.pages.map(page => ({ text: page.text, link: link(page.file) })),
+            })),
+            // Not in pages.ts: it is not part of the guide's reading order or the llms.txt index.
+            { text: 'About', items: [{ text: 'About the author', link: '/about' }] },
+        ],
 
         socialLinks: [
             { icon: 'github', link: 'https://github.com/SanderMuller/laravel-fluent-validation' },
