@@ -116,7 +116,8 @@ Please review [our security policy](SECURITY.md) on how to report security vulne
 
 ## Credits
 
-- [Sander Muller](https://github.com/sandermuller)
+Built by [Sander Muller](https://github.com/sandermuller), freelance Laravel developer at [Scode](https://www.scode.nl).
+
 - [All Contributors](../../contributors)
 
 ## License

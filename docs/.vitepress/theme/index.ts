@@ -1,5 +1,6 @@
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
+import AuthorCredit from './AuthorCredit.vue'
 import HomeNextSteps from './HomeNextSteps.vue'
 import NextPageCta from './NextPageCta.vue'
 import './custom.css'
@@ -12,6 +13,7 @@ export default {
     // owns the forward direction.
     Layout: () => h(DefaultTheme.Layout, null, {
         'doc-footer-before': () => h(NextPageCta),
+        'doc-after': () => h(AuthorCredit),
     }),
 
     enhanceApp({ app }) {

@@ -109,6 +109,12 @@ export default defineConfig({
             next: false,
         },
 
+        // VitePress shows this footer only on pages without a sidebar, so here
+        // that is the home page. AuthorCredit.vue covers the guide pages.
+        footer: {
+            message: 'Built by <a href="https://github.com/SanderMuller">Sander Muller</a>, freelance Laravel developer at <a href="https://www.scode.nl">Scode</a>.',
+        },
+
         editLink: {
             pattern: 'https://github.com/SanderMuller/laravel-fluent-validation/edit/main/docs/:path',
             text: 'Edit this page on GitHub',
