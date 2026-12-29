@@ -2,6 +2,17 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.61.3 - 2026-12-29
+
+### Fixed
+
+- Fixed `FluentRule` objects in Laravel's own validator accepting invalid values when a data key holds a dot. A client that chooses its own keys could skip the rule. All earlier versions have this. Data that passed before can now fail. Form requests with `HasFluentRules`, `RuleSet` and `FluentValidator` are not affected in 1.61.2.
+  - A rule on a key with text after its last wildcard, such as `items.*.*_id`, did not run.
+  - When two data keys gave the same attribute name, the rule could check only one of the values. For example, `a` with `b.x` and `a.b` with `x` both give `items.a.b.x`.
+- Fixed slow validation of `FluentRule` objects in Laravel's own validator when a data key holds hundreds of dots.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.61.2...1.61.3
+
 ## 1.61.2 - 2026-12-29
 
 ### Fixed
