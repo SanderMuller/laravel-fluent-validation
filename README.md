@@ -102,6 +102,14 @@ Read the full documentation at **[sandermuller.github.io/laravel-fluent-validati
 - [Static analysis with PHPStan](https://sandermuller.github.io/laravel-fluent-validation/static-analysis): opt-in [PHPStan rules package](https://github.com/sandermuller/laravel-fluent-validation-phpstan) that flags unbounded `each()` chains
 - [Troubleshooting](https://sandermuller.github.io/laravel-fluent-validation/troubleshooting): common issues and solutions
 
+## About the author
+
+[<img src="https://www.scode.nl/open-source.png" width="420" alt="Scode: I build and launch Laravel products for a fixed price per deliverable">](https://www.scode.nl)
+
+I'm [Sander Muller](https://github.com/SanderMuller), a freelance Laravel developer from the Netherlands. At [Scode](https://www.scode.nl) I build and launch Laravel products for a fixed price per deliverable.
+
+Do you have a project in mind? [Tell me about it](https://www.scode.nl/#contact), or have a look at [my other packages](https://packagist.org/packages/sandermuller/).
+
 ## Contributing
 
 Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
@@ -116,8 +124,7 @@ Please review [our security policy](SECURITY.md) on how to report security vulne
 
 ## Credits
 
-Built by [Sander Muller](https://github.com/sandermuller), freelance Laravel developer at [Scode](https://www.scode.nl).
-
+- [Sander Muller](https://github.com/sandermuller)
 - [All Contributors](../../contributors)
 
 ## License
