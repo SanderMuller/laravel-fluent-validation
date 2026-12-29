@@ -133,7 +133,13 @@ trait SelfValidates
 
         $values = $this->referencedValues($fields[1], $key);
 
-        return $values !== null && $check($value, $values);
+        if ($values === null) {
+            return false;
+        }
+
+        // Laravel compares two arrays as it stores them, with a placeholder for
+        // a dot or an asterisk in a key. $value has the original keys.
+        return $check(is_array($value) ? Arr::get($this->data, $key) : $value, $values);
     }
 
     /**
@@ -224,15 +230,7 @@ trait SelfValidates
                 $path = vsprintf(str_replace('*', '%s', $field), $indexes);
             }
 
-            $value = Arr::get($this->data, $path);
-
-            // Laravel stores a dot or an asterisk in a key as a placeholder, and
-            // gives the field's own value without it, so equal arrays can differ.
-            if (is_array($value)) {
-                return null;
-            }
-
-            $values[$reference] = $value;
+            $values[$reference] = Arr::get($this->data, $path);
         }
 
         return $values;

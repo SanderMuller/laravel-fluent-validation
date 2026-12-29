@@ -260,19 +260,22 @@ it("validates the fields below a key that ends in a backslash with a fluent rule
     ],
 ]);
 
-it("compares with a field of the same item in Laravel's validator, whatever the data key holds", function (string $key, Closure $fluentRule, string $rule, array $item): void {
+it("compares with a field of the same item in Laravel's validator, whatever the data key holds", function (string $key, Closure $fluentRule, string $rule, array $item, bool $passes): void {
     $data = ['items' => [$key => $item]];
 
     $validator = Validator::make($data, ['items.*.a' => $fluentRule()]);
     $native = Validator::make($data, ['items.*.a' => $rule]);
 
-    expect($native->passes())->toBeFalse()
-        ->and($validator->errors()->keys())->toBe($native->errors()->keys());
+    expect($native->passes())->toBe($passes)
+        ->and($validator->errors()->toArray())->toBe($native->errors()->toArray());
 })->with(['a', 'c*d', '*', 'a.b', 'a\\', 'a.b*c'])->with([
-    'different()' => [fn (): FluentRuleContract => FluentRule::string()->different('items.*.b'), 'string|different:items.*.b', ['a' => 'x', 'b' => 'x']],
-    'different(), a list whose keys hold a dot' => [fn (): FluentRuleContract => FluentRule::field()->different('items.*.b'), 'different:items.*.b', ['a' => ['x.y' => 1], 'b' => ['x.y' => 1]]],
-    'same() on null' => [fn (): FluentRuleContract => FluentRule::field()->same('items.*.b'), 'same:items.*.b', ['a' => null, 'b' => 'x']],
-    'after()' => [fn (): FluentRuleContract => FluentRule::date()->after('items.*.b'), 'date|after:items.*.b', ['a' => '2024-01-01', 'b' => '2025-01-01']],
+    'different()' => [fn (): FluentRuleContract => FluentRule::string()->different('items.*.b'), 'string|different:items.*.b', ['a' => 'x', 'b' => 'x'], false],
+    'different(), valid' => [fn (): FluentRuleContract => FluentRule::string()->different('items.*.b'), 'string|different:items.*.b', ['a' => 'x', 'b' => 'y'], true],
+    'different(), equal arrays whose keys hold a dot and an asterisk' => [fn (): FluentRuleContract => FluentRule::field()->different('items.*.b'), 'different:items.*.b', ['a' => ['x.y' => ['p*q' => 1]], 'b' => ['x.y' => ['p*q' => 1]]], false],
+    'same(), equal arrays whose keys hold a dot and an asterisk' => [fn (): FluentRuleContract => FluentRule::field()->same('items.*.b'), 'same:items.*.b', ['a' => ['x.y' => ['p*q' => 1]], 'b' => ['x.y' => ['p*q' => 1]]], true],
+    'same() on null' => [fn (): FluentRuleContract => FluentRule::field()->same('items.*.b'), 'same:items.*.b', ['a' => null, 'b' => 'x'], false],
+    'after()' => [fn (): FluentRuleContract => FluentRule::date()->after('items.*.b'), 'date|after:items.*.b', ['a' => '2024-01-01', 'b' => '2025-01-01'], false],
+    'after(), valid' => [fn (): FluentRuleContract => FluentRule::date()->after('items.*.b'), 'date|after:items.*.b', ['a' => '2025-01-01', 'b' => '2024-01-01'], true],
 ]);
 
 it('keeps the label of a nested field when a literal dotted field decodes to the same name', function (string $entryPoint): void {
