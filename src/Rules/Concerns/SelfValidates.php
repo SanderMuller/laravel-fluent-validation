@@ -367,7 +367,8 @@ trait SelfValidates
     /**
      * The data key that the rule key expanded into this attribute, if it fits.
      * A data key can hold a dot, so each `*` can match more than one segment.
-     * The first split whose path up to the last `*` is in the data wins.
+     * The first split whose path up to the segment of the last `*` is in the data
+     * wins, with the text after that `*` in the segment, such as `_id` in `*_id`.
      */
     private function keyForRuleKey(string $ruleKey, string $attribute, string $hash): ?string
     {
@@ -396,7 +397,7 @@ trait SelfValidates
 
             foreach ($captures as $position => $capture) {
                 $key .= $this->encodeKey($capture, $hash);
-                $throughLastWildcard = $key;
+                $throughLastWildcard = $key . Str::before($encoded[$position + 1], '.');
                 $key .= $encoded[$position + 1];
             }
 

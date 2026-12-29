@@ -278,6 +278,24 @@ it("compares with a field of the same item in Laravel's validator, whatever the 
     'after(), valid' => [fn (): FluentRuleContract => FluentRule::date()->after('items.*.b'), 'date|after:items.*.b', ['a' => '2025-01-01', 'b' => '2024-01-01'], true],
 ]);
 
+it("runs the rule of a wildcard inside a segment in Laravel's validator, whatever the data key holds", function (string $key, string $ruleKey, array $item, bool $passes): void {
+    $data = ['items' => [$key => $item]];
+
+    $validator = Validator::make($data, [$ruleKey => FluentRule::string()]);
+    $native = Validator::make($data, [$ruleKey => ['string']]);
+
+    expect($native->passes())->toBe($passes)
+        ->and($validator->errors()->toArray())->toBe($native->errors()->toArray());
+})->with(['a', 'c*d', 'a.b', 'a.b.c', 'a.b*c'])->with([
+    'text after the last wildcard' => ['items.*.*_id', ['x_id' => 5], false],
+    'text after the last wildcard, valid' => ['items.*.*_id', ['x_id' => 'x'], true],
+    'text after the last wildcard, field with a dot' => ['items.*.*_id', ['x.y_id' => 5], false],
+    'text around the last wildcard' => ['items.*.x*_id', ['x_y_id' => 5], false],
+    'text before the last wildcard' => ['items.*.id_*', ['id_x' => 5], false],
+    'escaped dot after the last wildcard' => ['items.*.*_x\\.id', ['w_x.id' => 5], false],
+    'field below the last wildcard' => ['items.*.*_row.id', ['x_row' => ['id' => 5]], false],
+]);
+
 it('keeps the label of a nested field when a literal dotted field decodes to the same name', function (string $entryPoint): void {
     $rules = ['rows' => FluentRule::array()->children([
         'a' => FluentRule::array()->children(['b' => FluentRule::integer(label: 'nested value')]),
