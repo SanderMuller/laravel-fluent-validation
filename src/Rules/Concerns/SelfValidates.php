@@ -38,7 +38,7 @@ trait SelfValidates
 
     private ?\Illuminate\Validation\Validator $fastChecksFor = null;
 
-    /** @var array{factoryReplaceable?: bool, implicit?: bool, implicitWhenAbsent?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<array-key, mixed>): bool)|false} */
+    /** @var array{factoryReplaceable?: bool, implicit?: bool, implicitWhenAbsent?: bool, value?: (Closure(mixed): bool)|false, fields?: array{string, array<string, string>}|false, item?: (Closure(mixed, array<array-key, mixed>): bool)|false, wildcardKey?: string|false} */
     private array $fastChecks = [];
 
     /** @var list<string> */
@@ -237,12 +237,31 @@ trait SelfValidates
     }
 
     /**
-     * The keys that the one rule key holding this rule object has in the
-     * attribute; null when the rule object sits under no or several keys.
+     * The data keys that a `*` in a reference stands for; null when that cannot
+     * be decided here.
      *
      * @return list<string>|null
      */
-    private function ownWildcardIndexes(string $attribute): ?array
+    private function ownWildcardIndexes(string $key): ?array
+    {
+        $wildcardKey = $this->fastChecks['wildcardKey'] ??= $this->ownWildcardKey() ?? false;
+
+        if ($wildcardKey === false) {
+            return null;
+        }
+
+        $indexes = $this->wildcardIndexes($wildcardKey, $key);
+
+        return $indexes === [] ? null : $indexes;
+    }
+
+    /**
+     * The wildcard key that Laravel reads the indexes from: the first one that
+     * expanded into the attribute, which can be the key of another rule. Null
+     * when that can differ per attribute, and when this rule object sits under
+     * no or several keys.
+     */
+    private function ownWildcardKey(): ?string
     {
         $ruleKeys = $this->ownRuleKeys();
 
@@ -250,9 +269,30 @@ trait SelfValidates
             return null;
         }
 
-        $indexes = $this->wildcardIndexes($ruleKeys[0], $attribute);
+        /** @var array<string, list<int|string>> $outerKeys */
+        $outerKeys = (new ReflectionProperty($this->validator, 'implicitAttributes'))->getValue($this->validator);
+        $candidates = array_values(array_filter(array_keys($outerKeys), fn (string $outerKey): bool => $this->canExpandAlike($outerKey, $ruleKeys[0])));
 
-        return $indexes === [] ? null : $indexes;
+        return count($candidates) === 1 || ($candidates[0] ?? null) === $ruleKeys[0] ? $candidates[0] : null;
+    }
+
+    /** Whether two rule keys can expand into the same attribute. */
+    private function canExpandAlike(string $first, string $second): bool
+    {
+        $firstSegments = explode('.', $first);
+        $secondSegments = explode('.', $second);
+
+        if (count($firstSegments) !== count($secondSegments)) {
+            return false;
+        }
+
+        foreach ($firstSegments as $position => $segment) {
+            if ($segment !== $secondSegments[$position] && ! str_contains($segment . $secondSegments[$position], '*')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function shareNestedRuleKeys(\Illuminate\Validation\Validator $innerValidator): void

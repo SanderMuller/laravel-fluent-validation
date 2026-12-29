@@ -54,6 +54,39 @@ it('resolves a wildcard sibling reference in a rule object like native Laravel',
     expect(validator(['events' => [$invalid]], [$key => $native])->fails())->toBeTrue();
 })->with('wildcard sibling references');
 
+it('compares with a field of the parent item from each() like native Laravel', function (array $fluent): void {
+    /** @var array<string, mixed> $fluent */
+    $data = ['items' => [
+        ['code' => 'x', 'rows' => [['code' => 'x'], ['code' => 'x']]],
+        ['code' => 'y', 'rows' => [['code' => 'x'], ['code' => 'y']]],
+    ]];
+
+    $native = validator($data, ['items.*.rows.*.code' => 'string|same:items.*.code']);
+
+    expect($native->errors()->keys())->toBe(['items.1.rows.0.code'])
+        ->and(validator($data, $fluent)->errors()->toArray())->toBe($native->errors()->toArray());
+})->with([
+    'each() below a wildcard key' => [['items.*.rows' => FluentRule::array()->each(['code' => FluentRule::string()->same('items.*.code')])]],
+    'each() in children()' => [['items.*' => FluentRule::array()->children(['rows' => FluentRule::array()->each(['code' => FluentRule::string()->same('items.*.code')])])]],
+    'each() in each()' => [['items' => FluentRule::array()->each(['rows' => FluentRule::array()->each(['code' => FluentRule::string()->same('items.*.code')])])]],
+    'a flat wildcard key' => [['items.*.rows.*.code' => FluentRule::string()->same('items.*.code')]],
+]);
+
+it('takes the indexes of the first wildcard key that fits, like native Laravel', function (string $dataKey, array $keys, bool $passes): void {
+    /** @var list<string> $keys */
+    $data = ['items' => ['fixed' => [$dataKey => 'x']], 'codes' => ['fixed' => 'y', $dataKey => 'x']];
+    $rules = static fn (mixed $rule): array => array_replace(array_fill_keys($keys, 'nullable'), ['items.fixed.*' => $rule]);
+
+    $native = validator($data, $rules('string|same:codes.*'));
+
+    expect($native->passes())->toBe($passes)
+        ->and(validator($data, $rules(FluentRule::string()->same('codes.*')))->errors()->toArray())->toBe($native->errors()->toArray());
+})->with(['a', 'a.b', 'c*d'])->with([
+    'another key first' => [['items.*.*', 'items.fixed.*'], false],
+    'the own key first' => [['items.fixed.*', 'items.*.*'], true],
+    'a key that does not fit first' => [['items.*', 'items.other.*', 'items.fixed.*'], true],
+]);
+
 it('passes valid data through Validator::make() with the toArray() output of a rule set', function (): void {
     $rules = RuleSet::from([
         'events' => FluentRule::array()->required()->each([
