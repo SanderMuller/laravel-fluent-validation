@@ -309,8 +309,7 @@ trait SelfValidates
      * The attribute as a key in the parsed data. Laravel's parseData() replaces
      * a `.` or `*` inside a data key with a placeholder, and gives a rule object
      * the attribute without them, so `items.a.b.name` can be the key
-     * `items.a__dot__<hash>b.name`. The rule key decides which dots belong to a
-     * data key: a `*` stands for one data key, and a fixed key is a nested path.
+     * `items.a__dot__<hash>b.name`.
      */
     private function keyInData(string $attribute): string
     {
@@ -323,12 +322,12 @@ trait SelfValidates
             return $attribute;
         }
 
-        foreach ($this->ownRuleKeys() as $ruleKey) {
-            $key = $this->keyForRuleKey($ruleKey, $attribute, $hash);
+        $key = isset($this->validator) ? CurrentRuleKey::find($this->validator, $this, $attribute, $hash) : null;
 
-            if ($key !== null) {
-                return $key;
-            }
+        if ($key !== null) {
+            // Laravel adds a key with a `*` for `items.*.*_id`. The inner
+            // validator must not expand it.
+            return str_replace('*', '__asterisk__' . $hash, $key);
         }
 
         return $this->encodePath($this->data, explode('.', $attribute), $hash)[0];
@@ -365,108 +364,8 @@ trait SelfValidates
     }
 
     /**
-     * The data key that the rule key expanded into this attribute, if it fits.
-     * A data key can hold a dot, so each `*` can match more than one segment.
-     * The first split whose path up to the segment of the last `*` is in the data
-     * wins, with the text after that `*` in the segment, such as `_id` in `*_id`.
-     */
-    private function keyForRuleKey(string $ruleKey, string $attribute, string $hash): ?string
-    {
-        if ($this->isOwnDataKey($ruleKey, $attribute, $hash)) {
-            return $attribute;
-        }
-
-        $dot = '__dot__' . $hash;
-        $parts = explode('*', $ruleKey);
-        $decoded = array_map(static fn (string $part): string => str_replace(['\\.', $dot, '__asterisk__' . $hash], ['.', '.', '*'], $part), $parts);
-        $encoded = array_map(static fn (string $part): string => str_replace('\\.', $dot, $part), $parts);
-
-        if (count($parts) === 1) {
-            return $decoded[0] === $attribute ? $encoded[0] : null;
-        }
-
-        if (! str_starts_with($attribute, $decoded[0])) {
-            return null;
-        }
-
-        $first = null;
-
-        foreach ($this->splits(substr($attribute, strlen($decoded[0])), array_slice($decoded, 1)) as $captures) {
-            $key = $encoded[0];
-            $throughLastWildcard = '';
-
-            foreach ($captures as $position => $capture) {
-                $key .= $this->encodeKey($capture, $hash);
-                $throughLastWildcard = $key . Str::before($encoded[$position + 1], '.');
-                $key .= $encoded[$position + 1];
-            }
-
-            if (Arr::has($this->data, $throughLastWildcard)) {
-                return $key;
-            }
-
-            $first ??= $key;
-        }
-
-        return $first;
-    }
-
-    /**
-     * Whether the attribute is its own data key: the rule key has at most one
-     * `*` and no escaped dot, so it splits the attribute one way only, and the
-     * part the `*` takes holds no `.` or `*` to encode.
-     */
-    private function isOwnDataKey(string $ruleKey, string $attribute, string $hash): bool
-    {
-        if (str_contains($ruleKey, '\\') || str_contains($ruleKey, $hash) || substr_count($ruleKey, '*') > 1) {
-            return false;
-        }
-
-        $star = strpos($ruleKey, '*');
-
-        if ($star === false) {
-            return $ruleKey === $attribute;
-        }
-
-        $prefix = substr($ruleKey, 0, $star);
-        $suffix = substr($ruleKey, $star + 1);
-        $captureLength = strlen($attribute) - strlen($prefix) - strlen($suffix);
-
-        return $captureLength >= 0
-            && str_starts_with($attribute, $prefix)
-            && str_ends_with($attribute, $suffix)
-            && strpbrk(substr($attribute, strlen($prefix), $captureLength), '.*') === false;
-    }
-
-    /**
-     * Each way to split the text into one capture for each `*`, where every
-     * capture is followed by the fixed part after that `*`.
-     *
-     * @param  list<string>  $fixedParts  the parts after each `*`
-     * @return iterable<list<string>>
-     */
-    private function splits(string $text, array $fixedParts): iterable
-    {
-        $fixed = $fixedParts[0];
-
-        if (count($fixedParts) === 1) {
-            if ($fixed === '' || str_ends_with($text, $fixed)) {
-                yield [substr($text, 0, strlen($text) - strlen($fixed))];
-            }
-
-            return;
-        }
-
-        for ($at = strpos($text, $fixed); $at !== false; $at = strpos($text, $fixed, $at + 1)) {
-            foreach ($this->splits(substr($text, $at + strlen($fixed)), array_slice($fixedParts, 1)) as $rest) {
-                yield [substr($text, 0, $at), ...$rest];
-            }
-        }
-    }
-
-    /**
      * The encoded path of the segments, and whether the data has it. When the
-     * data does not have it, the path follows the data as far as it can.
+     * data does not have it, the path follows the shortest data key that fits.
      *
      * @param  list<string>  $segments
      * @return array{string, bool}

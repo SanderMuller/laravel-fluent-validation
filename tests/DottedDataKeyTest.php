@@ -5,6 +5,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use SanderMuller\FluentValidation\Contracts\FluentRuleContract;
 use SanderMuller\FluentValidation\FluentRule;
@@ -295,6 +296,76 @@ it("runs the rule of a wildcard inside a segment in Laravel's validator, whateve
     'escaped dot after the last wildcard' => ['items.*.*_x\\.id', ['w_x.id' => 5], false],
     'field below the last wildcard' => ['items.*.*_row.id', ['x_row' => ['id' => 5]], false],
 ]);
+
+it("validates each of two data keys that give the same attribute name in Laravel's validator", function (string $ruleKey, array $first, array $second, Closure $fluentRule, string $rule, bool $reversed): void {
+    $items = ['a' => $first, 'a.b' => $second];
+    $data = ['items' => $reversed ? array_reverse($items) : $items];
+
+    $validator = Validator::make($data, [$ruleKey => $fluentRule()]);
+    $native = Validator::make($data, [$ruleKey => $rule]);
+
+    expect($native->fails())->toBeTrue()
+        ->and($validator->errors()->keys())->toBe($native->errors()->keys());
+})->with([
+    'field in one of them' => ['items.*.*.id', ['b.x' => ['z' => 1]], ['x' => ['id' => 5]], fn (): FluentRuleContract => FluentRule::string(), 'string'],
+    'field in one of them, wildcard inside a segment' => ['items.*.*_row.id', ['b.x_row' => ['z' => 1]], ['x_row' => ['id' => 5]], fn (): FluentRuleContract => FluentRule::string(), 'string'],
+    'required field missing in one of them' => ['items.*.*.id', ['b.x' => ['z' => 1]], ['x' => ['id' => 'ok']], fn (): FluentRuleContract => FluentRule::string()->required(), 'required|string'],
+    'one valid value' => ['items.*.*.id', ['b.x' => ['id' => 'ok']], ['x' => ['id' => 5]], fn (): FluentRuleContract => FluentRule::string(), 'string'],
+    'one valid array whose keys hold a dot' => ['items.*.*', ['b.x' => ['p.q' => ['r.s' => 1]]], ['x' => ['p.q' => 1, 't' => 2]], fn (): FluentRuleContract => FluentRule::array()->max(1), 'array|max:1'],
+    'missing in one of them and null in the other' => ['items.*.*.id', ['b.x' => ['z' => '1']], ['x' => ['id' => null, 'z' => '0']], fn (): FluentRuleContract => FluentRule::field()->requiredIf('items.*.*.z', '1'), 'required_if:items.*.*.z,1'],
+    'same value, different field to compare with' => ['items.*.*.id', ['b.x' => ['id' => 1, 'z' => 1]], ['x' => ['id' => 1, 'z' => 2]], fn (): FluentRuleContract => FluentRule::field()->same('items.*.*.z'), 'same:items.*.*.z'],
+    'null in one of them' => ['items.*.*.id', ['b.x' => ['z' => 1]], ['x' => ['id' => null]], fn (): FluentRuleContract => FluentRule::string(), 'string'],
+])->with(['in order' => false, 'reversed' => true]);
+
+it("validates each of two data keys that give the same attribute name, however Laravel's validator gets the rule", function (Closure $makeValidator, bool $reversed): void {
+    $items = ['a' => ['b.x' => ['id' => 'ok']], 'a.b' => ['x' => ['id' => 5]]];
+    $data = ['items' => $reversed ? array_reverse($items) : $items];
+
+    foreach (['string', FluentRule::string()] as $rule) {
+        $validator = $makeValidator($data, $rule);
+
+        expect($validator->fails())->toBeTrue()
+            ->and($validator->errors()->keys())->toBe(['items.a.b.x.id']);
+    }
+})->with([
+    'sometimes()' => fn (array $data, FluentRuleContract|string $rule): ValidatorContract => Validator::make($data, ['items' => ['array']])->sometimes('items.*.*.id', [$rule], static fn (): bool => true),
+    'Rule::forEach()' => fn (array $data, FluentRuleContract|string $rule): ValidatorContract => Validator::make($data, ['items.*.*.id' => Rule::forEach(static fn (): array => [$rule])]),
+    'Rule::when()' => fn (array $data, FluentRuleContract|string $rule): ValidatorContract => Validator::make($data, ['items.*.*.id' => Rule::when(true, [$rule])]),
+    'new data after a run' => function (array $data, FluentRuleContract|string $rule): ValidatorContract {
+        $validator = Validator::make(['items' => ['q' => ['r' => ['id' => 'ok']]]], ['items.*.*.id' => $rule]);
+        $validator->passes();
+
+        return $validator->setData($data);
+    },
+])->with(['in order' => false, 'reversed' => true]);
+
+it('reads the right field when a second validator gets the parsed rules of the first', function (): void {
+    $data = ['a.b' => 'ok', 'a' => ['b' => 5]];
+    $first = Validator::make($data, ['a\\.b' => FluentRule::string()]);
+
+    expect($first->passes())->toBeTrue()
+        ->and(Validator::make($data, ['a.b' => array_values($first->getRules())[0]])->errors()->keys())->toBe(['a.b']);
+});
+
+it("validates two wildcards inside a segment in Laravel's validator, next to a nested field with the same name", function (): void {
+    $data = ['items' => ['a.b' => ['x1-2' => 5], 'a' => ['b' => ['x1-2' => 'ok']]]];
+
+    $validator = Validator::make($data, ['items.*.x*-*' => FluentRule::string()]);
+    $native = Validator::make($data, ['items.*.x*-*' => ['string']]);
+
+    expect($native->fails())->toBeTrue()
+        ->and($validator->errors()->keys())->toBe($native->errors()->keys());
+});
+
+it("requires a missing field below a wildcard in Laravel's validator when the data key holds a dot", function (): void {
+    $data = ['items' => ['a.b' => ['x' => ['z' => '1']]]];
+
+    $validator = Validator::make($data, ['items.*.*.id' => FluentRule::field()->requiredIf('items.*.*.z', '1')]);
+    $native = Validator::make($data, ['items.*.*.id' => ['required_if:items.*.*.z,1']]);
+
+    expect($native->fails())->toBeTrue()
+        ->and($validator->errors()->toArray())->toBe($native->errors()->toArray());
+});
 
 it('keeps the label of a nested field when a literal dotted field decodes to the same name', function (string $entryPoint): void {
     $rules = ['rows' => FluentRule::array()->children([
