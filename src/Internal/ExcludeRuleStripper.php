@@ -23,24 +23,24 @@ final class ExcludeRuleStripper
      */
     public static function strip(mixed $rules): mixed
     {
-        if (is_string($rules)) {
+        if (\is_string($rules)) {
             return self::stripExcludeParts($rules);
         }
 
-        if (! is_array($rules)) {
+        if (! \is_array($rules)) {
             return $rules;
         }
 
         $stripped = [];
 
         foreach ($rules as $rule) {
-            if (is_array($rule) && isset($rule[0]) && is_string($rule[0])
-                && in_array($rule[0], ['exclude_unless', 'exclude_if'], true)) {
+            if (\is_array($rule) && isset($rule[0]) && \is_string($rule[0])
+                && \in_array($rule[0], ['exclude_unless', 'exclude_if'], true)) {
                 continue;
             }
 
             // Laravel reads an array element as one rule, so a pipe in it is no separator.
-            if (is_string($rule) && ! str_contains($rule, '|') && self::isExcludePart($rule)) {
+            if (\is_string($rule) && ! str_contains($rule, '|') && self::isExcludePart($rule)) {
                 continue;
             }
 
@@ -63,7 +63,7 @@ final class ExcludeRuleStripper
         $allStrings = true;
         $anyContainsPipe = false;
         foreach ($stripped as $rule) {
-            if (! is_string($rule)) {
+            if (! \is_string($rule)) {
                 $allStrings = false;
                 break;
             }
@@ -74,7 +74,7 @@ final class ExcludeRuleStripper
         }
 
         if ($allStrings && ! $anyContainsPipe && $stripped !== []) {
-            return implode('|', array_map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '', $stripped));
+            return implode('|', array_map(static fn (mixed $v): string => \is_scalar($v) ? (string) $v : '', $stripped));
         }
 
         return $stripped;

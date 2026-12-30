@@ -80,7 +80,7 @@ final class ValueConditionalReducer extends AbstractConditionalReducer
         foreach (self::RULE_NAMES as $name) {
             $prefix = $name . ':';
             if (str_starts_with($rule, $prefix)) {
-                return self::parsed($name, substr($rule, strlen($prefix)));
+                return self::parsed($name, substr($rule, \strlen($prefix)));
             }
         }
 
@@ -96,7 +96,7 @@ final class ValueConditionalReducer extends AbstractConditionalReducer
     {
         $field = str_getcsv($rawParam, ',', '"', '\\')[0];
 
-        return is_string($field) ? [$field] : [];
+        return \is_string($field) ? [$field] : [];
     }
 
     /**
@@ -126,7 +126,7 @@ final class ValueConditionalReducer extends AbstractConditionalReducer
 
         // Requires `field,value` minimum — both the dependent path and at
         // least one value slot. Malformed rules fall through to Laravel.
-        if (count($params) < 2 || ! is_string($params[0]) || $params[0] === '') {
+        if (\count($params) < 2 || ! \is_string($params[0]) || $params[0] === '') {
             return $rule;
         }
 
@@ -141,7 +141,7 @@ final class ValueConditionalReducer extends AbstractConditionalReducer
         }
 
         /** @var list<?string> $rawValues */
-        $rawValues = array_slice($params, 1);
+        $rawValues = \array_slice($params, 1);
         $match = ConditionalValueMatcher::matches($depPath, $rawValues, $itemData, $itemRules);
 
         $active = match ($ruleName) {

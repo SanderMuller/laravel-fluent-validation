@@ -20,7 +20,7 @@ final class UnknownFluentRuleMethod extends BadMethodCallException
         $hint = TypedBuilderHint::for($method)
             ?? 'Use a typed builder (`FluentRule::string()`, `::numeric()`, `::date()`, etc.) and chain the rule there.';
 
-        return new self(sprintf(
+        return new self(\sprintf(
             'FluentRule::field() has no method %s(). %s',
             $method,
             $hint,

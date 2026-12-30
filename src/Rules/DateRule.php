@@ -50,8 +50,8 @@ class DateRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
         // An existing 'date_format' message wins (explicit messageFor() represents
         // user intent); the orphan 'date' message is dropped since `date` won't fire.
         // array_key_exists handles intentional empty-string messages, which isset would skip.
-        if (array_key_exists('date', $this->customMessages)) {
-            if (! array_key_exists('date_format', $this->customMessages)) {
+        if (\array_key_exists('date', $this->customMessages)) {
+            if (! \array_key_exists('date_format', $this->customMessages)) {
                 $this->customMessages['date_format'] = $this->customMessages['date'];
             }
 

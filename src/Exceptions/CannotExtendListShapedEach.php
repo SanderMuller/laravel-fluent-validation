@@ -18,7 +18,7 @@ final class CannotExtendListShapedEach extends LogicException
 {
     public static function on(string $method): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Cannot call %s() on an ArrayRule whose each() is list-shaped '
             . '(e.g. each(FluentRule::string())). Convert to keyed form '
             . "first: each(['key' => FluentRule::…]).",

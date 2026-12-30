@@ -25,16 +25,16 @@ final class LaravelEmptiness
             return true;
         }
 
-        if (is_string($value)) {
+        if (\is_string($value)) {
             return trim($value) === '';
         }
 
-        if (is_array($value)) {
+        if (\is_array($value)) {
             return $value === [];
         }
 
         if ($value instanceof Countable) {
-            return count($value) === 0;
+            return \count($value) === 0;
         }
 
         if ($value instanceof File) {

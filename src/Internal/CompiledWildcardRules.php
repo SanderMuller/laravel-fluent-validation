@@ -87,7 +87,7 @@ final class CompiledWildcardRules
      */
     private static function readsAllValues(mixed $rules): bool
     {
-        if (! is_array($rules)) {
+        if (! \is_array($rules)) {
             return $rules instanceof ConditionalRules || $rules instanceof CompilableRules;
         }
 

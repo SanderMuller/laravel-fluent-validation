@@ -85,8 +85,8 @@ class FieldRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
         $existing = $this->childRules ?? [];
 
-        if (array_key_exists($key, $existing)) {
-            throw new LogicException(sprintf(
+        if (\array_key_exists($key, $existing)) {
+            throw new LogicException(\sprintf(
                 "addChildRule('%s'): key '%s' already exists in children(). "
                 . 'Use mergeChildRules() if replacement is intentional.',
                 $key,
@@ -107,7 +107,7 @@ class FieldRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
      */
     public function mergeChildRules(array $rules): static
     {
-        if (array_key_exists('', $rules)) {
+        if (\array_key_exists('', $rules)) {
             throw new InvalidArgumentException(
                 'mergeChildRules() requires non-empty keys — empty keys expand to malformed dotted paths (parent.).'
             );
@@ -198,7 +198,7 @@ class FieldRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
             $macro = $macro->bindTo($this, static::class);
         }
 
-        if (! is_callable($macro)) {
+        if (! \is_callable($macro)) {
             throw UnknownFluentRuleMethod::on($method);
         }
 
@@ -218,7 +218,7 @@ class FieldRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
             $macro = $macro->bindTo(null, static::class);
         }
 
-        if (! is_callable($macro)) {
+        if (! \is_callable($macro)) {
             throw UnknownFluentRuleMethod::on($method);
         }
 

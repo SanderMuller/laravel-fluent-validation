@@ -20,7 +20,7 @@ final class DottedItemKeys
         }
 
         foreach (array_keys($items) as $key) {
-            if (is_string($key) && strpbrk($key, '.*') !== false) {
+            if (\is_string($key) && strpbrk($key, '.*') !== false) {
                 return true;
             }
         }

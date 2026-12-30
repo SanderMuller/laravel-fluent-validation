@@ -25,7 +25,7 @@ final class ExcludedData
             $dot = strrpos($attribute, '.');
 
             // Arr::forget() removes a top-level key with a dot in it first.
-            if ($dot === false || array_key_exists($attribute, $data)) {
+            if ($dot === false || \array_key_exists($attribute, $data)) {
                 Arr::forget($data, $attribute);
 
                 continue;
@@ -33,11 +33,11 @@ final class ExcludedData
 
             $parentPath = substr($attribute, 0, $dot);
 
-            if (! array_key_exists($parentPath, $parents)) {
+            if (! \array_key_exists($parentPath, $parents)) {
                 $parents[$parentPath] = false;
                 $parent = &self::arrayAt($data, $parentPath);
 
-                if (is_array($parent)) {
+                if (\is_array($parent)) {
                     $parents[$parentPath] = &$parent;
                 }
 
@@ -66,7 +66,7 @@ final class ExcludedData
         $node = &$data;
 
         foreach (explode('.', $path) as $segment) {
-            if (! is_array($node) || ! isset($node[$segment])) {
+            if (! \is_array($node) || ! isset($node[$segment])) {
                 $missing = null;
 
                 return $missing;

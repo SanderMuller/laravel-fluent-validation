@@ -188,7 +188,7 @@ final class BatchDatabaseChecker
 
         foreach ($items as $item) {
             /** @var array<string, mixed> $itemData */
-            $itemData = $isScalar ? ['_v' => $item] : (is_array($item) ? $item : []);
+            $itemData = $isScalar ? ['_v' => $item] : (\is_array($item) ? $item : []);
 
             foreach (array_keys($batchableFields) as $field) {
                 $value = $itemData[$field] ?? null;
@@ -205,7 +205,7 @@ final class BatchDatabaseChecker
         foreach ($batchableFields as $field => $rule) {
             $raw = $allValues[$field] ?? [];
             $rulesForField = $fieldRules[$field] ?? null;
-            $filtered = (is_array($rulesForField) || is_string($rulesForField))
+            $filtered = (\is_array($rulesForField) || \is_string($rulesForField))
                 ? self::filterValuesByType($raw, $rulesForField)
                 : $raw;
             $key = self::groupKey($rule);
@@ -245,11 +245,11 @@ final class BatchDatabaseChecker
         $parsed = [];
 
         foreach ($preparedRules as $attribute => $attributeRules) {
-            if (! is_array($attributeRules) && ! is_string($attributeRules)) {
+            if (! \is_array($attributeRules) && ! \is_string($attributeRules)) {
                 continue;
             }
 
-            $databaseRules = is_string($attributeRules)
+            $databaseRules = \is_string($attributeRules)
                 ? $stringRules[$attributeRules] ??= AttributeDatabaseRules::of($attributeRules, $parsed)
                 : AttributeDatabaseRules::of($attributeRules, $parsed);
 
@@ -372,7 +372,7 @@ final class BatchDatabaseChecker
      */
     private static function withinCap(array $groups): array
     {
-        return array_filter($groups, static fn (array $group): bool => count($group['values']) <= self::$maxValuesPerGroup);
+        return array_filter($groups, static fn (array $group): bool => \count($group['values']) <= self::$maxValuesPerGroup);
     }
 
     /**

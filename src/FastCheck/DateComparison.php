@@ -18,11 +18,11 @@ final class DateComparison
     public static function holds(string $value, string $operator, mixed $reference): bool
     {
         $timestamp = PlainDate::roughTimestamp($value);
-        $date = $timestamp !== null && is_string($reference) ? PlainDate::roughTimestamp($reference) : null;
+        $date = $timestamp !== null && \is_string($reference) ? PlainDate::roughTimestamp($reference) : null;
 
         if ($timestamp === null || $date === null || ! PlainDate::areFarApart($timestamp, $date)) {
             $timestamp = LaravelInput::timestamp($value);
-            $date = is_string($reference) || is_int($reference) || is_float($reference) ? LaravelInput::timestamp($reference) : null;
+            $date = \is_string($reference) || \is_int($reference) || \is_float($reference) ? LaravelInput::timestamp($reference) : null;
         }
 
         if ($timestamp === null) {

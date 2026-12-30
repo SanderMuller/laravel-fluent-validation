@@ -26,7 +26,7 @@ final class BackslashKeyRules
             $encoded = [];
 
             foreach ($rules as $ruleKey => $rule) {
-                $encoded[$key . str_replace('\\.', '__dot__' . static::$placeholderHash, substr($ruleKey, strlen($key)))] = $rule;
+                $encoded[$key . str_replace('\\.', '__dot__' . static::$placeholderHash, substr($ruleKey, \strlen($key)))] = $rule;
             }
 
             /** @var stdClass&object{rules: array<array-key, mixed>, implicitAttributes: array<array-key, mixed>} $response */

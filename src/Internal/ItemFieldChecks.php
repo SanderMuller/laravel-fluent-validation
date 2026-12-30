@@ -86,7 +86,7 @@ final class ItemFieldChecks
                 return null;
             }
 
-            if (! in_array($name, self::FIELD_RULES, true)) {
+            if (! \in_array($name, self::FIELD_RULES, true)) {
                 continue;
             }
 
@@ -100,11 +100,11 @@ final class ItemFieldChecks
                 $parts[$i] = $name . ':' . $field;
                 $fields[] = $field;
 
-                if (in_array($name, self::DATE_RULES, true)) {
+                if (\in_array($name, self::DATE_RULES, true)) {
                     $dates[] = $field;
                 }
 
-                $size = $size || in_array($name, self::SIZE_RULES, true);
+                $size = $size || \in_array($name, self::SIZE_RULES, true);
             }
         }
 
@@ -117,7 +117,7 @@ final class ItemFieldChecks
      */
     private static function fieldInItem(string $name, ?string $parameter, string $prefix): string|false|null
     {
-        $isDateRule = in_array($name, self::DATE_RULES, true);
+        $isDateRule = \in_array($name, self::DATE_RULES, true);
 
         if ($parameter === null || $isDateRule && strtotime($parameter) !== false) {
             return $isDateRule && $parameter !== null ? null : false;
@@ -127,7 +127,7 @@ final class ItemFieldChecks
             return false;
         }
 
-        $field = substr($parameter, strlen($prefix));
+        $field = substr($parameter, \strlen($prefix));
 
         // The check reads a date-like name as a date, where Laravel reads the field.
         if (preg_match('/\A[a-zA-Z_]\w*\z/', $field) !== 1 || $isDateRule && strtotime($field) !== false) {
@@ -162,10 +162,10 @@ final class ItemFieldChecks
     {
         $names = [];
 
-        foreach (is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : []) as $part) {
-            $name = is_array($part) ? ($part[0] ?? null) : $part;
+        foreach (\is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : []) as $part) {
+            $name = \is_array($part) ? ($part[0] ?? null) : $part;
 
-            if (is_string($name)) {
+            if (\is_string($name)) {
                 $names[] = strtolower(trim(explode(':', $name, 2)[0]));
             }
         }

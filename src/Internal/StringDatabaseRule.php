@@ -41,9 +41,9 @@ final class StringDatabaseRule
             return null;
         }
 
-        $wheres = array_slice($parameters, $databaseRule instanceof Unique ? 5 : 3);
+        $wheres = \array_slice($parameters, $databaseRule instanceof Unique ? 5 : 3);
 
-        if (count($wheres) % 2 !== 0) {
+        if (\count($wheres) % 2 !== 0) {
             return null;
         }
 
@@ -67,16 +67,16 @@ final class StringDatabaseRule
     private static function parameters(string $rule): ?array
     {
         [$name, $parameters] = ValidationRuleParser::parse($rule) + [null, null];
-        $name = is_string($name) ? strtolower($name) : null;
+        $name = \is_string($name) ? strtolower($name) : null;
 
-        if (($name !== 'exists' && $name !== 'unique') || ! is_array($parameters)) {
+        if (($name !== 'exists' && $name !== 'unique') || ! \is_array($parameters)) {
             return null;
         }
 
         $list = [$name];
 
         foreach ($parameters as $parameter) {
-            if (! is_string($parameter)) {
+            if (! \is_string($parameter)) {
                 return null;
             }
 

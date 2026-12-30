@@ -34,7 +34,7 @@ final class NestedFieldCheck
         $references = (new FieldLocalRules())->references($rule);
         $inRow = array_filter($references, static fn (string $field): bool => str_starts_with($field, $prefix));
 
-        if ($inRow === [] && ! in_array('confirmed', explode('|', $rule), true)) {
+        if ($inRow === [] && ! \in_array('confirmed', explode('|', $rule), true)) {
             $check = self::compile($rule, null);
 
             return $check instanceof Closure ? self::eachRow($parent, $child, $check, readsRow: false) : null;
@@ -43,7 +43,7 @@ final class NestedFieldCheck
         $rowRules = [];
 
         foreach ($references as $field) {
-            $name = str_starts_with($field, $prefix) ? substr($field, strlen($prefix)) : null;
+            $name = str_starts_with($field, $prefix) ? substr($field, \strlen($prefix)) : null;
 
             // The check would read a name such as `now` as a date, where Laravel reads the field.
             if ($name === null || DateLikePaths::parses($name)) {
@@ -68,13 +68,13 @@ final class NestedFieldCheck
         return static function (array $data) use ($parent, $child, $check, $readsRow): bool {
             $rows = $data[$parent] ?? null;
 
-            if (! is_array($rows)) {
+            if (! \is_array($rows)) {
                 return true;
             }
 
             /** @var array<string, mixed> $row */
             foreach ($rows as $row) {
-                if (! is_array($row) || ! $check($row[$child] ?? null, $readsRow ? $row : $data)) {
+                if (! \is_array($row) || ! $check($row[$child] ?? null, $readsRow ? $row : $data)) {
                     return false;
                 }
             }

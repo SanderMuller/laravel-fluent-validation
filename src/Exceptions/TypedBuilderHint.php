@@ -95,7 +95,7 @@ final class TypedBuilderHint
             return null;
         }
 
-        return sprintf(
+        return \sprintf(
             'Use %s and chain `->%s(...)`.',
             self::formatFactoryList($factories),
             $method,
@@ -189,11 +189,11 @@ final class TypedBuilderHint
     private static function formatFactoryList(array $factories): string
     {
         $formatted = array_map(
-            static fn (string $factory): string => sprintf('`FluentRule::%s()`', $factory),
+            static fn (string $factory): string => \sprintf('`FluentRule::%s()`', $factory),
             $factories,
         );
 
-        if (count($formatted) === 1) {
+        if (\count($formatted) === 1) {
             return $formatted[0];
         }
 

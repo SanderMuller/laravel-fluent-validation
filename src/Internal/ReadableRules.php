@@ -52,13 +52,13 @@ final class ReadableRules
         $withObjects = [];
 
         foreach ($compiledRules as $field => $rule) {
-            if (is_string($rule)) {
+            if (\is_string($rule)) {
                 continue;
             }
 
             // A loop, because array_filter() with a callback costs more.
-            foreach (is_array($rule) ? $rule : [$rule] as $part) {
-                if (is_object($part)) {
+            foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+                if (\is_object($part)) {
                     $withObjects[$field] = $rule;
 
                     break;
@@ -84,7 +84,7 @@ final class ReadableRules
     /** @param  array<array-key, mixed>  $data */
     private static function resolveConditions(mixed $rule, array $data): mixed
     {
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             if ($part instanceof ConditionalRules) {
                 return ValidationRuleParser::filterConditionalRules([$rule], $data)[0];
             }
@@ -95,7 +95,7 @@ final class ReadableRules
 
     private static function plain(mixed $rule, bool $readsCustomObjects): mixed
     {
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             $parts = self::parts($rule, $readsCustomObjects);
 
             return $parts === [$rule] ? $rule : $parts;
@@ -117,14 +117,14 @@ final class ReadableRules
      */
     private static function parts(mixed $part, bool $readsCustomObjects): array
     {
-        if (! $readsCustomObjects && is_object($part) && self::isCustom($part)) {
+        if (! $readsCustomObjects && \is_object($part) && self::isCustom($part)) {
             return [$part];
         }
 
         return match (true) {
             $part instanceof ParameterizedRule => [$part->toArray()],
             $part instanceof ArrayRule, $part instanceof Date, $part instanceof Numeric, $part instanceof StringRule => explode('|', (string) $part),
-            is_object($part) && self::isCustom($part) && RuleObjectText::isWholeRule($part) => [(string) $part],
+            \is_object($part) && self::isCustom($part) && RuleObjectText::isWholeRule($part) => [(string) $part],
             default => [$part],
         };
     }

@@ -75,7 +75,7 @@ final class PathFastCheck
     {
         return static function (array $data) use ($parent, $valueChecks): bool {
             $fields = $data[$parent] ?? null;
-            $fields = is_array($fields) ? $fields : [];
+            $fields = \is_array($fields) ? $fields : [];
 
             foreach ($valueChecks as $field => $valueCheck) {
                 if (! $valueCheck($fields[$field] ?? null)) {
@@ -106,7 +106,7 @@ final class PathFastCheck
         return static function (array $data) use ($path, $valueCheck): bool {
             $values = self::read($data, $path);
 
-            foreach (is_array($values) ? $values : [] as $value) {
+            foreach (\is_array($values) ? $values : [] as $value) {
                 if (! $valueCheck($value)) {
                     return false;
                 }
@@ -134,16 +134,16 @@ final class PathFastCheck
         return static function (array $data) use ($parent, $child, $valueCheck, $isOptional): bool {
             $items = $data[$parent] ?? null;
 
-            if (! is_array($items)) {
+            if (! \is_array($items)) {
                 return true;
             }
 
             foreach ($items as $item) {
-                if (! is_array($item)) {
+                if (! \is_array($item)) {
                     return false;
                 }
 
-                if ($isOptional && ! array_key_exists($child, $item)) {
+                if ($isOptional && ! \array_key_exists($child, $item)) {
                     continue;
                 }
 
@@ -168,7 +168,7 @@ final class PathFastCheck
     {
         $bounds = array_map(SizeFastPath::numberBounds(...), $valueChecks);
 
-        if (! in_array(null, $bounds, true)) {
+        if (! \in_array(null, $bounds, true)) {
             /** @var array<array-key, array{bool, int|float, int|float}> $bounds */
             return NumberBoundsCheck::eachItem($parent, $bounds, $valueChecks);
         }
@@ -176,12 +176,12 @@ final class PathFastCheck
         return static function (array $data) use ($parent, $valueChecks): bool {
             $items = $data[$parent] ?? null;
 
-            if (! is_array($items)) {
+            if (! \is_array($items)) {
                 return true;
             }
 
             foreach ($items as $item) {
-                if (! is_array($item)) {
+                if (! \is_array($item)) {
                     return false;
                 }
 
@@ -206,12 +206,12 @@ final class PathFastCheck
         return static function (array $data) use ($parent, $path, $valueCheck): bool {
             $items = $data[$parent] ?? null;
 
-            if (! is_array($items)) {
+            if (! \is_array($items)) {
                 return true;
             }
 
             foreach ($items as $item) {
-                if (! is_array($item) || ! $valueCheck(self::read($item, $path))) {
+                if (! \is_array($item) || ! $valueCheck(self::read($item, $path))) {
                     return false;
                 }
             }
@@ -229,7 +229,7 @@ final class PathFastCheck
         $value = $data;
 
         foreach ($path as $segment) {
-            if (! is_array($value) || ! array_key_exists($segment, $value)) {
+            if (! \is_array($value) || ! \array_key_exists($segment, $value)) {
                 return null;
             }
 

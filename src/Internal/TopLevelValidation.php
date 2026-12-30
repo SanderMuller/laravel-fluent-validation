@@ -36,7 +36,7 @@ final class TopLevelValidation
     {
         foreach (array_keys($compiled) as $key) {
             // PHP stores a key such as '1' as an integer.
-            if (str_contains(strval($key), '.')) {
+            if (str_contains(\strval($key), '.')) {
                 return [null, $compiled];
             }
         }
@@ -63,7 +63,7 @@ final class TopLevelValidation
     private static function withErrorsOfRuns(array $rules, CustomRuleRuns $runs): array
     {
         foreach ($rules as $field => $rule) {
-            if (! is_array($rule)) {
+            if (! \is_array($rule)) {
                 continue;
             }
 
@@ -176,7 +176,7 @@ final class TopLevelValidation
     public static function withoutExcludedItems(array $items, string $parent, array $excluded): array
     {
         foreach ($excluded as $attribute) {
-            $index = str_starts_with($attribute, $parent . '.') ? substr($attribute, strlen($parent) + 1) : '';
+            $index = str_starts_with($attribute, $parent . '.') ? substr($attribute, \strlen($parent) + 1) : '';
 
             if ($index !== '' && ! str_contains($index, '.')) {
                 unset($items[$index]);
@@ -196,7 +196,7 @@ final class TopLevelValidation
     public static function mayExcludeInsideItem(array $topRules, string $parent): bool
     {
         foreach ($topRules as $attribute => $rule) {
-            if (str_starts_with($attribute, $parent . '.') && str_contains(substr($attribute, strlen($parent) + 1), '.') && (! is_string($rule) || ExcludeRuleFinder::canExclude([$rule]))) {
+            if (str_starts_with($attribute, $parent . '.') && str_contains(substr($attribute, \strlen($parent) + 1), '.') && (! \is_string($rule) || ExcludeRuleFinder::canExclude([$rule]))) {
                 return true;
             }
         }

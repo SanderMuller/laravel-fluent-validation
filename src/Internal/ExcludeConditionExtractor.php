@@ -56,12 +56,12 @@ final class ExcludeConditionExtractor
     {
         $conditions = [];
 
-        foreach (is_array($ruleValue) ? $ruleValue : [$ruleValue] as $element) {
-            if (is_string($element) && ! str_contains($element, 'exclude_')) {
+        foreach (\is_array($ruleValue) ? $ruleValue : [$ruleValue] as $element) {
+            if (\is_string($element) && ! str_contains($element, 'exclude_')) {
                 continue;
             }
 
-            foreach (is_string($element) ? explode('|', $element) : [$element] as $segment) {
+            foreach (\is_string($element) ? explode('|', $element) : [$element] as $segment) {
                 $condition = self::parseSegment($segment, self::ACTIONS);
 
                 if ($condition !== null) {
@@ -81,11 +81,11 @@ final class ExcludeConditionExtractor
      */
     public static function isSingleExcludeRule(mixed $rule): bool
     {
-        if (is_array($rule)) {
-            return in_array($rule[0] ?? null, self::ACTIONS, true);
+        if (\is_array($rule)) {
+            return \in_array($rule[0] ?? null, self::ACTIONS, true);
         }
 
-        return is_string($rule) && str_starts_with($rule, 'exclude_') && ! str_contains($rule, '|') && count(self::extract($rule)) === 1;
+        return \is_string($rule) && str_starts_with($rule, 'exclude_') && ! str_contains($rule, '|') && \count(self::extract($rule)) === 1;
     }
 
     /**
@@ -116,15 +116,15 @@ final class ExcludeConditionExtractor
      */
     private static function leading(mixed $ruleValue): ?array
     {
-        if (! is_string($ruleValue)) {
+        if (! \is_string($ruleValue)) {
             return self::scan($ruleValue);
         }
 
-        if (array_key_exists($ruleValue, self::$leading)) {
+        if (\array_key_exists($ruleValue, self::$leading)) {
             return self::$leading[$ruleValue];
         }
 
-        if (count(self::$leading) >= self::CACHE_MAX) {
+        if (\count(self::$leading) >= self::CACHE_MAX) {
             self::$leading = [];
         }
 
@@ -209,17 +209,17 @@ final class ExcludeConditionExtractor
         $shared = array_intersect($conditionalRule['values'], $condition['values']);
 
         return $condition['action'] === 'exclude_unless'
-            ? count($shared) === count($conditionalRule['values'])
+            ? \count($shared) === \count($conditionalRule['values'])
             : $shared === [];
     }
 
     private static function ruleName(mixed $segment): string
     {
-        if (is_array($segment)) {
+        if (\is_array($segment)) {
             $segment = $segment[0] ?? null;
         }
 
-        if (! is_string($segment)) {
+        if (! \is_string($segment)) {
             return '';
         }
 
@@ -239,18 +239,18 @@ final class ExcludeConditionExtractor
      */
     private static function segments(mixed $ruleValue): array
     {
-        if (is_string($ruleValue)) {
+        if (\is_string($ruleValue)) {
             return explode('|', $ruleValue);
         }
 
-        if (! is_array($ruleValue)) {
+        if (! \is_array($ruleValue)) {
             return [];
         }
 
         $segments = [];
 
         foreach ($ruleValue as $element) {
-            if (is_string($element) && str_contains($element, '|')) {
+            if (\is_string($element) && str_contains($element, '|')) {
                 foreach (explode('|', $element) as $part) {
                     $segments[] = $part;
                 }
@@ -270,11 +270,11 @@ final class ExcludeConditionExtractor
      */
     private static function parseSegment(mixed $segment, array $actions): ?array
     {
-        if (is_array($segment)) {
+        if (\is_array($segment)) {
             return self::parseTuple($segment, $actions);
         }
 
-        if (is_string($segment)) {
+        if (\is_string($segment)) {
             return self::parseString($segment, $actions);
         }
 
@@ -288,21 +288,21 @@ final class ExcludeConditionExtractor
      */
     private static function parseTuple(array $segment, array $actions): ?array
     {
-        if (count($segment) < 3) {
+        if (\count($segment) < 3) {
             return null;
         }
 
         $action = $segment[0] ?? null;
         $field = $segment[1] ?? null;
 
-        if (! is_string($action) || ! in_array($action, $actions, true) || ! is_string($field)) {
+        if (! \is_string($action) || ! \in_array($action, $actions, true) || ! \is_string($field)) {
             return null;
         }
 
         $values = [];
 
-        foreach (array_slice($segment, 2) as $value) {
-            $values[] = is_scalar($value) ? (string) $value : '';
+        foreach (\array_slice($segment, 2) as $value) {
+            $values[] = \is_scalar($value) ? (string) $value : '';
         }
 
         return ['action' => $action, 'field' => $field, 'values' => $values];
@@ -317,22 +317,22 @@ final class ExcludeConditionExtractor
         $colon = strpos($segment, ':');
         $action = $colon === false ? null : substr($segment, 0, $colon);
 
-        if (! in_array($action, $actions, true)) {
+        if (! \in_array($action, $actions, true)) {
             return null;
         }
 
         // Mirror Laravel's `ValidationRuleParser::parseParameters` CSV semantics.
-        $params = str_getcsv(substr($segment, strlen($action) + 1), ',', '"', '\\');
+        $params = str_getcsv(substr($segment, \strlen($action) + 1), ',', '"', '\\');
 
         // Laravel throws for a rule without a value; leave it to Laravel.
-        if (! is_string($params[0]) || $params[0] === '' || count($params) < 2) {
+        if (! \is_string($params[0]) || $params[0] === '' || \count($params) < 2) {
             return null;
         }
 
         return [
             'action' => $action,
             'field' => $params[0],
-            'values' => array_map(static fn (?string $v): string => (string) $v, array_slice($params, 1)),
+            'values' => array_map(static fn (?string $v): string => (string) $v, \array_slice($params, 1)),
         ];
     }
 }

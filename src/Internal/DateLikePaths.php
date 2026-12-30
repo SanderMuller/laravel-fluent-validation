@@ -40,7 +40,7 @@ final class DateLikePaths
             return self::$parses[$value];
         }
 
-        if (count(self::$parses) >= self::CACHE_MAX) {
+        if (\count(self::$parses) >= self::CACHE_MAX) {
             self::$parses = [];
         }
 

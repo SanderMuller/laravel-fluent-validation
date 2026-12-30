@@ -11,7 +11,7 @@ final readonly class KnownPrefix implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || ! str_starts_with($value, $this->prefix)) {
+        if (! \is_string($value) || ! str_starts_with($value, $this->prefix)) {
             $fail('The :attribute must start with a known prefix.');
         }
     }

@@ -15,7 +15,7 @@ final class PresenceValue
 {
     public static function key(mixed $value): ?string
     {
-        if (is_scalar($value)) {
+        if (\is_scalar($value)) {
             return self::ofScalar($value);
         }
 
@@ -24,6 +24,6 @@ final class PresenceValue
 
     public static function ofScalar(bool|float|int|string $value): string
     {
-        return is_bool($value) ? (string) (int) $value : (string) $value;
+        return \is_bool($value) ? (string) (int) $value : (string) $value;
     }
 }

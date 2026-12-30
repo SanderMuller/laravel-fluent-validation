@@ -86,7 +86,7 @@ final readonly class ItemGroupValidator
 
         foreach ($items as $index => $item) {
             /** @var array<string, mixed> $itemData */
-            $itemData = $isScalar ? ['_v' => $item] : (is_array($item) ? $item : []);
+            $itemData = $isScalar ? ['_v' => $item] : (\is_array($item) ? $item : []);
 
             if ($this->validateWhole($index, $itemData, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $names, $excludedFields, $errors)) {
                 return $errors;
@@ -105,8 +105,8 @@ final readonly class ItemGroupValidator
      */
     private function scalarItemsPass(array $items, array $itemRules): bool
     {
-        $rule = count($itemRules) === 1 ? $itemRules['_v'] ?? null : null;
-        $check = is_string($rule) ? FastCheckCompiler::compile($rule) : null;
+        $rule = \count($itemRules) === 1 ? $itemRules['_v'] ?? null : null;
+        $check = \is_string($rule) ? FastCheckCompiler::compile($rule) : null;
 
         if (! $check instanceof Closure) {
             return false;
@@ -141,7 +141,7 @@ final readonly class ItemGroupValidator
         $validator = null;
 
         foreach ($items as $index => $item) {
-            if (! is_array($item) || ! $this->holdsNestedItems($item, $nestedParents)) {
+            if (! \is_array($item) || ! $this->holdsNestedItems($item, $nestedParents)) {
                 continue;
             }
 
@@ -246,9 +246,9 @@ final readonly class ItemGroupValidator
     {
         foreach ($items as $item) {
             foreach (array_keys($nestedParents) as $path) {
-                $nested = is_array($item) ? Arr::get($item, $path) : null;
+                $nested = \is_array($item) ? Arr::get($item, $path) : null;
 
-                if (is_array($nested) && self::holdsDottedKey($nested)) {
+                if (\is_array($nested) && self::holdsDottedKey($nested)) {
                     return true;
                 }
             }
@@ -263,7 +263,7 @@ final readonly class ItemGroupValidator
     private static function holdsDottedKey(array $data): bool
     {
         foreach ($data as $key => $value) {
-            if ((is_string($key) && str_contains($key, '.')) || (is_array($value) && self::holdsDottedKey($value))) {
+            if ((\is_string($key) && str_contains($key, '.')) || (\is_array($value) && self::holdsDottedKey($value))) {
                 return true;
             }
         }
@@ -313,7 +313,7 @@ final readonly class ItemGroupValidator
         foreach (array_keys($nestedParents) as $path) {
             $nested = Arr::get($itemData, $path);
 
-            if (is_array($nested) && $nested !== []) {
+            if (\is_array($nested) && $nested !== []) {
                 return true;
             }
         }

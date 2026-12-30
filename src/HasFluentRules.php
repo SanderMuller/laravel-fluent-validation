@@ -189,7 +189,7 @@ trait HasFluentRules
      */
     public function safe(?array $keys = null)
     {
-        return is_array($keys) ? parent::safe($keys) : new ValidatedInput(parent::safe()->all());
+        return \is_array($keys) ? parent::safe($keys) : new ValidatedInput(parent::safe()->all());
     }
 
     protected function createDefaultValidator(ValidationFactory $factory): Validator
@@ -291,7 +291,7 @@ trait HasFluentRules
         $preparedRules = $this->preExcludeRules($prepared, $data, $dependents);
 
         $fastCheckMaps = $this->buildFastCheckMaps($prepared, $preparedRules, array_keys($flatRules), $dependents);
-        $preExcluded = count($preparedRules) < count($prepared->rules);
+        $preExcluded = \count($preparedRules) < \count($prepared->rules);
 
         $messages = $this->messages() + $prepared->messages;
         $attributes = $this->attributes() + $prepared->attributes;

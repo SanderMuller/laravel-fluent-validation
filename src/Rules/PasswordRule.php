@@ -106,9 +106,9 @@ class PasswordRule implements DataAwareRule, FluentRuleContract, ValidatorAwareR
     /** @param Arrayable<array-key, mixed>|array<int, mixed>|class-string<BackedEnum>|string|int $values */
     public function notIn(Arrayable|array|string|int $values, ?string $message = null): static
     {
-        if (is_string($values) && enum_exists($values)) {
+        if (\is_string($values) && enum_exists($values)) {
             $values = $values::cases();
-        } elseif (is_string($values) || is_int($values)) {
+        } elseif (\is_string($values) || \is_int($values)) {
             $values = [$values];
         }
 

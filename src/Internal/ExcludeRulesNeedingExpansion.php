@@ -53,11 +53,11 @@ final class ExcludeRulesNeedingExpansion
      */
     private static function mayHoldExclude(mixed $rule): bool
     {
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             // The first value of a tuple is the rule name.
-            $part = is_array($part) ? $part[0] ?? null : $part;
+            $part = \is_array($part) ? $part[0] ?? null : $part;
 
-            if (! is_string($part) || str_contains($part, 'xclude')) {
+            if (! \is_string($part) || str_contains($part, 'xclude')) {
                 return true;
             }
         }
@@ -76,7 +76,7 @@ final class ExcludeRulesNeedingExpansion
     private static function isBelowByWildcard(array $field, array $parents, array $itemRules): bool
     {
         foreach ($parents as $parent => $segments) {
-            if (count($segments) >= count($field)) {
+            if (\count($segments) >= \count($field)) {
                 continue;
             }
 
@@ -146,7 +146,7 @@ final class ExcludeRulesNeedingExpansion
         }
 
         $rule = $itemRules[$field];
-        $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : [$rule]);
+        $parts = \is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : [$rule]);
 
         return ExcludeRuleFinder::canExclude([array_filter($parts, static fn (mixed $part): bool => ! ExcludeConditionExtractor::isSingleExcludeRule($part))]);
     }

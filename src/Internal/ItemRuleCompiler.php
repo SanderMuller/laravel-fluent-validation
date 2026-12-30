@@ -74,7 +74,7 @@ final class ItemRuleCompiler
                 foreach ($rulesBelow[$field] ?? [] as $below) {
                     unset($itemRules[$below]);
                 }
-            } elseif (array_key_exists($field, $itemRules)) {
+            } elseif (\array_key_exists($field, $itemRules)) {
                 // Kept — strip the exclude tuple so only the actual validation
                 // rules remain. This enables fast-checking.
                 $itemRules[$field] = ExcludeRuleStripper::strip($itemRules[$field]);
@@ -109,11 +109,11 @@ final class ItemRuleCompiler
                 $reached[$field] = true;
             }
 
-            for ($path = strval($field); $reached !== [] && ($dot = strrpos($path, '.')) !== false;) {
+            for ($path = \strval($field); $reached !== [] && ($dot = strrpos($path, '.')) !== false;) {
                 $path = substr($path, 0, $dot);
 
                 if (isset($reached[$path])) {
-                    $below[$path][] = strval($field);
+                    $below[$path][] = \strval($field);
                 }
             }
         }
@@ -224,13 +224,13 @@ final class ItemRuleCompiler
         foreach (array_keys($fastChecks) as $field) {
             $rule = $compiledRules[$field] ?? null;
 
-            if (is_string($rule) && preg_match('/\A([^.]+)\.\*\.([^.*\\\\]+)\z/', (string) $field, $match) === 1 && FastCheckCompiler::compile($rule) instanceof Closure) {
+            if (\is_string($rule) && preg_match('/\A([^.]+)\.\*\.([^.*\\\\]+)\z/', (string) $field, $match) === 1 && FastCheckCompiler::compile($rule) instanceof Closure) {
                 $byParent[$match[1]][$field] = $match[2];
             }
         }
 
         foreach ($byParent as $parent => $children) {
-            if (count($children) < 2) {
+            if (\count($children) < 2) {
                 continue;
             }
 
@@ -269,7 +269,7 @@ final class ItemRuleCompiler
             // A numeric rule key such as `0` is an integer array key.
             $field = (string) $field;
 
-            $check = is_string($rule) ? $this->fieldCheck($field, $rule, $compiledRules) : null;
+            $check = \is_string($rule) ? $this->fieldCheck($field, $rule, $compiledRules) : null;
 
             if ($check instanceof Closure) {
                 $checks[$field] = $check;
@@ -356,7 +356,7 @@ final class ItemRuleCompiler
         $check = strpbrk($field, '.*') === false ? $this->fieldCheck($field, $rule, $compiledRules) : null;
 
         return $check instanceof Closure
-            ? static fn (array $data): bool => ! array_key_exists($field, $data) || $check($data)
+            ? static fn (array $data): bool => ! \array_key_exists($field, $data) || $check($data)
             : null;
     }
 

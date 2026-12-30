@@ -132,7 +132,7 @@ final class UnknownFields
             if (! $this->isKnown($inputKey, $ruleKeys, $patterns)) {
                 $field = str_replace('\.', '.', $inputKey);
                 $message = trans('validation.prohibited', ['attribute' => str_replace('_', ' ', $field)]);
-                $errors[$field][] = is_string($message) ? $message : 'validation.prohibited';
+                $errors[$field][] = \is_string($message) ? $message : 'validation.prohibited';
             }
         }
 
@@ -176,7 +176,7 @@ final class UnknownFields
         foreach ($input as $key => $value) {
             $key = $prefix . str_replace('.', '\.', (string) $key);
 
-            if (is_array($value) && $value !== []) {
+            if (\is_array($value) && $value !== []) {
                 array_push($keys, ...self::dotKeys($value, $key . '.'));
             } else {
                 $keys[] = $key;

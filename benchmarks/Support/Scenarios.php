@@ -262,7 +262,7 @@ final class Scenarios
         $types = self::INTERACTION_TYPES;
 
         return ['interactions' => array_map(static fn (int $i): array => [
-            'type' => $types[$i % count($types)],
+            'type' => $types[$i % \count($types)],
             'title' => "Interaction {$i}",
             'start_time' => $i * 10,
             'end_time' => $i * 10 + 5,
@@ -274,13 +274,13 @@ final class Scenarios
             'should_fade_volume' => false,
             'sound_url' => null,
             'should_fade_in' => true,
-            'image_url' => $types[$i % count($types)] === 'image' ? 'https://example.com/image.png' : null,
+            'image_url' => $types[$i % \count($types)] === 'image' ? 'https://example.com/image.png' : null,
             'style' => [
                 'top' => '10%', 'left' => '20%', 'background_color' => '#ff0000', 'border_radius' => 5,
                 'border' => ['width' => 1, 'style' => 'solid'],
             ],
             'action' => ['type' => 'link', 'link' => 'https://example.com'],
-            'chapters' => $types[$i % count($types)] === 'chapter' ? array_map(static fn (int $j): array => [
+            'chapters' => $types[$i % \count($types)] === 'chapter' ? array_map(static fn (int $j): array => [
                 'title' => "Chapter {$j}", 'start_time' => $j * 5, 'sort_order' => $j,
             ], range(1, 4)) : [],
         ], range(1, $count))];
@@ -335,12 +335,12 @@ final class Scenarios
             return [
                 'action' => $action,
                 'email' => $action === 'share' ? "user{$i}@example.com" : null,
-                'is_active' => in_array($action, ['lock', 'scroll'], true) ? $i % 2 === 0 : null,
+                'is_active' => \in_array($action, ['lock', 'scroll'], true) ? $i % 2 === 0 : null,
                 'is_automatic' => $i % 7 === 0,
                 'scroll_from' => $action === 'scroll' ? $i * 3 : null,
                 'scroll_to' => $action === 'scroll' ? $i * 3 + 40 : null,
                 'timestamp' => 1_750_000_000 + $i,
-                'comment_id' => $action === 'comment' ? sprintf('00000000-0000-4000-8000-%012d', $i) : null,
+                'comment_id' => $action === 'comment' ? \sprintf('00000000-0000-4000-8000-%012d', $i) : null,
                 'position' => $i * 3,
                 'zoom' => $action === 'zoom' ? 1.5 : null,
                 'error_details' => $action === 'error' ? ['message' => 'Load failed', 'params' => ['page' => $i], 'level' => 'warning'] : null,
@@ -399,8 +399,8 @@ final class Scenarios
         $actions = ['none', 'jump', 'link', 'none'];
 
         return ['questions' => array_map(static function (int $i) use ($types, $actions, $answersPerQuestion): array {
-            $type = $types[$i % count($types)];
-            $hasAnswers = in_array($type, ['single', 'multiple'], true);
+            $type = $types[$i % \count($types)];
+            $hasAnswers = \in_array($type, ['single', 'multiple'], true);
 
             return [
                 'type' => $type,

@@ -64,7 +64,7 @@ final class ValueTypePredicates
     private static function derive(array|string $itemRules): array
     {
         $predicates = [];
-        $rules = is_string($itemRules) ? explode('|', $itemRules) : $itemRules;
+        $rules = \is_string($itemRules) ? explode('|', $itemRules) : $itemRules;
         $isNumeric = array_intersect(self::NUMERIC_RULES, array_filter($rules, is_string(...))) !== [];
         $beforeDatabaseRule = true;
 
@@ -73,7 +73,7 @@ final class ValueTypePredicates
                 $beforeDatabaseRule = false;
             }
 
-            if (! is_string($rule)) {
+            if (! \is_string($rule)) {
                 continue;
             }
 
@@ -106,8 +106,8 @@ final class ValueTypePredicates
             // The fast check reads the parameter as one format, and Laravel as a CSV list of formats.
             $name === 'date_format' && strpbrk($rule, ',"') !== false => null,
             $name === 'date', $name === 'date_format' => self::stringPredicate($rule),
-            in_array($name, self::VALUE_RULES, true) => FastCheckCompiler::compile($rule),
-            $isNumeric && in_array($name, self::SIZE_RULES, true) => FastCheckCompiler::compile('numeric|' . $rule),
+            \in_array($name, self::VALUE_RULES, true) => FastCheckCompiler::compile($rule),
+            $isNumeric && \in_array($name, self::SIZE_RULES, true) => FastCheckCompiler::compile('numeric|' . $rule),
             default => null,
         };
     }
@@ -121,7 +121,7 @@ final class ValueTypePredicates
     {
         $check = FastCheckCompiler::compile($rule);
 
-        return $check instanceof Closure ? static fn (mixed $v): bool => ! is_string($v) || $check($v) : null;
+        return $check instanceof Closure ? static fn (mixed $v): bool => ! \is_string($v) || $check($v) : null;
     }
 
     private static function predicateFor(string $rule): ?Closure
@@ -140,9 +140,9 @@ final class ValueTypePredicates
         return match ($token) {
             'integer', 'int' => static fn (mixed $v): bool => filter_var($v, FILTER_VALIDATE_INT) !== false,
             'numeric' => is_numeric(...),
-            'uuid' => static fn (mixed $v): bool => is_string($v) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) === 1,
-            'ulid' => static fn (mixed $v): bool => is_string($v) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $v) === 1,
-            'string' => static fn (mixed $v): bool => is_scalar($v) || $v instanceof Stringable,
+            'uuid' => static fn (mixed $v): bool => \is_string($v) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) === 1,
+            'ulid' => static fn (mixed $v): bool => \is_string($v) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $v) === 1,
+            'string' => static fn (mixed $v): bool => \is_scalar($v) || $v instanceof Stringable,
             default => null,
         };
     }

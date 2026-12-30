@@ -117,19 +117,19 @@ final readonly class RuleKeyNode
      */
     public function hasRuleBelow(mixed $value, ExcludedFieldTree|true|null $excluded): bool
     {
-        if ($excluded === null && ($this->namedRuleBelow || ($this->wildcard?->holdsRule === true && is_array($value) && $value !== []))) {
+        if ($excluded === null && ($this->namedRuleBelow || ($this->wildcard?->holdsRule === true && \is_array($value) && $value !== []))) {
             return true;
         }
 
         foreach ($this->children as $key => $child) {
-            $childValue = is_array($value) && array_key_exists($key, $value) ? $value[$key] : [];
+            $childValue = \is_array($value) && \array_key_exists($key, $value) ? $value[$key] : [];
 
             if ($child->ruleAtOrBelow($childValue, $excluded instanceof ExcludedFieldTree ? $excluded->below($key) : $excluded)) {
                 return true;
             }
         }
 
-        return $this->wildcard instanceof self && is_array($value) && $this->wildcard->ruleAtOrBelowAny($value, $excluded);
+        return $this->wildcard instanceof self && \is_array($value) && $this->wildcard->ruleAtOrBelowAny($value, $excluded);
     }
 
     /**

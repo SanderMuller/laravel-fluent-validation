@@ -24,7 +24,7 @@ final class RuleMetadata
         foreach (EscapedFieldNames::decode($rules) as $field => $rule) {
             // For mixed arrays like ['exclude', FluentRule::string('ID')],
             // look inside for rule objects with metadata.
-            $objects = is_object($rule) ? [$rule] : (is_array($rule) ? array_filter($rule, is_object(...)) : []);
+            $objects = \is_object($rule) ? [$rule] : (\is_array($rule) ? array_filter($rule, is_object(...)) : []);
 
             foreach ($objects as $object) {
                 $id = spl_object_id($object);
@@ -49,7 +49,7 @@ final class RuleMetadata
         if (method_exists($object, 'getLabel')) {
             $label = $object->getLabel();
 
-            if (is_string($label)) {
+            if (\is_string($label)) {
                 $attributes[$field] = $label;
                 $found = true;
             }

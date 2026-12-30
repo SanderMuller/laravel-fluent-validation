@@ -79,11 +79,11 @@ final class EscapedFieldNames
     private static function hasKeyEndingInBackslash(array $data): bool
     {
         foreach ($data as $key => $value) {
-            if (is_string($key) && str_ends_with($key, '\\')) {
+            if (\is_string($key) && str_ends_with($key, '\\')) {
                 return true;
             }
 
-            if (is_array($value) && self::hasKeyEndingInBackslash($value)) {
+            if (\is_array($value) && self::hasKeyEndingInBackslash($value)) {
                 return true;
             }
         }

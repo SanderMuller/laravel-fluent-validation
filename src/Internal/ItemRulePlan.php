@@ -91,7 +91,7 @@ final class ItemRulePlan
             return self::build($compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $runs);
         }
 
-        if (! isset(self::$plans[$key]) && count(self::$plans) >= self::PLANS_MAX) {
+        if (! isset(self::$plans[$key]) && \count(self::$plans) >= self::PLANS_MAX) {
             self::$plans = [];
         }
 
@@ -121,11 +121,11 @@ final class ItemRulePlan
             $this->compiler->reduceRulesForItem($this->itemRules, $itemData, $this->conditionalFields, $this->itemMessages, $this->siblingFields, rulesBelow: $this->rulesBelow),
         );
 
-        if (strlen($value) > self::DISPATCH_KEY_MAX) {
+        if (\strlen($value) > self::DISPATCH_KEY_MAX) {
             return $reduced;
         }
 
-        if (count($this->byDispatch) >= self::DISPATCH_MAX) {
+        if (\count($this->byDispatch) >= self::DISPATCH_MAX) {
             $this->byDispatch = [];
         }
 
@@ -159,7 +159,7 @@ final class ItemRulePlan
 
         $key ??= $this->compiler->ruleCacheKey($rules);
 
-        if (! isset($this->byShape[$key]) && count($this->byShape) >= self::SHAPES_MAX) {
+        if (! isset($this->byShape[$key]) && \count($this->byShape) >= self::SHAPES_MAX) {
             $this->byShape = [];
         }
 
@@ -231,9 +231,9 @@ final class ItemRulePlan
      */
     private function valueCheck(array $rules, int|string $field): ?Closure
     {
-        $rule = is_string($field) && ! str_contains($field, '*') && substr_count($field, '.') < 2 ? $rules[$field] ?? null : null;
+        $rule = \is_string($field) && ! str_contains($field, '*') && substr_count($field, '.') < 2 ? $rules[$field] ?? null : null;
 
-        return is_string($rule) ? FastCheckCompiler::compile($rule) : null;
+        return \is_string($rule) ? FastCheckCompiler::compile($rule) : null;
     }
 
     /**
@@ -303,7 +303,7 @@ final class ItemRulePlan
     private static function cacheKey(array $itemRules, array $conditionalFields, array $itemMessages, bool $isScalar): ?string
     {
         foreach ($itemRules as $rule) {
-            if (! is_string($rule) && (! is_array($rule) || ! self::holdsScalarsOnly($rule))) {
+            if (! \is_string($rule) && (! \is_array($rule) || ! self::holdsScalarsOnly($rule))) {
                 return null;
             }
         }
@@ -331,7 +331,7 @@ final class ItemRulePlan
         $suffix = '';
 
         foreach ($itemRules as $rule) {
-            $ruleSuffix = is_string($rule) ? ClockRules::cacheSuffix($rule) : (ClockRules::canHoldDateRule(serialize($rule)) ? null : '');
+            $ruleSuffix = \is_string($rule) ? ClockRules::cacheSuffix($rule) : (ClockRules::canHoldDateRule(serialize($rule)) ? null : '');
 
             if ($ruleSuffix === null) {
                 return null;
@@ -353,11 +353,11 @@ final class ItemRulePlan
     private static function holdsScalarsOnly(array $rule): bool
     {
         foreach ($rule as $part) {
-            if (is_string($part)) {
+            if (\is_string($part)) {
                 continue;
             }
 
-            if (is_object($part) ? $part::class !== In::class && $part::class !== NotIn::class : is_array($part) && ! self::holdsScalarsOnly($part)) {
+            if (\is_object($part) ? $part::class !== In::class && $part::class !== NotIn::class : \is_array($part) && ! self::holdsScalarsOnly($part)) {
                 return false;
             }
         }
@@ -394,7 +394,7 @@ final class ItemRulePlan
             while ($pending !== []) {
                 $field = array_pop($pending);
 
-                if (isset($keep[$field]) || ! array_key_exists($field, $rules)) {
+                if (isset($keep[$field]) || ! \array_key_exists($field, $rules)) {
                     continue;
                 }
 

@@ -21,7 +21,7 @@ final class FormattedParameters
     public static function exist(array $values, array $fields = []): bool
     {
         foreach ($values as $value) {
-            if (is_string($value) && strpbrk($value, '*%') !== false) {
+            if (\is_string($value) && strpbrk($value, '*%') !== false) {
                 return true;
             }
         }

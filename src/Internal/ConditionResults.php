@@ -68,7 +68,7 @@ final class ConditionResults
                 continue;
             }
 
-            if (! is_array($rule)) {
+            if (! \is_array($rule)) {
                 continue;
             }
 
@@ -106,7 +106,7 @@ final class ConditionResults
 
         foreach ($implicitAttributes as $keyAttributes) {
             if ($keyAttributes !== [] && $this->holdsCondition($rules[$keyAttributes[0]] ?? null)) {
-                array_push($attributes, ...array_values(array_filter($keyAttributes, static fn (string $attribute): bool => array_key_exists($attribute, $rules))));
+                array_push($attributes, ...array_values(array_filter($keyAttributes, static fn (string $attribute): bool => \array_key_exists($attribute, $rules))));
             }
 
             $expanded[] = $keyAttributes;
@@ -125,7 +125,7 @@ final class ConditionResults
 
     private function holdsCondition(mixed $rule): bool
     {
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return $rule instanceof ConditionalRules;
         }
 
@@ -169,7 +169,7 @@ final class ConditionResults
         $passes = (bool) $rule->passes($this->data);
         $rules = $passes ? $rule->rules($this->data) : $rule->defaultRules($this->data);
         // A result that ConditionalRules reads again, such as a string, keeps the rule as it is.
-        $result = is_array($rules) || (is_object($rules) && ! $rules instanceof Closure)
+        $result = \is_array($rules) || (\is_object($rules) && ! $rules instanceof Closure)
             ? new ConditionalRules($passes, $passes ? $rules : [], $passes ? [] : $rules)
             : $rule;
 

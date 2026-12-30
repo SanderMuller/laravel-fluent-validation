@@ -203,8 +203,8 @@ trait HasFluentValidation
      */
     private function callerMessagesAndAttributes(mixed $messages, mixed $attributes): array
     {
-        $messages = is_array($messages) ? $messages : [];
-        $attributes = is_array($attributes) ? $attributes : [];
+        $messages = \is_array($messages) ? $messages : [];
+        $attributes = \is_array($attributes) ? $attributes : [];
 
         // The rules can have changed since the last call.
         $this->fluentMetadataCache = null;
@@ -291,14 +291,14 @@ trait HasFluentValidation
     /** @return array<string, mixed>|null */
     private function toNullableArray(mixed $value): ?array
     {
-        if (! is_array($value)) {
+        if (! \is_array($value)) {
             return null;
         }
 
         $result = [];
 
         foreach ($value as $k => $v) {
-            if (is_string($k)) {
+            if (\is_string($k)) {
                 $result[$k] = $v;
             }
         }
@@ -309,14 +309,14 @@ trait HasFluentValidation
     /** @return array<string, string> */
     private function toStringMap(mixed $value): array
     {
-        if (! is_array($value)) {
+        if (! \is_array($value)) {
             return [];
         }
 
         $result = [];
 
         foreach ($value as $k => $v) {
-            if (is_string($k) && is_string($v)) {
+            if (\is_string($k) && \is_string($v)) {
                 $result[$k] = $v;
             }
         }

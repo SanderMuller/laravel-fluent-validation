@@ -33,7 +33,7 @@ final class BatchLimitExceededException extends RuntimeException
     private function formatMessage(): string
     {
         return match ($this->reason) {
-            self::REASON_PARENT_MAX => sprintf(
+            self::REASON_PARENT_MAX => \sprintf(
                 'Batched database validation refused: parent array "%s" has %d items, exceeding the declared max:%d before any query to %s.%s could run.',
                 $this->attribute ?? '(unknown)',
                 $this->valueCount,
@@ -41,14 +41,14 @@ final class BatchLimitExceededException extends RuntimeException
                 $this->table,
                 $this->column,
             ),
-            self::REASON_HARD_CAP => sprintf(
+            self::REASON_HARD_CAP => \sprintf(
                 'Batched database validation refused: %d values for %s.%s exceed BatchDatabaseChecker::$maxValuesPerGroup (%d). Raise the cap or add a parent max:N.',
                 $this->valueCount,
                 $this->table,
                 $this->column,
                 $this->limit,
             ),
-            default => sprintf('Batched database validation refused for %s.%s (reason: %s).', $this->table, $this->column, $this->reason),
+            default => \sprintf('Batched database validation refused for %s.%s (reason: %s).', $this->table, $this->column, $this->reason),
         };
     }
 }

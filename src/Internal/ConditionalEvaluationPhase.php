@@ -40,7 +40,7 @@ final class ConditionalEvaluationPhase
         // The validator writes the same placeholder for a dot in a data key.
         $placeholder = array_key_first($validator->parseData(['.' => null]));
 
-        return new self(is_string($placeholder) ? $placeholder : null, $rules, $wildcards);
+        return new self(\is_string($placeholder) ? $placeholder : null, $rules, $wildcards);
     }
 
     /**
@@ -59,7 +59,7 @@ final class ConditionalEvaluationPhase
         $tuples = [];
 
         foreach ($rules as $attribute => $attributeRules) {
-            if (! is_string($attribute)) {
+            if (! \is_string($attribute)) {
                 continue;
             }
 
@@ -121,7 +121,7 @@ final class ConditionalEvaluationPhase
                 continue;
             }
 
-            if (! array_key_exists($field, $this->valueCache)) {
+            if (! \array_key_exists($field, $this->valueCache)) {
                 $this->valueCache[$field] = $getValue($field);
             }
 
@@ -253,10 +253,10 @@ final class ConditionalEvaluationPhase
     public static function presenceRule(string $name, string $attribute, array $parameters, array $data, array $rules, AttributeWildcards $wildcards): ?string
     {
         $parameters = array_values($parameters);
-        $values = array_slice($parameters, 1);
+        $values = \array_slice($parameters, 1);
         $field = $parameters[0] ?? null;
 
-        if (! isset(self::PRESENCE_RULES[$name]) || ! is_string($field) || str_contains($field, '\\') || $values === [] || array_filter($values, is_string(...)) !== $values || FormattedParameters::exist($values, [$field])) {
+        if (! isset(self::PRESENCE_RULES[$name]) || ! \is_string($field) || str_contains($field, '\\') || $values === [] || array_filter($values, is_string(...)) !== $values || FormattedParameters::exist($values, [$field])) {
             return null;
         }
 

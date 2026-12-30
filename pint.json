@@ -34,6 +34,11 @@
         "function_typehint_space": false,
         "increment_style": false,
         "linebreak_after_opening_tag": false,
+        "native_function_invocation": {
+            "include": ["@compiler_optimized"],
+            "scope": "namespaced",
+            "strict": true
+        },
         "new_with_parentheses": {
             "anonymous_class": false,
             "named_class": true

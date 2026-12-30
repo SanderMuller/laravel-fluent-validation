@@ -60,7 +60,7 @@ final class ValidatedRuleKeys
         }
 
         foreach ($data as $value) {
-            if (is_array($value) && self::holdsKey($value, $needles)) {
+            if (\is_array($value) && self::holdsKey($value, $needles)) {
                 return true;
             }
         }
@@ -95,7 +95,7 @@ final class ValidatedRuleKeys
      */
     private static function holdsArrayRule(mixed $rules): bool
     {
-        if (! is_array($rules)) {
+        if (! \is_array($rules)) {
             return false;
         }
 
@@ -125,11 +125,11 @@ final class ValidatedRuleKeys
         $value = $data;
 
         foreach (explode('.', $key) as $segment) {
-            if (! is_array($value)) {
+            if (! \is_array($value)) {
                 return data_get($data, $key, $missing);
             }
 
-            if (! array_key_exists($segment, $value)) {
+            if (! \array_key_exists($segment, $value)) {
                 return $missing;
             }
 
@@ -151,7 +151,7 @@ final class ValidatedRuleKeys
         $target = &$results;
 
         foreach ($segments as $segment) {
-            if (! isset($target[$segment]) || ! is_array($target[$segment])) {
+            if (! isset($target[$segment]) || ! \is_array($target[$segment])) {
                 $target[$segment] = [];
             }
 

@@ -30,7 +30,7 @@ final class DatabaseRuleMeta
             $column = self::readProperty($rule, 'column');
             $wheres = self::readProperty($rule, 'wheres');
 
-            if (! is_string($table) || ! is_string($column) || ! is_array($wheres)) {
+            if (! \is_string($table) || ! \is_string($column) || ! \is_array($wheres)) {
                 return null;
             }
 
@@ -49,16 +49,16 @@ final class DatabaseRuleMeta
             if ($rule instanceof Unique) {
                 $rawIgnore = self::readProperty($rule, 'ignore');
 
-                if ($rawIgnore !== null && ! is_scalar($rawIgnore)) {
+                if ($rawIgnore !== null && ! \is_scalar($rawIgnore)) {
                     return null;
                 }
 
                 // Unique::__toString() writes a falsy ignore as NULL, so
                 // Laravel excludes no row for it.
-                $ignore = is_scalar($rawIgnore) && (bool) $rawIgnore ? (string) $rawIgnore : null;
+                $ignore = \is_scalar($rawIgnore) && (bool) $rawIgnore ? (string) $rawIgnore : null;
 
                 $rawIdColumn = self::readProperty($rule, 'idColumn');
-                $idColumn = is_string($rawIdColumn) ? $rawIdColumn : 'id';
+                $idColumn = \is_string($rawIdColumn) ? $rawIdColumn : 'id';
             }
 
             $typedWheres = DatabaseRuleWheres::normalize($wheres);

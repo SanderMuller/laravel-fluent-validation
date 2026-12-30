@@ -75,7 +75,7 @@ final readonly class ItemValidator
         foreach ($items as $index => $item) {
             $plan->path->index = $index;
             /** @var array<string, mixed> $itemData */
-            $itemData = $isScalar ? ['_v' => $item] : (is_array($item) ? $item : []);
+            $itemData = $isScalar ? ['_v' => $item] : (\is_array($item) ? $item : []);
 
             $dispatchValue = $plan->dispatchField !== null ? DispatchField::key($itemData, $plan->dispatchField) : null;
 

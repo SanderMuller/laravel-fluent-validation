@@ -56,9 +56,9 @@ final class ConditionalValueMatcher
         // comparison hits in practice. A non-scalar `$other` never equals a
         // string, and compares with a bool by truthiness.
         return match (true) {
-            $other === null, is_bool($other) => in_array($other, $values, true),
-            is_scalar($other) => self::scalarLooseIn($other, $values),
-            default => in_array((bool) $other, $values, true),
+            $other === null, \is_bool($other) => \in_array($other, $values, true),
+            \is_scalar($other) => self::scalarLooseIn($other, $values),
+            default => \in_array((bool) $other, $values, true),
         };
     }
 
@@ -80,13 +80,13 @@ final class ConditionalValueMatcher
     private static function scalarLooseIn(int|float|string $other, array $values): bool
     {
         // PHP 8.5 warns about a cast of NAN, but not about the loose comparison that Laravel does.
-        $otherStr = is_float($other) && is_nan($other) ? 'NAN' : (string) $other;
+        $otherStr = \is_float($other) && is_nan($other) ? 'NAN' : (string) $other;
 
         foreach ($values as $v) {
             $matched = match (true) {
-                is_bool($v) => (bool) $other === $v,
+                \is_bool($v) => (bool) $other === $v,
                 is_numeric($v) && is_numeric($other) => (float) $v === (float) $other,
-                default => is_scalar($v) && (string) $v === $otherStr,
+                default => \is_scalar($v) && (string) $v === $otherStr,
             };
 
             if ($matched) {
@@ -108,7 +108,7 @@ final class ConditionalValueMatcher
      */
     private static function convertValues(array $values, mixed $other, bool $dependentHasBooleanRule): array
     {
-        if (is_bool($other) || $dependentHasBooleanRule) {
+        if (\is_bool($other) || $dependentHasBooleanRule) {
             $values = array_map(static fn (mixed $v): mixed => match ($v) {
                 'true' => true,
                 'false' => false,
@@ -116,9 +116,9 @@ final class ConditionalValueMatcher
             }, $values);
         }
 
-        if (is_null($other)) {
+        if (\is_null($other)) {
             return array_map(
-                static fn (mixed $v): mixed => is_string($v) && Str::lower($v) === 'null' ? null : $v,
+                static fn (mixed $v): mixed => \is_string($v) && Str::lower($v) === 'null' ? null : $v,
                 $values,
             );
         }
@@ -137,14 +137,14 @@ final class ConditionalValueMatcher
     {
         $rules = $itemRules[$depPath] ?? null;
 
-        if (is_string($rules)) {
-            return in_array('boolean', explode('|', $rules), true);
+        if (\is_string($rules)) {
+            return \in_array('boolean', explode('|', $rules), true);
         }
 
-        if (! is_array($rules)) {
+        if (! \is_array($rules)) {
             return false;
         }
 
-        return in_array('boolean', $rules, true);
+        return \in_array('boolean', $rules, true);
     }
 }

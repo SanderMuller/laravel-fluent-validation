@@ -43,14 +43,14 @@ final class NumberBoundsCheck
             return static function (array $data) use ($parent, $mins, $floats, $valueChecks): bool {
                 $items = $data[$parent] ?? null;
 
-                return ! is_array($items) || self::aboveMinimums($items, $mins, $floats, $valueChecks);
+                return ! \is_array($items) || self::aboveMinimums($items, $mins, $floats, $valueChecks);
             };
         }
 
         return static function (array $data) use ($parent, $mins, $maxes, $floats, $valueChecks): bool {
             $items = $data[$parent] ?? null;
 
-            return ! is_array($items) || self::inBounds($items, $mins, $maxes, $floats, $valueChecks);
+            return ! \is_array($items) || self::inBounds($items, $mins, $maxes, $floats, $valueChecks);
         };
     }
 
@@ -63,14 +63,14 @@ final class NumberBoundsCheck
     private static function aboveMinimums(array $items, array $mins, array $floats, array $valueChecks): bool
     {
         foreach ($items as $item) {
-            if (! is_array($item)) {
+            if (! \is_array($item)) {
                 return false;
             }
 
             foreach ($mins as $child => $min) {
                 $value = $item[$child] ?? null;
 
-                if (is_int($value) || (is_float($value) && isset($floats[$child]) && is_finite($value))) {
+                if (\is_int($value) || (\is_float($value) && isset($floats[$child]) && is_finite($value))) {
                     if ($value < $min) {
                         return false;
                     }
@@ -93,14 +93,14 @@ final class NumberBoundsCheck
     private static function inBounds(array $items, array $mins, array $maxes, array $floats, array $valueChecks): bool
     {
         foreach ($items as $item) {
-            if (! is_array($item)) {
+            if (! \is_array($item)) {
                 return false;
             }
 
             foreach ($mins as $child => $min) {
                 $value = $item[$child] ?? null;
 
-                if (is_int($value) || (is_float($value) && isset($floats[$child]) && is_finite($value))) {
+                if (\is_int($value) || (\is_float($value) && isset($floats[$child]) && is_finite($value))) {
                     if ($value < $min || $value > ($maxes[$child] ?? INF)) {
                         return false;
                     }

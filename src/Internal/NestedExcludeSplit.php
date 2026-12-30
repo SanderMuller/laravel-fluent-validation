@@ -87,8 +87,8 @@ final readonly class NestedExcludeSplit
             $nested = Arr::get($item, $parent);
             $excludedInItem = $itemConditions !== [] && ItemRuleCompiler::fieldIsExcluded($itemConditions, $item, []);
 
-            foreach (is_array($nested) ? $nested : [] as $key => $nestedItem) {
-                $nestedItem = is_array($nestedItem) ? $nestedItem : [];
+            foreach (\is_array($nested) ? $nested : [] as $key => $nestedItem) {
+                $nestedItem = \is_array($nestedItem) ? $nestedItem : [];
 
                 if ($excludedInItem || ItemRuleCompiler::fieldIsExcluded($nestedConditions, $nestedItem, [])) {
                     $excluded[] = "{$parent}.{$key}.{$path}";
@@ -113,7 +113,7 @@ final readonly class NestedExcludeSplit
      */
     private static function decidable(array $nestedRules, array $split, array $conditionalFields): ?array
     {
-        if (count($nestedRules) !== count($split)) {
+        if (\count($nestedRules) !== \count($split)) {
             return null;
         }
 
@@ -122,7 +122,7 @@ final readonly class NestedExcludeSplit
         foreach (array_keys($split) as $field) {
             $conditions = $conditionalFields[$field] ?? [];
             $check = self::excludesFirst($nestedRules[$field]) ? ExcludeRuleStripper::strip($nestedRules[$field]) : null;
-            $check = is_string($check) ? FastCheckCompiler::compile($check) : null;
+            $check = \is_string($check) ? FastCheckCompiler::compile($check) : null;
 
             if (! $check instanceof Closure || substr_count($field, '*') !== 1 || ! str_contains($field, '.*.')) {
                 return null;
@@ -153,7 +153,7 @@ final readonly class NestedExcludeSplit
 
         foreach ($names as $position => $name) {
             if (str_starts_with($name, 'Exclude')) {
-                if (! in_array($name, ['ExcludeIf', 'ExcludeUnless'], true)) {
+                if (! \in_array($name, ['ExcludeIf', 'ExcludeUnless'], true)) {
                     return false;
                 }
 
@@ -161,8 +161,8 @@ final readonly class NestedExcludeSplit
             }
         }
 
-        foreach (array_slice($names, 0, $last) as $name) {
-            if (! in_array($name, ['Bail', 'Nullable', 'ExcludeIf', 'ExcludeUnless'], true)) {
+        foreach (\array_slice($names, 0, $last) as $name) {
+            if (! \in_array($name, ['Bail', 'Nullable', 'ExcludeIf', 'ExcludeUnless'], true)) {
                 return false;
             }
         }
@@ -234,7 +234,7 @@ final readonly class NestedExcludeSplit
         }
 
         foreach ($parts as [$name]) {
-            if (! in_array($name, self::NOT_READ_BY_OTHERS, true)) {
+            if (! \in_array($name, self::NOT_READ_BY_OTHERS, true)) {
                 return false;
             }
         }
@@ -279,7 +279,7 @@ final readonly class NestedExcludeSplit
             $reads = [...$references->references($itemRules[$field] ?? null), ...array_column($conditionalFields[$field] ?? [], 'field')];
 
             foreach ($reads as $read) {
-                if (! isset($keep[$read]) && array_key_exists($read, $itemRules)) {
+                if (! isset($keep[$read]) && \array_key_exists($read, $itemRules)) {
                     $keep[$read] = true;
                     $pending[] = $read;
                 }

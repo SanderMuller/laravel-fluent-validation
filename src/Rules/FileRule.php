@@ -71,7 +71,7 @@ class FileRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
     protected function toKilobytes(int|string $size): int
     {
-        if (is_int($size)) {
+        if (\is_int($size)) {
             return $size;
         }
 

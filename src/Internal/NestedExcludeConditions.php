@@ -23,7 +23,7 @@ final class NestedExcludeConditions
 
         foreach ($conditions as $condition) {
             $field = $condition['field'];
-            $relative = str_starts_with($field, $prefix) ? substr($field, strlen($prefix)) : $field;
+            $relative = str_starts_with($field, $prefix) ? substr($field, \strlen($prefix)) : $field;
 
             if (isset($split[$field]) || str_contains($relative, '*')) {
                 return null;

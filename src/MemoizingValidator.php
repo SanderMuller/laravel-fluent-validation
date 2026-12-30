@@ -164,7 +164,7 @@ class MemoizingValidator extends Validator
             return $this;
         }
 
-        if (! is_array($this->rulesWithoutData)) {
+        if (! \is_array($this->rulesWithoutData)) {
             // parent::setData() calls setRules() with the same initial rules,
             // which clears the known result.
             $readsData = $this->rulesWithoutData === false;
@@ -258,7 +258,7 @@ class MemoizingValidator extends Validator
         if (! isset($this->messageTemplates[$key])) {
             $message = $this->messageFor((string) $attribute, (string) $rule);
 
-            if (! is_string($message)) {
+            if (! \is_string($message)) {
                 return $message;
             }
 
@@ -296,13 +296,13 @@ class MemoizingValidator extends Validator
 
         $prefix = 'validation.custom.' . $this->messageAttribute . '.';
         $itemPrefix = 'validation.custom.' . $this->itemPath($this->messageAttribute) . '.';
-        $itemKeys = array_map(static fn (mixed $key): mixed => is_string($key) && str_starts_with($key, $prefix) ? $itemPrefix . substr($key, strlen($prefix)) : $key, $keys);
+        $itemKeys = array_map(static fn (mixed $key): mixed => \is_string($key) && str_starts_with($key, $prefix) ? $itemPrefix . substr($key, \strlen($prefix)) : $key, $keys);
         $message = parent::getCustomMessageFromTranslator($itemKeys);
 
         $lastKey = Arr::last($keys);
 
         // Laravel returns the last key when no line matches.
-        return $message === Arr::last($itemKeys) && is_string($lastKey) ? $lastKey : $message;
+        return $message === Arr::last($itemKeys) && \is_string($lastKey) ? $lastKey : $message;
     }
 
     /**
@@ -472,7 +472,7 @@ class MemoizingValidator extends Validator
         $field = (string) $parameters[0];
 
         // Laravel 12 and the first versions of Laravel 13 also accept `1` for `'1'`, so Laravel decides a value that is not in the list.
-        return in_array($value, $this->inArrayFieldValues[$field] ??= $this->valuesOf($field), true)
+        return \in_array($value, $this->inArrayFieldValues[$field] ??= $this->valuesOf($field), true)
             || parent::validateInArray($attribute, $value, $parameters);
     }
 
@@ -556,7 +556,7 @@ class MemoizingValidator extends Validator
     {
         $validatable = parent::isValidatable($rule, $attribute, $value);
 
-        if (! $validatable || is_string($rule) || ! $this->customRuleRuns instanceof CustomRuleRuns) {
+        if (! $validatable || \is_string($rule) || ! $this->customRuleRuns instanceof CustomRuleRuns) {
             return $validatable;
         }
 
@@ -633,7 +633,7 @@ class MemoizingValidator extends Validator
      */
     protected function getRule($attribute, $rules): ?array
     {
-        if (! array_key_exists($attribute, $this->rules)) {
+        if (! \array_key_exists($attribute, $this->rules)) {
             return null;
         }
 
@@ -643,13 +643,13 @@ class MemoizingValidator extends Validator
         $attributeRules = $this->rules[$attribute];
 
         foreach ($attributeRules as $rule) {
-            if (is_string($rule)) {
+            if (\is_string($rule)) {
                 $parsed = $this->memoizedParse($rule);
-            } elseif (is_array($rule) || $rule instanceof ParameterizedRule) {
+            } elseif (\is_array($rule) || $rule instanceof ParameterizedRule) {
                 // Array-form rules (e.g. ['Exists', ...]) and objects such as
                 // Rule::requiredWith() parse to a string name and can match a
                 // probe, so parse them live (no stable string key to memoize on).
-                $parsed = ValidationRuleParser::parse(is_array($rule) ? $rule : $rule->toArray());
+                $parsed = ValidationRuleParser::parse(\is_array($rule) ? $rule : $rule->toArray());
             } else {
                 // Other Rule / CompilableRules objects parse to [$object, []] — the
                 // name is the object, which can never equal a string rule-name
@@ -664,7 +664,7 @@ class MemoizingValidator extends Validator
             // behaviourally identical to the parent's loose `in_array` here:
             // both $name (a normalized rule name) and every element of $rules
             // are strings, so no type juggling can occur.
-            if (in_array($name, $rules, true)) {
+            if (\in_array($name, $rules, true)) {
                 return [$name, $parameters];
             }
         }
@@ -679,8 +679,8 @@ class MemoizingValidator extends Validator
      */
     private function memoizedParse(string $rule): array
     {
-        if (! array_key_exists($rule, self::$parsedRuleCache)) {
-            if (count(self::$parsedRuleCache) >= self::PARSE_CACHE_MAX) {
+        if (! \array_key_exists($rule, self::$parsedRuleCache)) {
+            if (\count(self::$parsedRuleCache) >= self::PARSE_CACHE_MAX) {
                 self::$parsedRuleCache = [];
             }
 

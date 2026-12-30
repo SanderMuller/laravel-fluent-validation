@@ -44,7 +44,7 @@ final class DependentParameterKeys
         foreach ($implicitAttributes as $pattern => $attributes) {
             // A key may hold an escaped dot (`\.`), as WildcardExpander writes it.
             $regex = '/^' . str_replace('\*', '((?:[^.\\\\]|\\\\.)*)', preg_quote($pattern, '/')) . '/';
-            $keyCount = count($attributes) < self::ATTRIBUTES_FOR_TEMPLATE ? null : substr_count($pattern, '*');
+            $keyCount = \count($attributes) < self::ATTRIBUTES_FOR_TEMPLATE ? null : substr_count($pattern, '*');
             $source = null;
             $keyedRule = null;
 
@@ -62,7 +62,7 @@ final class DependentParameterKeys
                 }
 
                 if ($keyedRule instanceof Closure && preg_match($regex, $attribute, $keys) === 1) {
-                    $rules[$attribute] = $keyedRule(array_values(array_slice($keys, 1))) ?? $source;
+                    $rules[$attribute] = $keyedRule(array_values(\array_slice($keys, 1))) ?? $source;
                 }
             }
         }
@@ -80,7 +80,7 @@ final class DependentParameterKeys
      */
     private function keyedRule(string $attribute, mixed $rule, ?int $keyCount): ?Closure
     {
-        if (is_string($rule) && strpbrk($rule, '*%') === false) {
+        if (\is_string($rule) && strpbrk($rule, '*%') === false) {
             return null;
         }
 
@@ -104,7 +104,7 @@ final class DependentParameterKeys
     /** @param  list<string>  $keys */
     private function resolveRule(mixed $rule, array $keys): mixed
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             if (strpbrk($rule, '*%') === false) {
                 return $rule;
             }
@@ -115,16 +115,16 @@ final class DependentParameterKeys
             return str_contains(implode('', $keys), '|') ? $parts : implode('|', $parts);
         }
 
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return $rule;
         }
 
         foreach ($rule as $index => $part) {
-            if (is_string($part)) {
+            if (\is_string($part)) {
                 $rule[$index] = $this->resolveString($part, $keys);
-            } elseif (is_array($part) && isset($part[0]) && is_string($part[0]) && $this->isDependent($part[0])) {
+            } elseif (\is_array($part) && isset($part[0]) && \is_string($part[0]) && $this->isDependent($part[0])) {
                 // ['exclude_if', 'items.*.type', 'a'] => ['exclude_if', 'items.1.type', 'a']
-                $rule[$index] = array_map(static fn (mixed $parameter): mixed => is_string($parameter) ? self::format($parameter, $keys) : $parameter, $part);
+                $rule[$index] = array_map(static fn (mixed $parameter): mixed => \is_string($parameter) ? self::format($parameter, $keys) : $parameter, $part);
             }
         }
 
@@ -212,7 +212,7 @@ final class DependentParameterKeys
             }
 
             $parameter = substr_replace($parameter, $key, $position, 1);
-            $offset = $position + strlen($key);
+            $offset = $position + \strlen($key);
         }
 
         return $parameter;

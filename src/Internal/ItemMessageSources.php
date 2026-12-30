@@ -55,7 +55,7 @@ final readonly class ItemMessageSources
             return true;
         }
 
-        return str_starts_with($key, $this->parent . '.') && ! str_starts_with(substr($key, strlen($this->parent) + 1), '*');
+        return str_starts_with($key, $this->parent . '.') && ! str_starts_with(substr($key, \strlen($this->parent) + 1), '*');
     }
 
     private function wildcardKey(string $key, string $parent): string

@@ -103,7 +103,7 @@ trait SelfValidates
     {
         $compiled = $this->compiledRules();
 
-        if (! is_string($compiled)) {
+        if (! \is_string($compiled)) {
             return false;
         }
 
@@ -139,7 +139,7 @@ trait SelfValidates
 
         // Laravel compares two arrays as it stores them, with a placeholder for
         // a dot or an asterisk in a key. $value has the original keys.
-        return $check(is_array($value) ? Arr::get($this->data, $key) : $value, $values);
+        return $check(\is_array($value) ? Arr::get($this->data, $key) : $value, $values);
     }
 
     /**
@@ -179,7 +179,7 @@ trait SelfValidates
         foreach ($parts as $position => $part) {
             [$name, $field] = array_pad(explode(':', $part, 2), 2, null);
 
-            if ($field === null || ! in_array($name, self::FIELD_COMPARISON_RULES, true) || str_contains($field, ',')) {
+            if ($field === null || ! \in_array($name, self::FIELD_COMPARISON_RULES, true) || str_contains($field, ',')) {
                 continue;
             }
 
@@ -191,11 +191,11 @@ trait SelfValidates
             }
 
             // A date rule reads a parameter that parses as a date as a date.
-            if (in_array($name, self::DATE_COMPARISON_RULES, true) && strtotime($field) !== false) {
+            if (\in_array($name, self::DATE_COMPARISON_RULES, true) && strtotime($field) !== false) {
                 continue;
             }
 
-            $reference = '_ref' . count($fields);
+            $reference = '_ref' . \count($fields);
             $fields[$reference] = $field;
             $parts[$position] = $name . ':' . $reference;
         }
@@ -223,7 +223,7 @@ trait SelfValidates
             if (str_contains($field, '*')) {
                 $indexes ??= $this->ownWildcardIndexes($key);
 
-                if ($indexes === null || substr_count($field, '*') > count($indexes)) {
+                if ($indexes === null || substr_count($field, '*') > \count($indexes)) {
                     return null;
                 }
 
@@ -265,7 +265,7 @@ trait SelfValidates
     {
         $ruleKeys = $this->ownRuleKeys();
 
-        if (count($ruleKeys) !== 1 || ! str_contains($ruleKeys[0], '*')) {
+        if (\count($ruleKeys) !== 1 || ! str_contains($ruleKeys[0], '*')) {
             return null;
         }
 
@@ -273,7 +273,7 @@ trait SelfValidates
         $outerKeys = (new ReflectionProperty($this->validator, 'implicitAttributes'))->getValue($this->validator);
         $candidates = array_values(array_filter(array_keys($outerKeys), fn (string $outerKey): bool => $this->canExpandAlike($outerKey, $ruleKeys[0])));
 
-        return count($candidates) === 1 || ($candidates[0] ?? null) === $ruleKeys[0] ? $candidates[0] : null;
+        return \count($candidates) === 1 || ($candidates[0] ?? null) === $ruleKeys[0] ? $candidates[0] : null;
     }
 
     /** Whether two rule keys can expand into the same attribute. */
@@ -282,7 +282,7 @@ trait SelfValidates
         $firstSegments = explode('.', $first);
         $secondSegments = explode('.', $second);
 
-        if (count($firstSegments) !== count($secondSegments)) {
+        if (\count($firstSegments) !== \count($secondSegments)) {
             return false;
         }
 
@@ -318,7 +318,7 @@ trait SelfValidates
 
         $hash = $placeholderHash->getValue();
 
-        if (! is_string($hash)) {
+        if (! \is_string($hash)) {
             return $attribute;
         }
 
@@ -353,7 +353,7 @@ trait SelfValidates
         $keys = [];
 
         foreach ($initialRules as $key => $rules) {
-            if ($rules === $this || (is_array($rules) && in_array($this, $rules, true))) {
+            if ($rules === $this || (\is_array($rules) && \in_array($this, $rules, true))) {
                 $keys[] = (string) $key;
             }
         }
@@ -378,14 +378,14 @@ trait SelfValidates
 
         $partial = null;
 
-        for ($take = 1; is_array($data) && $take <= count($segments); $take++) {
-            $key = $this->encodeKey(implode('.', array_slice($segments, 0, $take)), $hash);
+        for ($take = 1; \is_array($data) && $take <= \count($segments); $take++) {
+            $key = $this->encodeKey(implode('.', \array_slice($segments, 0, $take)), $hash);
 
-            if (! array_key_exists($key, $data)) {
+            if (! \array_key_exists($key, $data)) {
                 continue;
             }
 
-            [$tail, $found] = $this->encodePath($data[$key], array_slice($segments, $take), $hash);
+            [$tail, $found] = $this->encodePath($data[$key], \array_slice($segments, $take), $hash);
             $path = $tail === '' ? $key : $key . '.' . $tail;
 
             if ($found) {
@@ -486,7 +486,7 @@ trait SelfValidates
 
         foreach ($nestedKeys as $nestedKey) {
             if (! str_contains($nestedKey, '*') && str_starts_with($nestedKey, $attribute . '.')) {
-                $shared[$wildcardKey . substr($nestedKey, strlen($attribute))] = [$nestedKey];
+                $shared[$wildcardKey . substr($nestedKey, \strlen($attribute))] = [$nestedKey];
             }
         }
 
@@ -520,7 +520,7 @@ trait SelfValidates
         $keys = [];
 
         foreach ($innerKeys as $key => $attributes) {
-            $keys[str_starts_with($key, $attribute . '.') ? $wildcardKey . substr($key, strlen($attribute)) : $key] = $attributes;
+            $keys[str_starts_with($key, $attribute . '.') ? $wildcardKey . substr($key, \strlen($attribute)) : $key] = $attributes;
         }
 
         return $keys;
@@ -550,7 +550,7 @@ trait SelfValidates
             }
         }
 
-        if ($last === null || ! Arr::has($this->data, implode('.', array_slice($segments, 0, $last + 1)))) {
+        if ($last === null || ! Arr::has($this->data, implode('.', \array_slice($segments, 0, $last + 1)))) {
             return null;
         }
 
@@ -584,8 +584,8 @@ trait SelfValidates
             }
 
             $expanded = $this->hasWildcardInsideSegment($wildcardKey)
-                ? in_array($stored, $attributes, true)
-                : $this->expandForThisItem($wildcardKey, array_values(array_slice($matches, 1))) === $attribute;
+                ? \in_array($stored, $attributes, true)
+                : $this->expandForThisItem($wildcardKey, array_values(\array_slice($matches, 1))) === $attribute;
 
             if ($expanded) {
                 return [$wildcardKey, $stored];
@@ -625,7 +625,7 @@ trait SelfValidates
             return [];
         }
 
-        return array_values(array_slice($matches, 1));
+        return array_values(\array_slice($matches, 1));
     }
 
     /** @return array<string, string> */
@@ -706,8 +706,8 @@ trait SelfValidates
 
     private function isNullable(mixed $value): bool
     {
-        return is_null($value)
-            && in_array('nullable', $this->constraints, true)
+        return \is_null($value)
+            && \in_array('nullable', $this->constraints, true)
             && ! $this->hasImplicitRule();
     }
 
@@ -730,7 +730,7 @@ trait SelfValidates
             }
         }
 
-        return ! in_array('sometimes', $this->constraints, true) && $this->hasImplicitRule(isAbsent: true);
+        return ! \in_array('sometimes', $this->constraints, true) && $this->hasImplicitRule(isAbsent: true);
     }
 
     /**
@@ -743,7 +743,7 @@ trait SelfValidates
     private function hasFixedChild(array $nestedRules, string $key): bool
     {
         foreach (array_keys($nestedRules) as $nestedKey) {
-            if (! str_contains(substr($nestedKey, strlen($key)), '*')) {
+            if (! str_contains(substr($nestedKey, \strlen($key)), '*')) {
                 return true;
             }
         }
@@ -854,7 +854,7 @@ trait SelfValidates
     {
         $compiled = $this->compiledRules();
 
-        if (is_array($compiled)) {
+        if (\is_array($compiled)) {
             return $compiled;
         }
 
@@ -892,7 +892,7 @@ trait SelfValidates
         $allStringifiable = true;
 
         foreach ($rules as $rule) {
-            if (is_string($rule)) {
+            if (\is_string($rule)) {
                 $stringified[] = $rule;
             } elseif ($rule instanceof Stringable && $this->isSafeToStringify($rule)) {
                 $stringified[] = (string) $rule;
@@ -920,7 +920,7 @@ trait SelfValidates
         $otherRules = [];
 
         foreach ($rules as $rule) {
-            if (is_string($rule) || $this->isConstraintObject($rule)) {
+            if (\is_string($rule) || $this->isConstraintObject($rule)) {
                 $constraints[] = $rule;
             } elseif ($this->isPresenceModifier($rule)) {
                 $presenceRules[] = $rule;
@@ -996,7 +996,7 @@ trait SelfValidates
         $otherRules = [];
 
         foreach ($rules as $rule) {
-            if (is_object($rule) && $this->isPresenceModifier($rule)) {
+            if (\is_object($rule) && $this->isPresenceModifier($rule)) {
                 $presenceRules[] = $rule;
             } else {
                 $otherRules[] = $rule;

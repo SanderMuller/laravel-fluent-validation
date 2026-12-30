@@ -26,7 +26,7 @@ final class ClockRules
         foreach (explode('|', $rule) as $part) {
             [$name, $parameter] = explode(':', $part, 2) + [1 => ''];
 
-            if (! in_array($name, ['after', 'after_or_equal', 'before', 'before_or_equal', 'date_equals'], true)) {
+            if (! \in_array($name, ['after', 'after_or_equal', 'before', 'before_or_equal', 'date_equals'], true)) {
                 continue;
             }
 

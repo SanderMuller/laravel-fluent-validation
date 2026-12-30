@@ -31,14 +31,14 @@ final class ExcludedRules
             ->explode(ValidationRuleParser::filterConditionalRules($excluded, $data))
             ->rules;
         $excluded = $closureResults instanceof ConditionClosureResults ? $closureResults->runWith($explode) : $explode();
-        $excluded = is_array($excluded) ? $excluded : [];
+        $excluded = \is_array($excluded) ? $excluded : [];
 
         $ordered = [];
 
         foreach (array_keys($rulesBeforeExclusion) as $attribute) {
-            if (array_key_exists($attribute, $rules)) {
+            if (\array_key_exists($attribute, $rules)) {
                 $ordered[$attribute] = $rules[$attribute];
-            } elseif (array_key_exists($attribute, $excluded)) {
+            } elseif (\array_key_exists($attribute, $excluded)) {
                 $ordered[$attribute] = $excluded[$attribute];
             }
         }

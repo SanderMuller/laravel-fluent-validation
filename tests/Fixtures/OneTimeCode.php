@@ -16,7 +16,7 @@ final class OneTimeCode implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $code = is_scalar($value) ? (string) $value : '';
+        $code = \is_scalar($value) ? (string) $value : '';
 
         if (isset($this->used[$code])) {
             $fail("The code {$code} in :attribute is already used.");

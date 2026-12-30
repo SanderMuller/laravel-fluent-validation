@@ -33,7 +33,7 @@ final class DataOrder
 
             foreach (explode('.', $attribute) as $segment) {
                 $positions[$parent] ??= array_flip(array_keys((array) Arr::get($data, $parent)));
-                $order[$attribute] .= sprintf('%010d', $positions[$parent][$segment] ?? count($positions[$parent]));
+                $order[$attribute] .= \sprintf('%010d', $positions[$parent][$segment] ?? \count($positions[$parent]));
                 $parent = ltrim($parent . '.' . $segment, '.');
             }
         }

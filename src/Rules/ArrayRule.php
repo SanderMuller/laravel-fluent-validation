@@ -59,7 +59,7 @@ class ArrayRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
     {
         $this->seedLastConstraint('array');
 
-        if (is_null($keys)) {
+        if (\is_null($keys)) {
             $this->keys = [];
 
             return;
@@ -153,8 +153,8 @@ class ArrayRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
         $existing = $this->eachRules ?? [];
 
-        if (array_key_exists($key, $existing)) {
-            throw new LogicException(sprintf(
+        if (\array_key_exists($key, $existing)) {
+            throw new LogicException(\sprintf(
                 "addEachRule('%s'): key '%s' already exists in each(). "
                 . 'Use mergeEachRules() if replacement is intentional.',
                 $key,
@@ -182,7 +182,7 @@ class ArrayRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
             throw CannotExtendListShapedEach::on('mergeEachRules');
         }
 
-        if (array_key_exists('', $rules)) {
+        if (\array_key_exists('', $rules)) {
             throw new InvalidArgumentException(
                 'mergeEachRules() requires non-empty keys — empty keys expand to malformed wildcard paths (items.*.).'
             );
@@ -336,20 +336,20 @@ class ArrayRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
      */
     private function flattenContainsValues(array $values): array
     {
-        if (count($values) === 1) {
+        if (\count($values) === 1) {
             $only = reset($values);
 
             if ($only instanceof Arrayable) {
                 return array_values($only->toArray());
             }
 
-            if (is_array($only)) {
+            if (\is_array($only)) {
                 return array_values($only);
             }
         }
 
         foreach ($values as $value) {
-            if (is_array($value) || $value instanceof Arrayable) {
+            if (\is_array($value) || $value instanceof Arrayable) {
                 throw new InvalidArgumentException(
                     'contains()/doesntContain() does not accept multiple array or Arrayable arguments. '
                     . 'Pass either a single iterable (->contains($values)) or variadic scalars (->contains($a, $b, $c)).'

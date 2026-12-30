@@ -83,7 +83,7 @@ final class NativeValidatedData
             return self::$trees[$signature];
         }
 
-        if (count(self::$trees) >= self::TREE_CACHE_SIZE) {
+        if (\count(self::$trees) >= self::TREE_CACHE_SIZE) {
             self::$trees = [];
         }
 
@@ -116,7 +116,7 @@ final class NativeValidatedData
 
             if ($path === []) {
                 unset($data[$head]);
-            } elseif (is_array($value)) {
+            } elseif (\is_array($value)) {
                 $data[$head] = self::withoutPath($value, $path);
             }
         }
@@ -136,7 +136,7 @@ final class NativeValidatedData
 
         if ($path === []) {
             unset($data[$key]);
-        } elseif (is_array($value)) {
+        } elseif (\is_array($value)) {
             $data[$key] = self::withoutPath($value, $path);
         }
 
@@ -178,14 +178,14 @@ final class NativeValidatedData
             return null;
         }
 
-        $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : [$rule]);
+        $parts = \is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : [$rule]);
 
         foreach ($parts as $part) {
-            if (! is_string($part) && ($part instanceof ConditionalRules || $part instanceof NestedRules)) {
+            if (! \is_string($part) && ($part instanceof ConditionalRules || $part instanceof NestedRules)) {
                 return null;
             }
 
-            $name = is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class && ! isset(self::CONDITION_RULES[$part::class]) ? (string) $part : null);
+            $name = \is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class && ! isset(self::CONDITION_RULES[$part::class]) ? (string) $part : null);
 
             if ($name === 'array' || $name === 'list') {
                 return true;

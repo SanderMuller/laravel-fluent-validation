@@ -41,23 +41,23 @@ final class ExcludeRuleFinder
         }
 
         // Laravel reads `exclude_if`, `excludeIf` and `ExcludeIf` as one rule.
-        return is_string($part) && str_starts_with(Str::studly(explode(':', $part, 2)[0]), 'Exclude');
+        return \is_string($part) && str_starts_with(Str::studly(explode(':', $part, 2)[0]), 'Exclude');
     }
 
     /** @return list<mixed> */
     private static function ruleParts(mixed $rule): array
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return explode('|', $rule);
         }
 
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return [$rule];
         }
 
         // A tuple such as ['exclude_unless', 'items.*.type', 'box'] names its rule first.
         return array_map(
-            static fn (mixed $part): mixed => is_array($part) && is_string($part[0] ?? null) ? $part[0] : $part,
+            static fn (mixed $part): mixed => \is_array($part) && \is_string($part[0] ?? null) ? $part[0] : $part,
             array_values($rule),
         );
     }

@@ -123,7 +123,7 @@ trait HasFieldModifiers
     {
         $this->compiledCache = null;
 
-        if (is_object($rules)) {
+        if (\is_object($rules)) {
             $this->rules[] = $rules;
             // Compared by string class-name to avoid autoload-fatal on
             // Laravel versions that lack a given rule class (Contains /
@@ -149,8 +149,8 @@ trait HasFieldModifiers
         } else {
             $this->constraints = array_merge($this->constraints, Arr::wrap($rules));
             // Track last constraint name: 'min:2' → 'min', 'required' → 'required'
-            $last = is_array($rules) ? end($rules) : $rules;
-            $this->lastConstraint = is_string($last) ? explode(':', $last, 2)[0] : null;
+            $last = \is_array($rules) ? end($rules) : $rules;
+            $this->lastConstraint = \is_string($last) ? explode(':', $last, 2)[0] : null;
         }
 
         if ($message !== null) {
@@ -170,7 +170,7 @@ trait HasFieldModifiers
         return implode(',', array_map(
             static fn (string|int|bool|BackedEnum $v): string|int => match (true) {
                 $v instanceof BackedEnum => $v->value,
-                is_bool($v) => $v ? '1' : '0',
+                \is_bool($v) => $v ? '1' : '0',
                 default => $v,
             },
             $values,
@@ -264,7 +264,7 @@ trait HasFieldModifiers
 
     public function requiredIf(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             return $this->addRule(new RequiredIf($field));
         }
 
@@ -274,7 +274,7 @@ trait HasFieldModifiers
     /** @param (Closure(): bool)|bool|string $field */
     public function requiredUnless(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             // RequiredUnless class only exists in Laravel 12+. Invert to RequiredIf.
             $inverted = $field instanceof Closure ? static fn (): bool => ! $field() : ! $field;
 
@@ -316,7 +316,7 @@ trait HasFieldModifiers
 
     public function excludeIf(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             if (class_exists(ExcludeIf::class)) {
                 return $this->addRule(new ExcludeIf($field));
             }
@@ -333,7 +333,7 @@ trait HasFieldModifiers
     /** @param (Closure(): bool)|bool|string $field */
     public function excludeUnless(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             if (class_exists(ExcludeUnless::class)) {
                 return $this->addRule(new ExcludeUnless($field));
             }
@@ -359,7 +359,7 @@ trait HasFieldModifiers
 
     public function prohibitedIf(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             return $this->addRule(new ProhibitedIf($field));
         }
 
@@ -369,7 +369,7 @@ trait HasFieldModifiers
     /** @param (Closure(): bool)|bool|string $field */
     public function prohibitedUnless(Closure|bool|string $field, string|int|bool|BackedEnum ...$values): static
     {
-        if ($field instanceof Closure || is_bool($field)) {
+        if ($field instanceof Closure || \is_bool($field)) {
             // ProhibitedUnless only exists in Laravel 12+. Invert to ProhibitedIf.
             $inverted = $field instanceof Closure ? static fn (): bool => ! $field() : ! $field;
 
@@ -425,7 +425,7 @@ trait HasFieldModifiers
             return false;
         }
 
-        return in_array($constraint, ['required', 'nullable', 'sometimes', 'filled', 'present', 'missing', 'bail', 'exclude', 'prohibited'], true)
+        return \in_array($constraint, ['required', 'nullable', 'sometimes', 'filled', 'present', 'missing', 'bail', 'exclude', 'prohibited'], true)
             || str_starts_with($constraint, 'required_')
             || str_starts_with($constraint, 'present_')
             || str_starts_with($constraint, 'missing_')
@@ -449,8 +449,8 @@ trait HasFieldModifiers
      */
     public function rule(object|string|array $rule, ?string $message = null): static
     {
-        if (is_array($rule)) {
-            $params = array_slice($rule, 1);
+        if (\is_array($rule)) {
+            $params = \array_slice($rule, 1);
 
             return $this->addRule($params === [] ? $rule[0] : $rule[0] . ':' . implode(',', $params), $message);
         }

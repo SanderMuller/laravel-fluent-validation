@@ -103,7 +103,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
             return 0;
         }
 
-        return isset($this->lookups[$key][is_scalar($value) ? PresenceValue::ofScalar($value) : '']) ? 1 : 0;
+        return isset($this->lookups[$key][\is_scalar($value) ? PresenceValue::ofScalar($value) : '']) ? 1 : 0;
     }
 
     /**
@@ -129,7 +129,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         $lookup = $this->lookups[$key];
 
         foreach ($values as $val) {
-            if (is_scalar($val) && isset($lookup[PresenceValue::ofScalar($val)])) {
+            if (\is_scalar($val) && isset($lookup[PresenceValue::ofScalar($val)])) {
                 ++$count;
             }
         }
@@ -139,7 +139,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
 
     public function setConnection(mixed $connection): void
     {
-        $this->connection = is_string($connection) ? $connection : null;
+        $this->connection = \is_string($connection) ? $connection : null;
 
         if ($this->fallback instanceof DatabasePresenceVerifierInterface) {
             $this->fallback->setConnection($connection);
@@ -193,7 +193,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
      */
     private function queryKey(?string $connection, mixed $table, mixed $column, mixed $excludeId, mixed $idColumn, array $extra): ?string
     {
-        if (! is_string($table) || ! is_string($column)) {
+        if (! \is_string($table) || ! \is_string($column)) {
             return null;
         }
 
@@ -201,9 +201,9 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         if ($excludeId === null || $excludeId === 'NULL') {
             $excludeId = null;
             $idColumn = null;
-        } elseif (is_scalar($excludeId)) {
+        } elseif (\is_scalar($excludeId)) {
             $excludeId = (string) $excludeId;
-            $idColumn = is_string($idColumn) && $idColumn !== '' ? $idColumn : 'id';
+            $idColumn = \is_string($idColumn) && $idColumn !== '' ? $idColumn : 'id';
         } else {
             return null;
         }
@@ -211,7 +211,7 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         $conditions = [];
 
         foreach ($extra as $conditionColumn => $conditionValue) {
-            if (! is_string($conditionColumn) || ! is_scalar($conditionValue)) {
+            if (! \is_string($conditionColumn) || ! \is_scalar($conditionValue)) {
                 return null;
             }
 

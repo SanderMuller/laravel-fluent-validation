@@ -24,7 +24,7 @@ final class AsteriskPlaceholder
         $hash = new ReflectionProperty(Validator::class, 'placeholderHash');
 
         // The first validator sets the hash in the same way.
-        if (! is_string($hash->getValue())) {
+        if (! \is_string($hash->getValue())) {
             $hash->setValue(null, Str::random());
         }
 

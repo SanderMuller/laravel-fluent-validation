@@ -165,8 +165,8 @@ function assertFastCheck(string $field, string $rule, array $passing, array $fai
     expect(array_keys($checks))->toBe([$field])
         ->and($slowRules)
         ->toBeEmpty()
-        ->and(array_map($checks[$field], $passing))->toBe(array_fill(0, count($passing), true))
-        ->and(array_map($checks[$field], $failing))->toBe(array_fill(0, count($failing), false));
+        ->and(array_map($checks[$field], $passing))->toBe(array_fill(0, \count($passing), true))
+        ->and(array_map($checks[$field], $failing))->toBe(array_fill(0, \count($failing), false));
 }
 
 it('fast-checks a field with sometimes, which passes when the item does not have it', function (string $field, string $rule, array $passing, array $failing): void {

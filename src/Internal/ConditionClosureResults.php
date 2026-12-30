@@ -142,7 +142,7 @@ final readonly class ConditionClosureResults
                 continue;
             }
 
-            $closureRules[$key] = is_array($rule) ? array_column($parts, 0) : $parts[0][0];
+            $closureRules[$key] = \is_array($rule) ? array_column($parts, 0) : $parts[0][0];
 
             foreach ($parts as $part) {
                 $rules[spl_object_id($part[0])] = $part;
@@ -161,7 +161,7 @@ final readonly class ConditionClosureResults
     {
         $parts = [];
 
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             if (($part instanceof RequiredIf || $part instanceof RequiredUnless || $part instanceof ExcludeIf || $part instanceof ExcludeUnless || $part instanceof ProhibitedIf || $part instanceof ProhibitedUnless) && $part->condition instanceof Closure) {
                 $parts[] = [$part, $part->condition];
             }
@@ -214,14 +214,14 @@ final readonly class ConditionClosureResults
             return $condition;
         }
 
-        if (! in_array(! $results[0], $results, true)) {
+        if (! \in_array(! $results[0], $results, true)) {
             return $results[0];
         }
 
         $run = 0;
 
         return static function () use ($results, &$run): bool {
-            return $results[$run++ % count($results)];
+            return $results[$run++ % \count($results)];
         };
     }
 }

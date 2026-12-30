@@ -94,7 +94,7 @@ class OptimizedValidator extends MemoizingValidator
     public function withExcludedRules(array $rules, array $kept, ?ConditionClosureResults $closureResults = null): static
     {
         // The exclusion only removes rules.
-        if (count($kept) === count($rules)) {
+        if (\count($kept) === \count($rules)) {
             return $this;
         }
 
@@ -158,7 +158,7 @@ class OptimizedValidator extends MemoizingValidator
             return parent::getRule($attribute, $rules);
         }
 
-        if (array_key_exists($attribute, $this->rules)) {
+        if (\array_key_exists($attribute, $this->rules)) {
             return parent::getRule($attribute, $rules);
         }
 
@@ -218,7 +218,7 @@ class OptimizedValidator extends MemoizingValidator
         }
 
         foreach ($data as $value) {
-            if (is_array($value) && self::holdsKeyToReplace($value)) {
+            if (\is_array($value) && self::holdsKeyToReplace($value)) {
                 return true;
             }
         }
@@ -547,7 +547,7 @@ class OptimizedValidator extends MemoizingValidator
         $this->failedRules = [];
 
         foreach ($this->after as $after) {
-            if (is_callable($after)) {
+            if (\is_callable($after)) {
                 $after();
             }
         }
@@ -590,10 +590,10 @@ class OptimizedValidator extends MemoizingValidator
      */
     private function fastCheckPart(string $attribute, mixed $rule, array $originalRules, bool &$perAttribute): ?string
     {
-        $name = is_string($rule) ? strstr($rule, ':', true) : false;
+        $name = \is_string($rule) ? strstr($rule, ':', true) : false;
 
         if ($name !== false && isset(ConditionalEvaluationPhase::PRESENCE_RULES[$name])) {
-            $rule = [$name, ...str_getcsv(substr((string) $rule, strlen($name) + 1), ',', '"', '\\')];
+            $rule = [$name, ...str_getcsv(substr((string) $rule, \strlen($name) + 1), ',', '"', '\\')];
         }
 
         // The conditional phase has evaluated the exclude rules.
@@ -601,7 +601,7 @@ class OptimizedValidator extends MemoizingValidator
             return '';
         }
 
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return $rule;
         }
 
@@ -611,13 +611,13 @@ class OptimizedValidator extends MemoizingValidator
             return (string) $rule;
         }
 
-        if (! is_array($rule) || ! isset($rule[0]) || ! is_string($rule[0])) {
+        if (! \is_array($rule) || ! isset($rule[0]) || ! \is_string($rule[0])) {
             return null;
         }
 
         $perAttribute = true;
 
-        return ConditionalEvaluationPhase::presenceRule($rule[0], $attribute, array_slice($rule, 1), $this->data, $originalRules, $this->attributeWildcards ?? new AttributeWildcards());
+        return ConditionalEvaluationPhase::presenceRule($rule[0], $attribute, \array_slice($rule, 1), $this->data, $originalRules, $this->attributeWildcards ?? new AttributeWildcards());
     }
 
     /**
@@ -629,14 +629,14 @@ class OptimizedValidator extends MemoizingValidator
      */
     public static function plainRuleString(mixed $rule): ?string
     {
-        if (! is_array($rule)) {
-            return is_string($rule) ? $rule : null;
+        if (! \is_array($rule)) {
+            return \is_string($rule) ? $rule : null;
         }
 
         $parts = [];
 
         foreach ($rule as $part) {
-            if (! is_string($part) && ! $part instanceof In && ! $part instanceof NotIn) {
+            if (! \is_string($part) && ! $part instanceof In && ! $part instanceof NotIn) {
                 return null;
             }
 

@@ -24,6 +24,6 @@ final class PlainRules
 
         $plain = array_filter($rules, is_string(...));
 
-        return count($plain) === count($rules) ? $plain : null;
+        return \count($plain) === \count($rules) ? $plain : null;
     }
 }

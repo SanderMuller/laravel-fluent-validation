@@ -44,18 +44,18 @@ final class DispatchField
      */
     public static function key(array $itemData, string $field): ?string
     {
-        if (! array_key_exists($field, $itemData)) {
+        if (! \array_key_exists($field, $itemData)) {
             return 'absent';
         }
 
         $value = $itemData[$field];
 
-        if (is_float($value)) {
+        if (\is_float($value)) {
             // A string cast keeps 14 digits, so two different floats could share a key.
-            return 'float:' . sprintf('%.17g', $value);
+            return 'float:' . \sprintf('%.17g', $value);
         }
 
-        return is_scalar($value) || $value === null
+        return \is_scalar($value) || $value === null
             ? get_debug_type($value) . ':' . $value
             : null;
     }

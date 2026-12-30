@@ -75,7 +75,7 @@ final class RuleConfigBuilder
             'accepted', 'declined',
         ];
 
-        if (in_array($part, $boolFlags, true)) {
+        if (\in_array($part, $boolFlags, true)) {
             return [...$config, $part => true];
         }
 
@@ -179,7 +179,7 @@ final class RuleConfigBuilder
         ): bool {
             // Inline for the hot path: a static call here costs more than the
             // whole gate. Laravel's `required` trims a string.
-            if ($required && (is_string($value) ? trim($value) === '' : in_array($value, [null, []], true))) {
+            if ($required && (\is_string($value) ? trim($value) === '' : \in_array($value, [null, []], true))) {
                 return false;
             }
 
@@ -201,11 +201,11 @@ final class RuleConfigBuilder
                 // Laravel's getSize() order: a numeric rule measures the number first.
                 if (($isNumeric || $isInteger) && is_numeric($value)) {
                     $size = LaravelInput::exactNumber($value);
-                } elseif (is_scalar($value)) {
+                } elseif (\is_scalar($value)) {
                     // Also true, which passes `integer`.
                     $size = mb_strlen((string) $value);
-                } elseif (is_array($value)) {
-                    $size = count($value);
+                } elseif (\is_array($value)) {
+                    $size = \count($value);
                 } else {
                     $size = null;
                 }
@@ -220,9 +220,9 @@ final class RuleConfigBuilder
             }
 
             if ($hasInRegex) {
-                $isScalar = is_scalar($value);
+                $isScalar = \is_scalar($value);
 
-                if ($in !== null && (! $isScalar || ! in_array((string) $value, $in, true))) {
+                if ($in !== null && (! $isScalar || ! \in_array((string) $value, $in, true))) {
                     return false;
                 }
 
@@ -291,23 +291,23 @@ final class RuleConfigBuilder
     private static function addTypeChecks(array $c, array &$checks): void
     {
         if (($c['accepted'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => in_array($v, ['yes', 'on', '1', 1, true, 'true'], true);
+            $checks[] = static fn (mixed $v): bool => \in_array($v, ['yes', 'on', '1', 1, true, 'true'], true);
         }
 
         if (($c['declined'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => in_array($v, ['no', 'off', '0', 0, false, 'false'], true);
+            $checks[] = static fn (mixed $v): bool => \in_array($v, ['no', 'off', '0', 0, false, 'false'], true);
         }
 
         if (($c['boolean'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => in_array($v, [true, false, 0, 1, '0', '1'], true);
+            $checks[] = static fn (mixed $v): bool => \in_array($v, [true, false, 0, 1, '0', '1'], true);
         }
 
         if (($c['string'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v);
         }
 
         if (($c['array'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_array($v);
+            $checks[] = static fn (mixed $v): bool => \is_array($v);
         }
 
         if (($c['numeric'] ?? false) === true) {
@@ -330,35 +330,35 @@ final class RuleConfigBuilder
     private static function addFormatChecks(array $c, array &$checks): void
     {
         if (($c['email'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
         }
 
         if (($c['url'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && filter_var($v, FILTER_VALIDATE_URL) !== false;
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && filter_var($v, FILTER_VALIDATE_URL) !== false;
         }
 
         if (($c['ip'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && filter_var($v, FILTER_VALIDATE_IP) !== false;
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && filter_var($v, FILTER_VALIDATE_IP) !== false;
         }
 
         if (($c['uuid'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && (bool) preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && (bool) preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $v);
         }
 
         if (($c['ulid'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && (bool) preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D', $v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && (bool) preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D', $v);
         }
 
         if (($c['alpha'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && (bool) preg_match('/\A[a-zA-Z]+\z/u', $v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && (bool) preg_match('/\A[a-zA-Z]+\z/u', $v);
         }
 
         if (($c['alphaDash'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => (is_string($v) || is_int($v) || is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9_-]+\z/u', (string) $v);
+            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9_-]+\z/u', (string) $v);
         }
 
         if (($c['alphaNum'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => (is_string($v) || is_int($v) || is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9]+\z/u', (string) $v);
+            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9]+\z/u', (string) $v);
         }
     }
 
@@ -385,18 +385,18 @@ final class RuleConfigBuilder
         $dateEquals = $c['dateEquals'] ?? null;
 
         if ($dateFormat !== null) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && LaravelInput::hasDateFormat($v, $dateFormat);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && LaravelInput::hasDateFormat($v, $dateFormat);
         }
 
         if ($isDate) {
-            $checks[] = static fn (mixed $v): bool => is_string($v) && LaravelInput::isCalendarDate($v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && LaravelInput::isCalendarDate($v);
         }
 
         $limits = array_values(array_filter([$after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals], is_int(...)));
 
         if ($limits !== []) {
             $checks[] = static function (mixed $v) use ($after, $afterOrEqual, $before, $beforeOrEqual, $dateEquals, $limits): bool {
-                $ts = is_string($v) ? LaravelInput::timestampAgainst($v, $limits) : null;
+                $ts = \is_string($v) ? LaravelInput::timestampAgainst($v, $limits) : null;
 
                 return $ts !== null
                     && ($after === null || $ts > $after)
@@ -431,7 +431,7 @@ final class RuleConfigBuilder
 
                 $s = (string) $v;
 
-                return ctype_digit($s) && strlen($s) === $digits;
+                return ctype_digit($s) && \strlen($s) === $digits;
             };
         }
 
@@ -444,8 +444,8 @@ final class RuleConfigBuilder
                 $s = (string) $v;
 
                 return ctype_digit($s)
-                    && ($digitsMin === null || strlen($s) >= $digitsMin)
-                    && ($digitsMax === null || strlen($s) <= $digitsMax);
+                    && ($digitsMin === null || \strlen($s) >= $digitsMin)
+                    && ($digitsMax === null || \strlen($s) <= $digitsMax);
             };
         }
     }

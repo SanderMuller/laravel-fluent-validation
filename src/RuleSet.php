@@ -144,7 +144,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function only(string|array ...$fields): self
     {
-        $flat = array_merge(...array_map(static fn (string|array $entry): array => is_array($entry) ? $entry : [$entry], $fields));
+        $flat = array_merge(...array_map(static fn (string|array $entry): array => \is_array($entry) ? $entry : [$entry], $fields));
         $this->fields = array_intersect_key($this->fields, array_flip($flat));
 
         return $this;
@@ -156,7 +156,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function except(string|array ...$fields): self
     {
-        $flat = array_merge(...array_map(static fn (string|array $entry): array => is_array($entry) ? $entry : [$entry], $fields));
+        $flat = array_merge(...array_map(static fn (string|array $entry): array => \is_array($entry) ? $entry : [$entry], $fields));
         $this->fields = array_diff_key($this->fields, array_flip($flat));
 
         return $this;
@@ -219,7 +219,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
      */
     public function modify(string $field, Closure $callback): self
     {
-        if (! array_key_exists($field, $this->fields)) {
+        if (! \array_key_exists($field, $this->fields)) {
             throw new LogicException(
                 "Field [{$field}] is not in the rule set — use put() to add new fields.",
             );
@@ -227,7 +227,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         $original = $this->fields[$field];
         /** @var TRule $clone */
-        $clone = is_object($original) ? clone $original : $original;
+        $clone = \is_object($original) ? clone $original : $original;
         $this->fields[$field] = $callback($clone);
 
         return $this;
@@ -870,7 +870,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $implicitAttributes = [];
 
         foreach ($flatRules as $field => $rule) {
-            $field = strval($field);
+            $field = \strval($field);
 
             if (! str_contains($field, '*')) {
                 $rules[$field] = $rule;
@@ -909,7 +909,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $compiled = [];
 
         foreach ($rules as $field => $rule) {
-            if (is_object($rule)) {
+            if (\is_object($rule)) {
                 $rules[$field] = $compiled[spl_object_id($rule)] ??= self::compileObject($rule);
             }
         }
@@ -962,9 +962,9 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $result = [];
 
         foreach ($compiled as $field => $rule) {
-            if (is_string($rule)) {
+            if (\is_string($rule)) {
                 $result[$field] = explode('|', $rule);
-            } elseif (is_array($rule)) {
+            } elseif (\is_array($rule)) {
                 $result[$field] = $rule;
             } else {
                 $result[$field] = [$rule];
@@ -1003,7 +1003,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
 
         foreach ($this->fields as $field => $rule) {
             // PHP stores a key such as '1' as an integer.
-            self::flattenRule(strval($field), $rule, $rules);
+            self::flattenRule(\strval($field), $rule, $rules);
         }
 
         return $rules;
@@ -1017,7 +1017,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $eachKeyedRules = $rule instanceof ArrayRule ? $rule->getEachKeyedRules() : null;
 
         /** @var array<string, mixed>|null $childRules */
-        $childRules = is_object($rule) && method_exists($rule, 'getChildRules') ? $rule->getChildRules() : null;
+        $childRules = \is_object($rule) && method_exists($rule, 'getChildRules') ? $rule->getChildRules() : null;
 
         if (! $eachListRule instanceof ValidationRule && $eachKeyedRules === null && $childRules === null) {
             $rules[$prefix] = $rule;

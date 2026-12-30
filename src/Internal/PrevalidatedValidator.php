@@ -470,7 +470,7 @@ final class PrevalidatedValidator extends OptimizedValidator
      */
     protected function validateAttribute($attribute, $rule): void
     {
-        if ($this->onlyExcludeRules && ! in_array(ValidationRuleParser::parse($rule)[0], $this->excludeRules, true)) {
+        if ($this->onlyExcludeRules && ! \in_array(ValidationRuleParser::parse($rule)[0], $this->excludeRules, true)) {
             return;
         }
 

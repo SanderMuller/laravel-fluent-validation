@@ -50,7 +50,7 @@ final class NestedRuleKeys
             $shapeRules = $keys[$key] ?? [];
 
             foreach ($rules as $rule) {
-                if (($rule === 'array' || $rule === 'list') && ! in_array($rule, $shapeRules, true)) {
+                if (($rule === 'array' || $rule === 'list') && ! \in_array($rule, $shapeRules, true)) {
                     $shapeRules[] = $rule;
                 }
             }
@@ -71,7 +71,7 @@ final class NestedRuleKeys
             $existing = $rules[$key] ?? [];
 
             foreach ($shapeRules as $shapeRule) {
-                if (! in_array($shapeRule, $existing, true)) {
+                if (! \in_array($shapeRule, $existing, true)) {
                     $existing[] = $shapeRule;
                 }
             }

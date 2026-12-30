@@ -33,8 +33,8 @@ final class DataFreeExplode
                 return false;
             }
 
-            foreach (is_array($rule) ? $rule : [$rule] as $part) {
-                if (! is_string($part) && ! self::isFixed($part, $wrapsCustomRules)) {
+            foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+                if (! \is_string($part) && ! self::isFixed($part, $wrapsCustomRules)) {
                     return false;
                 }
             }
@@ -45,8 +45,8 @@ final class DataFreeExplode
 
     private static function isFixed(mixed $part, bool $wrapsCustomRules): bool
     {
-        if (! is_object($part)) {
-            return is_array($part);
+        if (! \is_object($part)) {
+            return \is_array($part);
         }
 
         return isset(self::FIXED_RULES[$part::class])

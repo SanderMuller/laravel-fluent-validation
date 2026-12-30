@@ -42,7 +42,7 @@ final class ValidatedInput extends BaseValidatedInput
     {
         $value = $this->input($key);
 
-        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+        if (! \is_string($value) && ! \is_int($value) && ! \is_float($value)) {
             return $default;
         }
 
@@ -87,7 +87,7 @@ final class ValidatedInput extends BaseValidatedInput
         $value = $this->input($key);
 
         return array_values(array_filter(
-            is_array($value) ? $value : [$value],
+            \is_array($value) ? $value : [$value],
             static fn (mixed $file): bool => $file instanceof UploadedFile,
         ));
     }

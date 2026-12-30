@@ -129,17 +129,17 @@ final class RuleOrderedData
         $ordered = [];
 
         foreach ($keys as $key) {
-            if (! array_key_exists($key, $node)) {
+            if (! \array_key_exists($key, $node)) {
                 continue;
             }
 
             $value = $node[$key];
             $childPlan = $plan->own[$key] ?? $plan->star;
-            $ordered[$key] = is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, $childPlan, $changed) : $value;
+            $ordered[$key] = \is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, $childPlan, $changed) : $value;
         }
 
         // A key that no rule key reaches keeps its place after the others.
-        return count($ordered) === count($node) ? $ordered : $ordered + $node;
+        return \count($ordered) === \count($node) ? $ordered : $ordered + $node;
     }
 
     /**
@@ -157,7 +157,7 @@ final class RuleOrderedData
         foreach ($node as $key => $value) {
             $childPlan = $plan->own[$key] ?? $plan->star;
 
-            if (! is_array($value) || ! $childPlan instanceof RuleOrderPlan || $childPlan->whole || ($childPlan->fields !== null && array_keys($value) === $childPlan->fields)) {
+            if (! \is_array($value) || ! $childPlan instanceof RuleOrderPlan || $childPlan->whole || ($childPlan->fields !== null && array_keys($value) === $childPlan->fields)) {
                 continue;
             }
 
@@ -188,7 +188,7 @@ final class RuleOrderedData
         }
 
         $position = 0;
-        $count = count($keys);
+        $count = \count($keys);
 
         foreach ($nodeKeys as $key) {
             while ($position < $count && (string) $keys[$position] !== (string) $key) {
@@ -217,7 +217,7 @@ final class RuleOrderedData
         $fields = [];
 
         foreach ($patterns as [, $segments]) {
-            if (count($segments) !== 1 || $segments[0] === '*') {
+            if (\count($segments) !== 1 || $segments[0] === '*') {
                 return null;
             }
 
@@ -243,12 +243,12 @@ final class RuleOrderedData
         $ordered = [];
 
         foreach ($fields as $field) {
-            if (array_key_exists($field, $node)) {
+            if (\array_key_exists($field, $node)) {
                 $ordered[$field] = $node[$field];
             }
         }
 
-        return count($ordered) === count($node) ? $ordered : $ordered + $node;
+        return \count($ordered) === \count($node) ? $ordered : $ordered + $node;
     }
 
     /**
@@ -288,8 +288,8 @@ final class RuleOrderedData
 
     private static function holdsArrayRule(mixed $rules): bool
     {
-        foreach (is_array($rules) ? $rules : [$rules] as $rule) {
-            if (is_string($rule) && array_intersect(explode('|', $rule), ['array', 'list']) !== []) {
+        foreach (\is_array($rules) ? $rules : [$rules] as $rule) {
+            if (\is_string($rule) && array_intersect(explode('|', $rule), ['array', 'list']) !== []) {
                 return true;
             }
         }

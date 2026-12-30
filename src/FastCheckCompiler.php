@@ -46,7 +46,7 @@ final class FastCheckCompiler
      */
     public static function compile(string $ruleString): ?Closure
     {
-        if (array_key_exists($ruleString, self::$compileCache)) {
+        if (\array_key_exists($ruleString, self::$compileCache)) {
             return self::$compileCache[$ruleString];
         }
 
@@ -62,11 +62,11 @@ final class FastCheckCompiler
 
         $key = $ruleString . $suffix;
 
-        if (array_key_exists($key, self::$compileCache)) {
+        if (\array_key_exists($key, self::$compileCache)) {
             return self::$compileCache[$key];
         }
 
-        if (count(self::$compileCache) >= self::COMPILE_CACHE_MAX) {
+        if (\count(self::$compileCache) >= self::COMPILE_CACHE_MAX) {
             self::$compileCache = [];
         }
 

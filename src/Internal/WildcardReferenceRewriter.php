@@ -62,22 +62,22 @@ final class WildcardReferenceRewriter
 
     public function rewrite(mixed $rule): mixed
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return $this->rewriteString($rule);
         }
 
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return $rule;
         }
 
         $rewritten = [];
 
         foreach ($rule as $part) {
-            if (is_string($part)) {
+            if (\is_string($part)) {
                 $part = $this->rewriteString($part);
-            } elseif (is_array($part) && isset($part[0]) && is_string($part[0])) {
+            } elseif (\is_array($part) && isset($part[0]) && \is_string($part[0])) {
                 // ['exclude_unless', 'items.*.type', 'chapter'] → ['exclude_unless', 'type', 'chapter']
-                $part = [$part[0], ...$this->rewriteParameters($part[0], array_values(array_slice($part, 1)), quoted: false)];
+                $part = [$part[0], ...$this->rewriteParameters($part[0], array_values(\array_slice($part, 1)), quoted: false)];
             }
 
             $rewritten[] = $part;
@@ -129,10 +129,10 @@ final class WildcardReferenceRewriter
             return $parameters;
         }
 
-        $fieldCount = isset(self::VALUE_CONDITIONALS[$rule]) ? 1 : count($parameters);
+        $fieldCount = isset(self::VALUE_CONDITIONALS[$rule]) ? 1 : \count($parameters);
 
-        foreach (array_slice($parameters, 0, $fieldCount, preserve_keys: true) as $index => $parameter) {
-            if (is_string($parameter)) {
+        foreach (\array_slice($parameters, 0, $fieldCount, preserve_keys: true) as $index => $parameter) {
+            if (\is_string($parameter)) {
                 $parameters[$index] = $this->stripPrefix($parameter, $quoted);
             }
         }
@@ -144,13 +144,13 @@ final class WildcardReferenceRewriter
     {
         // CSV drops spaces and tabs before an opening quote.
         $lead = $quoted && preg_match('/\A[ \t]*"/', $value, $match) === 1 ? $match[0] : '';
-        $field = substr($value, strlen($lead));
+        $field = substr($value, \strlen($lead));
 
         if (! str_starts_with($field, $this->prefix)) {
             return $value;
         }
 
-        $relative = $this->replacement . substr($field, strlen($this->prefix));
+        $relative = $this->replacement . substr($field, \strlen($this->prefix));
         $this->rewrittenFields[$lead === '' ? $relative : rtrim($relative, " \t\"")] = true;
 
         return $lead . $relative;

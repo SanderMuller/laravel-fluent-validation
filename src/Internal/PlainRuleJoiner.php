@@ -31,7 +31,7 @@ final class PlainRuleJoiner
         $dependencies = self::dependencies($itemRules);
 
         foreach ($itemRules as $field => $rules) {
-            if (! is_array($rules) || $rules === [] || isset($conditionalFields[$field])) {
+            if (! \is_array($rules) || $rules === [] || isset($conditionalFields[$field])) {
                 continue;
             }
 
@@ -55,7 +55,7 @@ final class PlainRuleJoiner
                 $rule = (string) $rule;
             }
 
-            if (! is_string($rule) || ($isDependency && AbstractConditionalReducer::isReadByDependents($rule)) || str_contains($rule, '|')) {
+            if (! \is_string($rule) || ($isDependency && AbstractConditionalReducer::isReadByDependents($rule)) || str_contains($rule, '|')) {
                 return null;
             }
 
@@ -78,10 +78,10 @@ final class PlainRuleJoiner
         $dependencies = [];
 
         foreach ($itemRules as $rules) {
-            foreach (is_string($rules) ? explode('|', $rules) : (is_array($rules) ? $rules : []) as $rule) {
-                if (is_array($rule) && isset($rule[1]) && is_string($rule[1])) {
+            foreach (\is_string($rules) ? explode('|', $rules) : (\is_array($rules) ? $rules : []) as $rule) {
+                if (\is_array($rule) && isset($rule[1]) && \is_string($rule[1])) {
                     $dependencies[$rule[1]] = true;
-                } elseif (is_string($rule) && str_contains($rule, ':')) {
+                } elseif (\is_string($rule) && str_contains($rule, ':')) {
                     $dependencies[explode(',', explode(':', $rule, 2)[1], 2)[0]] = true;
                 }
             }

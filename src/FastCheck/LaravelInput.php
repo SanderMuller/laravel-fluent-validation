@@ -26,7 +26,7 @@ final class LaravelInput
      */
     public static function isDigitsInput(mixed $value): bool
     {
-        return is_string($value) || is_numeric($value);
+        return \is_string($value) || is_numeric($value);
     }
 
     /**
@@ -37,7 +37,7 @@ final class LaravelInput
      */
     public static function timestamp(string|int|float $value): ?int
     {
-        if (is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}/', $value) === 1) {
+        if (\is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}/', $value) === 1) {
             $timestamp = strtotime($value);
 
             if ($timestamp !== false) {
@@ -89,7 +89,7 @@ final class LaravelInput
         $date = date_parse($value);
 
         return $date['error_count'] === 0
-            && is_int($date['year']) && is_int($date['month']) && is_int($date['day'])
+            && \is_int($date['year']) && \is_int($date['month']) && \is_int($date['day'])
             && checkdate($date['month'], $date['day'], $date['year']);
     }
 
@@ -123,23 +123,23 @@ final class LaravelInput
     public static function failsNotIn(mixed $value, array $notIn, bool $isArray): bool
     {
         if (self::$notInMatchesEachValue ??= (new ReflectionClass(BaseValidator::class))->hasMethod('valueMatchesAnyParameter')) {
-            return self::anyValueListed(is_array($value) ? $value : [$value], $notIn);
+            return self::anyValueListed(\is_array($value) ? $value : [$value], $notIn);
         }
 
-        if (is_scalar($value) || $value === null) {
-            return in_array((string) $value, $notIn, true);
+        if (\is_scalar($value) || $value === null) {
+            return \in_array((string) $value, $notIn, true);
         }
 
-        if (! $isArray || ! is_array($value)) {
+        if (! $isArray || ! \is_array($value)) {
             return false;
         }
 
         foreach ($value as $element) {
-            if (is_array($element)) {
+            if (\is_array($element)) {
                 return false;
             }
 
-            if ($element !== null && ! is_scalar($element)) {
+            if ($element !== null && ! \is_scalar($element)) {
                 return true;
             }
         }
@@ -154,11 +154,11 @@ final class LaravelInput
     private static function anyValueListed(array $values, array $notIn): bool
     {
         foreach ($values as $element) {
-            if (is_array($element)) {
+            if (\is_array($element)) {
                 continue;
             }
 
-            if ($element !== null && ! is_scalar($element)) {
+            if ($element !== null && ! \is_scalar($element)) {
                 return true;
             }
 
@@ -180,7 +180,7 @@ final class LaravelInput
      */
     public static function failsRegex(mixed $value, ?string $regex, ?string $notRegex): bool
     {
-        if (! is_string($value) && ! is_numeric($value)) {
+        if (! \is_string($value) && ! is_numeric($value)) {
             return true;
         }
 
@@ -198,11 +198,11 @@ final class LaravelInput
      */
     public static function exactNumber(mixed $value): int|float|null
     {
-        if (is_string($value)) {
-            return is_numeric($value) && strlen($value) <= 15 && strpbrk($value, "eE\x0B\x0C") === false ? $value + 0 : null;
+        if (\is_string($value)) {
+            return is_numeric($value) && \strlen($value) <= 15 && strpbrk($value, "eE\x0B\x0C") === false ? $value + 0 : null;
         }
 
-        return is_int($value) || (is_float($value) && is_finite($value)) ? $value : null;
+        return \is_int($value) || (\is_float($value) && is_finite($value)) ? $value : null;
     }
 
     /**
@@ -213,6 +213,6 @@ final class LaravelInput
      */
     public static function isNumeric(mixed $value): bool
     {
-        return is_numeric($value) && (! is_string($value) || strpbrk($value, "\x0B\x0C") === false);
+        return is_numeric($value) && (! \is_string($value) || strpbrk($value, "\x0B\x0C") === false);
     }
 }

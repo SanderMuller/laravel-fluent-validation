@@ -132,7 +132,7 @@ final class RuleSetFirstGate
     {
         foreach ($parts as [$name, $rule]) {
             // RuleSet reads a bare name in a string rule as Laravel does, see OutsideItemReferences.
-            if (is_string($rule) && ! isset(self::DATE_RULES[$name])) {
+            if (\is_string($rule) && ! isset(self::DATE_RULES[$name])) {
                 continue;
             }
 
@@ -192,11 +192,11 @@ final class RuleSetFirstGate
                     continue;
                 }
 
-                if (is_string($read)) {
+                if (\is_string($read)) {
                     return str_getcsv(explode(':', $read, 2)[1] ?? '', escape: '\\')[0];
                 }
 
-                return is_array($read) && is_string($read[1] ?? null) ? $read[1] : null;
+                return \is_array($read) && \is_string($read[1] ?? null) ? $read[1] : null;
             }
         }
 
@@ -212,7 +212,7 @@ final class RuleSetFirstGate
      */
     private static function asLaravelReads(mixed $part): ?array
     {
-        if (is_array($part)) {
+        if (\is_array($part)) {
             return self::tupleAsLaravelReads($part);
         }
 
@@ -238,12 +238,12 @@ final class RuleSetFirstGate
     private static function tupleAsLaravelReads(array $tuple): ?array
     {
         foreach ($tuple as $value) {
-            if (is_object($value)) {
+            if (\is_object($value)) {
                 return null;
             }
         }
 
-        return [array_map(static fn (mixed $value): mixed => is_scalar($value) || $value === null ? (string) $value : $value, $tuple)];
+        return [array_map(static fn (mixed $value): mixed => \is_scalar($value) || $value === null ? (string) $value : $value, $tuple)];
     }
 
     /**
@@ -255,9 +255,9 @@ final class RuleSetFirstGate
     {
         $parts = [];
 
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             // Splitting a regex on `|` only gives names that are no exclude rule.
-            foreach (is_string($part) ? explode('|', $part) : [$part] as $single) {
+            foreach (\is_string($part) ? explode('|', $part) : [$part] as $single) {
                 $parts[] = [self::name($single), $single];
             }
         }
@@ -267,8 +267,8 @@ final class RuleSetFirstGate
 
     private static function name(mixed $part): string
     {
-        $part = is_array($part) ? ($part[0] ?? null) : $part;
+        $part = \is_array($part) ? ($part[0] ?? null) : $part;
 
-        return is_string($part) ? strtolower(trim(explode(':', $part, 2)[0])) : '';
+        return \is_string($part) ? strtolower(trim(explode(':', $part, 2)[0])) : '';
     }
 }

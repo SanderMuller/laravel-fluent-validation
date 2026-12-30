@@ -134,7 +134,7 @@ final readonly class WildcardGroupsValidator
 
         foreach ($paths as $path) {
             if (str_starts_with($path, $parent . '.')) {
-                $indexes[explode('.', substr($path, strlen($parent) + 1), 2)[0]] = true;
+                $indexes[explode('.', substr($path, \strlen($parent) + 1), 2)[0]] = true;
             }
         }
 

@@ -154,7 +154,7 @@ final class BatchPresenceQuery
 
         return match ($database->getDriverName()) {
             'sqlsrv' => true,
-            'mysql', 'mariadb' => in_array($exception->errorInfo[1] ?? null, self::MYSQL_LOCK_ERRORS, true),
+            'mysql', 'mariadb' => \in_array($exception->errorInfo[1] ?? null, self::MYSQL_LOCK_ERRORS, true),
             default => false,
         };
     }

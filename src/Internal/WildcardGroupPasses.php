@@ -39,7 +39,7 @@ final class WildcardGroupPasses
         foreach ($wildcardGroups as $parent => $groupRules) {
             $items = data_get($data, $parent);
 
-            if (! is_array($items) || $items === []) {
+            if (! \is_array($items) || $items === []) {
                 continue;
             }
 
@@ -77,7 +77,7 @@ final class WildcardGroupPasses
     {
         $passes = [];
 
-        if (! isset($groupRules['*']) || count($groupRules) === 1) {
+        if (! isset($groupRules['*']) || \count($groupRules) === 1) {
             $passes[] = self::groupPass($groupRules, $sourceRules, $parent, $messages, $attributes);
         } else {
             $itemRule = ['*' => $groupRules['*']];
@@ -137,13 +137,13 @@ final class WildcardGroupPasses
      */
     private static function ruleNames(mixed $rule): array
     {
-        $parts = is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : []);
+        $parts = \is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : []);
         $names = [];
 
         foreach ($parts as $part) {
-            if (is_string($part) || is_array($part)) {
+            if (\is_string($part) || \is_array($part)) {
                 $name = ValidationRuleParser::parse($part)[0];
-                $names[] = is_string($name) ? Str::snake($name) : '';
+                $names[] = \is_string($name) ? Str::snake($name) : '';
             }
         }
 
@@ -214,7 +214,7 @@ final class WildcardGroupPasses
                 return true;
             }
 
-            if (is_array($compiledRule) ? self::listNeedsLaravel($compiledRule) : is_string($compiledRule) && self::stringNeedsLaravel($compiledRule)) {
+            if (\is_array($compiledRule) ? self::listNeedsLaravel($compiledRule) : \is_string($compiledRule) && self::stringNeedsLaravel($compiledRule)) {
                 return true;
             }
         }
@@ -241,10 +241,10 @@ final class WildcardGroupPasses
         $marker = '|exclude_';
 
         foreach ($rules as $part) {
-            $isTuple = is_array($part);
+            $isTuple = \is_array($part);
             $name = $isTuple ? $part[0] ?? null : $part;
 
-            if (is_string($name)) {
+            if (\is_string($name)) {
                 if ($isTuple ? strtolower(trim($name)) === 'distinct' : str_contains($name, 'distinct')) {
                     return true;
                 }

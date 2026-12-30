@@ -39,7 +39,7 @@ final readonly class ArrayItemRules implements CompilableRules
         $run = 0;
 
         foreach ($rules as $key => $rule) {
-            $array = self::arrayOf(strval($key), $rule, $data);
+            $array = self::arrayOf(\strval($key), $rule, $data);
 
             if ($array !== ($arrays[$run] ?? null)) {
                 $run++;
@@ -70,7 +70,7 @@ final readonly class ArrayItemRules implements CompilableRules
     {
         // Laravel calls this for each item. The first item gives the rules of
         // all items, as Laravel orders the rules by rule key and not by item.
-        if (! is_array($context) || Str::afterLast($attribute, '.') !== (string) array_key_first($context)) {
+        if (! \is_array($context) || Str::afterLast($attribute, '.') !== (string) array_key_first($context)) {
             return (object) ['rules' => [], 'implicitAttributes' => []];
         }
 
@@ -119,7 +119,7 @@ final readonly class ArrayItemRules implements CompilableRules
         }
 
         // Laravel compiles these with the data of the whole component.
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             if ($part instanceof ConditionalRules || $part instanceof CompilableRules) {
                 return null;
             }
@@ -134,8 +134,8 @@ final readonly class ArrayItemRules implements CompilableRules
     /** @param  list<string>  $segments */
     private static function crossesObject(mixed $value, array $segments): bool
     {
-        if (! is_array($value) || $segments === []) {
-            return is_object($value) && $segments !== [];
+        if (! \is_array($value) || $segments === []) {
+            return \is_object($value) && $segments !== [];
         }
 
         $segment = array_shift($segments);

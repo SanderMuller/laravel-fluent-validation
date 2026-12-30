@@ -74,7 +74,7 @@ final class ItemAttributeNames
 
         foreach ($values as $key => $value) {
             if ($key === $prefix || str_starts_with($key, $prefix . '.')) {
-                $rest = substr($key, strlen($prefix) + 1);
+                $rest = substr($key, \strlen($prefix) + 1);
                 $relative[$isScalar ? ($rest === '' ? '_v' : '_v.' . $rest) : $rest] = $value;
             }
         }
@@ -128,9 +128,9 @@ final class ItemAttributeNames
             return null;
         }
 
-        $segments = explode('.', substr($key, strlen($parent) + 1));
+        $segments = explode('.', substr($key, \strlen($parent) + 1));
 
-        return count($segments) === 2 ? $segments[1] : null;
+        return \count($segments) === 2 ? $segments[1] : null;
     }
 
     /** @param  array<string, mixed>  $itemData */
@@ -202,7 +202,7 @@ final class ItemAttributeNames
         foreach ($implicitAttributes as $pattern => $attributes) {
             $positions = array_keys(explode('.', (string) $pattern), '*', true);
 
-            if (count($positions) < $wildcards) {
+            if (\count($positions) < $wildcards) {
                 continue;
             }
 
@@ -239,7 +239,7 @@ final class ItemAttributeNames
                 continue;
             }
 
-            $segments = explode('.', substr($key, strlen($this->parent) + 1), 2);
+            $segments = explode('.', substr($key, \strlen($this->parent) + 1), 2);
             $rest = $segments[1] ?? '';
             $itemKey = $this->isScalar ? ($rest === '' ? '_v' : '_v.' . $rest) : $rest;
 
@@ -289,7 +289,7 @@ final class ItemAttributeNames
             $path = $prefix . $key;
             $implicitAttributes[$path] ??= [$path];
 
-            if (is_array($value)) {
+            if (\is_array($value)) {
                 $this->addPaths($implicitAttributes, $value, $path . '.');
             }
         }
@@ -298,7 +298,7 @@ final class ItemAttributeNames
     /** A scalar item is the field `_v`, and `_v.type` is a field below it. */
     private function placeholderPath(string $attribute): string
     {
-        return $this->path . ($this->isScalar ? substr($attribute, strlen('_v')) : '.' . $attribute);
+        return $this->path . ($this->isScalar ? substr($attribute, \strlen('_v')) : '.' . $attribute);
     }
 
     private function fullPath(string $attribute): string

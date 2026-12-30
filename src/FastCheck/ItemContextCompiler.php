@@ -336,7 +336,7 @@ final class ItemContextCompiler
                 return true;
             }
 
-            if (! is_string($value)) {
+            if (! \is_string($value)) {
                 return false;
             }
 
@@ -367,14 +367,14 @@ final class ItemContextCompiler
         }
 
         if ($isArray) {
-            if (! is_array($ref) || ! is_array($value)) {
+            if (! \is_array($ref) || ! \is_array($value)) {
                 return null;
             }
 
-            return [count($value), count($ref)];
+            return [\count($value), \count($ref)];
         }
 
-        if (! is_string($ref) || ! is_string($value)) {
+        if (! \is_string($ref) || ! \is_string($value)) {
             return null;
         }
 

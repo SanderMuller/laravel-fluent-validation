@@ -22,7 +22,7 @@ final class Boolean implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! in_array($value, self::ACCEPTED_OR_DECLINED, true)) {
+        if (! \in_array($value, self::ACCEPTED_OR_DECLINED, true)) {
             $fail('validation.boolean')->translate();
         }
     }

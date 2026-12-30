@@ -68,7 +68,7 @@ final readonly class FieldLocalRules
     private static function readsOtherRules(array $rules): bool
     {
         foreach ($rules as $rule) {
-            $parts = is_array($rule) ? $rule : [$rule];
+            $parts = \is_array($rule) ? $rule : [$rule];
 
             foreach ($parts as $part) {
                 if ($part instanceof ValidatorAwareRule && ! self::isLaravelOrFluentRule($part)) {
@@ -76,7 +76,7 @@ final readonly class FieldLocalRules
                 }
             }
 
-            $named = is_array($rule) ? array_filter($rule, static fn (mixed $part): bool => ! is_object($part)) : $rule;
+            $named = \is_array($rule) ? array_filter($rule, static fn (mixed $part): bool => ! \is_object($part)) : $rule;
 
             foreach (self::parts($named) ?? [] as [$name]) {
                 if ($name !== '' && ! method_exists(BaseValidator::class, 'validate' . $name)) {
@@ -111,12 +111,12 @@ final readonly class FieldLocalRules
     {
         $fields = [];
         // One part at a time after a null, so an object in a rule list hides only itself.
-        $parts = self::parts($rule) ?? array_merge(...array_map(static fn (mixed $part): array => self::parts([$part]) ?? [], is_array($rule) ? array_values($rule) : []));
+        $parts = self::parts($rule) ?? array_merge(...array_map(static fn (mixed $part): array => self::parts([$part]) ?? [], \is_array($rule) ? array_values($rule) : []));
 
         foreach ($parts as [$name, $parameters]) {
             if (isset($this->dependentRules[$name])) {
-                $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : count($parameters);
-                $fields = [...$fields, ...array_slice($parameters, 0, $count)];
+                $count = isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) ? 1 : \count($parameters);
+                $fields = [...$fields, ...\array_slice($parameters, 0, $count)];
             }
         }
 
@@ -126,8 +126,8 @@ final readonly class FieldLocalRules
     /** Can the rule name a field below another field? This test leaves out most rules without a parse. */
     public static function namesNestedField(mixed $rule): bool
     {
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
-            if (is_array($part) ? self::namesNestedField($part) : is_string($part) && str_contains($part, '.')) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+            if (\is_array($part) ? self::namesNestedField($part) : \is_string($part) && str_contains($part, '.')) {
                 return true;
             }
         }
@@ -193,7 +193,7 @@ final readonly class FieldLocalRules
         }
 
         foreach ($parts as [$name]) {
-            if (in_array($name, ['DateFormat', 'Boolean', 'Numeric', 'Integer', 'Decimal'], true)) {
+            if (\in_array($name, ['DateFormat', 'Boolean', 'Numeric', 'Integer', 'Decimal'], true)) {
                 return true;
             }
         }
@@ -211,14 +211,14 @@ final readonly class FieldLocalRules
     {
         $parts = [];
 
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
-            if (is_string($part)) {
-                foreach (is_string($rule) ? explode('|', $part) : [$part] as $token) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+            if (\is_string($part)) {
+                foreach (\is_string($rule) ? explode('|', $part) : [$part] as $token) {
                     $pieces = explode(':', $token, 2);
                     $parts[] = [Str::studly(trim($pieces[0])), isset($pieces[1]) ? self::strings(str_getcsv($pieces[1], escape: '\\')) : []];
                 }
-            } elseif (is_array($part) && isset($part[0]) && is_string($part[0])) {
-                $parts[] = [Str::studly(trim($part[0])), self::strings(array_slice($part, 1))];
+            } elseif (\is_array($part) && isset($part[0]) && \is_string($part[0])) {
+                $parts[] = [Str::studly(trim($part[0])), self::strings(\array_slice($part, 1))];
             } elseif (! self::isLocalObject($part)) {
                 return null;
             }

@@ -29,7 +29,7 @@ final class FlatValues
         $kept = $value;
 
         foreach ($value as $key => $item) {
-            if (! is_array($item) || $item === []) {
+            if (! \is_array($item) || $item === []) {
                 unset($kept[$key]);
             } elseif (array_diff_key($item, $keys) !== []) {
                 $part = array_intersect_key($item, $keys);
@@ -69,7 +69,7 @@ final class FlatValues
         $kept = $value;
 
         foreach ($value as $index => $record) {
-            $part = is_array($record) ? self::record($record, $fields, $lists) : Pruned::None;
+            $part = \is_array($record) ? self::record($record, $fields, $lists) : Pruned::None;
 
             if ($part === Pruned::EscapedKey) {
                 return $part;
@@ -95,12 +95,12 @@ final class FlatValues
         $kept = array_diff_key($record, $fields) === [] ? $record : array_intersect_key($record, $fields);
 
         foreach ($lists as $key => [$keys, $keepsUnfilled]) {
-            if (! array_key_exists($key, $record)) {
+            if (! \array_key_exists($key, $record)) {
                 continue;
             }
 
             $list = $record[$key];
-            $part = is_array($list) && $list !== [] ? self::items($list, $keys) : ($keepsUnfilled ? $list : Pruned::None);
+            $part = \is_array($list) && $list !== [] ? self::items($list, $keys) : ($keepsUnfilled ? $list : Pruned::None);
 
             if ($part === Pruned::EscapedKey) {
                 return $part;
@@ -135,7 +135,7 @@ final class FlatValues
 
             foreach ($records as $record) {
                 // A null or empty list takes the exact walk, which applies its rule.
-                if (is_array($record) && array_key_exists($key, $record) && (! is_array($record[$key]) || ! self::collectKeys($record[$key], $union))) {
+                if (\is_array($record) && \array_key_exists($key, $record) && (! \is_array($record[$key]) || ! self::collectKeys($record[$key], $union))) {
                     return false;
                 }
             }
@@ -180,7 +180,7 @@ final class FlatValues
         }
 
         foreach ($list as $element) {
-            if (! is_array($element) || $element === []) {
+            if (! \is_array($element) || $element === []) {
                 return false;
             }
 
@@ -215,7 +215,7 @@ final class FlatValues
         }
 
         foreach (array_keys($value) as $key) {
-            if (is_string($key) && str_contains($key, '.')) {
+            if (\is_string($key) && str_contains($key, '.')) {
                 return true;
             }
         }

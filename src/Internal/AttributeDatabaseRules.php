@@ -23,7 +23,7 @@ final class AttributeDatabaseRules
     public static function mayBeIn(array $rules): bool
     {
         foreach ($rules as $attributeRules) {
-            if (is_array($attributeRules) || (is_string($attributeRules) && self::mentions($attributeRules))) {
+            if (\is_array($attributeRules) || (\is_string($attributeRules) && self::mentions($attributeRules))) {
                 return true;
             }
         }
@@ -38,12 +38,12 @@ final class AttributeDatabaseRules
     public static function of(mixed $attributeRules, array &$parsed = []): array
     {
         // Laravel splits a string of rules at each pipe, but not a string in an array of rules.
-        $rules = is_string($attributeRules) ? explode('|', $attributeRules) : (is_array($attributeRules) ? $attributeRules : []);
+        $rules = \is_string($attributeRules) ? explode('|', $attributeRules) : (\is_array($attributeRules) ? $attributeRules : []);
         $databaseRules = [];
 
         foreach ($rules as $rule) {
-            if (is_string($rule) && self::mentions($rule)) {
-                $rule = array_key_exists($rule, $parsed) ? $parsed[$rule] : ($parsed[$rule] = StringDatabaseRule::toRule($rule));
+            if (\is_string($rule) && self::mentions($rule)) {
+                $rule = \array_key_exists($rule, $parsed) ? $parsed[$rule] : ($parsed[$rule] = StringDatabaseRule::toRule($rule));
             }
 
             if ($rule instanceof Exists || ($rule instanceof Unique && ! FormattedParameters::exist([(string) $rule]))) {

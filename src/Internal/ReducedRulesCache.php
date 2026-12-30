@@ -124,7 +124,7 @@ final class ReducedRulesCache
                 return null;
             }
 
-            $key .= '|' . strlen($value) . ':' . $value;
+            $key .= '|' . \strlen($value) . ':' . $value;
         }
 
         return $key;

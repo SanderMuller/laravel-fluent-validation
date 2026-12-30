@@ -32,7 +32,7 @@ final class ProhibitedCompiler
     {
         $parts = explode('|', $ruleString);
 
-        if (! in_array('prohibited', $parts, true)) {
+        if (! \in_array('prohibited', $parts, true)) {
             return null;
         }
 
@@ -43,7 +43,7 @@ final class ProhibitedCompiler
         }
 
         foreach ($otherRules as $rule) {
-            if (str_starts_with($rule, 'prohibited') || in_array(explode('_', explode(':', $rule, 2)[0], 2)[0], self::PRESENCE_RULES, true)) {
+            if (str_starts_with($rule, 'prohibited') || \in_array(explode('_', explode(':', $rule, 2)[0], 2)[0], self::PRESENCE_RULES, true)) {
                 return null;
             }
         }

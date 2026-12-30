@@ -23,14 +23,14 @@ final class RuleOrderTouches
     {
         $first = [];
 
-        $count = count($node);
+        $count = \count($node);
 
         foreach ($touches as [$segment, $rest, $skipsArray]) {
-            $first += $segment === '*' && ! $skipsArray && count($rest) === 1 && $rest[0] !== '*'
+            $first += $segment === '*' && ! $skipsArray && \count($rest) === 1 && $rest[0] !== '*'
                 ? self::itemsWith($rest[0], $node)
                 : self::touched($node, $touches, $segment, $rest, $skipsArray, $first);
 
-            if (count($first) === $count) {
+            if (\count($first) === $count) {
                 break;
             }
         }
@@ -90,7 +90,7 @@ final class RuleOrderTouches
         $keys = [];
 
         foreach ($node as $key => $value) {
-            if (is_array($value) && array_key_exists($field, $value)) {
+            if (\is_array($value) && \array_key_exists($field, $value)) {
                 $keys[$key] = true;
             }
         }
@@ -111,7 +111,7 @@ final class RuleOrderTouches
     {
         $keys = [];
 
-        foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
+        foreach ($segment === '*' ? array_keys($node) : (\array_key_exists($segment, $node) ? [$segment] : []) as $key) {
             if (! isset($first[$key]) && self::sets($node[$key], $rest, $skipsArray && self::setsBelow($touches, (string) $key, $rest, $node[$key]))) {
                 $keys[$key] = true;
             }
@@ -130,7 +130,7 @@ final class RuleOrderTouches
     private static function setsBelow(array $touches, string $key, array $rest, mixed $value): bool
     {
         foreach ($touches as [$segment, $deeper]) {
-            if (($segment === '*' || $segment === $key) && count($deeper) > count($rest) && self::sets($value, $deeper, false)) {
+            if (($segment === '*' || $segment === $key) && \count($deeper) > \count($rest) && self::sets($value, $deeper, false)) {
                 return true;
             }
         }
@@ -150,14 +150,14 @@ final class RuleOrderTouches
             return ! $skipsArray || $value === null || $value === [];
         }
 
-        if (! is_array($value)) {
+        if (! \is_array($value)) {
             return false;
         }
 
         $segment = array_shift($segments);
 
         if ($segment !== '*') {
-            return array_key_exists($segment, $value) && self::sets($value[$segment], $segments, $skipsArray);
+            return \array_key_exists($segment, $value) && self::sets($value[$segment], $segments, $skipsArray);
         }
 
         foreach ($value as $child) {

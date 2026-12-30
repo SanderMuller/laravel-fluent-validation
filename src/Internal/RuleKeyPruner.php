@@ -51,7 +51,7 @@ final class RuleKeyPruner
             return $value;
         }
 
-        if (! is_array($value)) {
+        if (! \is_array($value)) {
             return Pruned::None;
         }
 
@@ -75,7 +75,7 @@ final class RuleKeyPruner
             return $value;
         }
 
-        if ($excluded !== null || ! is_array($value)) {
+        if ($excluded !== null || ! \is_array($value)) {
             return self::pruneValue($node, $value, $excluded);
         }
 
@@ -97,11 +97,11 @@ final class RuleKeyPruner
         $kept = array_diff_key($value, $node->children) === [] ? $value : array_intersect_key($value, $node->children);
 
         foreach ($node->nested as $key => $child) {
-            if (! array_key_exists($key, $value)) {
+            if (! \array_key_exists($key, $value)) {
                 continue;
             }
 
-            $part = $excluded === null && $child->itemKeys !== false && is_array($value[$key]) && $value[$key] !== []
+            $part = $excluded === null && $child->itemKeys !== false && \is_array($value[$key]) && $value[$key] !== []
                 ? FlatValues::items($value[$key], $child->itemKeys)
                 : self::pruneChild($child, $value[$key], $excluded instanceof ExcludedFieldTree ? $excluded->below($key) : $excluded);
 
@@ -139,14 +139,14 @@ final class RuleKeyPruner
         $kept = $value;
 
         foreach ($value as $key => $child) {
-            if ($wildcard instanceof RuleKeyNode && is_string($key) && str_contains($key, '.')) {
+            if ($wildcard instanceof RuleKeyNode && \is_string($key) && str_contains($key, '.')) {
                 return Pruned::EscapedKey;
             }
 
             $below = $excluded instanceof ExcludedFieldTree ? $excluded->below($key) : $excluded;
             $part = match (true) {
                 ! $onlyWildcard instanceof RuleKeyNode => self::pruneElement($node, $key, $child, $below),
-                $below === null && $onlyWildcard->prunesByName && is_array($child) => self::pruneNamed($onlyWildcard, $child, null),
+                $below === null && $onlyWildcard->prunesByName && \is_array($child) => self::pruneNamed($onlyWildcard, $child, null),
                 default => self::pruneChild($onlyWildcard, $child, $below),
             };
 

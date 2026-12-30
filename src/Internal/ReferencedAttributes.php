@@ -48,7 +48,7 @@ final class ReferencedAttributes
         foreach ($sources as [$pattern, $dependents]) {
             $source = $dependents[0] ?? null;
 
-            if ($source === null || ! array_key_exists($source, $rules)) {
+            if ($source === null || ! \array_key_exists($source, $rules)) {
                 continue;
             }
 
@@ -153,7 +153,7 @@ final class ReferencedAttributes
         $patternSegments = explode('.', $pattern);
         $wildcards = array_keys($patternSegments, '*', true);
 
-        if (substr_count($field, '*') > count($wildcards)) {
+        if (substr_count($field, '*') > \count($wildcards)) {
             return false;
         }
 
@@ -162,7 +162,7 @@ final class ReferencedAttributes
         foreach ($dependents as $dependent) {
             $segments = explode('.', $dependent);
 
-            if (count($segments) !== count($patternSegments)) {
+            if (\count($segments) !== \count($patternSegments)) {
                 return false;
             }
 

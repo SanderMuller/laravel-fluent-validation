@@ -90,13 +90,13 @@ final class ValidatorStateCopier
             $reflected = $reflection->getProperty($property);
             $value = $reflected->getValue($from);
 
-            if ($property === 'after' && is_array($value)) {
+            if ($property === 'after' && \is_array($value)) {
                 $value = self::hooksOf($from, $to, $value);
             }
 
             // Skip empty defaults so the target keeps its own (identical)
             // initial value rather than being handed an equivalent blank.
-            if (! in_array($value, [null, [], false], true)) {
+            if (! \in_array($value, [null, [], false], true)) {
                 $reflected->setValue($to, $value);
             }
         }

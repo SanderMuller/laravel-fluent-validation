@@ -100,7 +100,7 @@ final class WildcardValidatedData
                 }
 
                 if (str_starts_with($key, $parent . '.') && ExcludeRuleFinder::canExclude([$rule])) {
-                    $rules[substr($key, strlen($parent) + 1)] = $rule;
+                    $rules[substr($key, \strlen($parent) + 1)] = $rule;
                 }
             }
 
@@ -137,7 +137,7 @@ final class WildcardValidatedData
         foreach ($excludedFields as $parent => $byIndex) {
             $path = explode('.', $parent);
             $items = $byIndex === [] ? null : self::valueAt($validated, $path);
-            if (is_array($items)) {
+            if (\is_array($items)) {
                 $validated = self::replaceAt($validated, $path, self::withoutItemFields($items, $byIndex));
             }
         }
@@ -159,7 +159,7 @@ final class WildcardValidatedData
                 continue;
             }
 
-            if ($fields === false || ! isset($items[$index]) || ! is_array($items[$index])) {
+            if ($fields === false || ! isset($items[$index]) || ! \is_array($items[$index])) {
                 continue;
             }
 
@@ -198,7 +198,7 @@ final class WildcardValidatedData
 
         // A name with a NUL byte could give two sets one key. Names can come
         // from request data, so a long key stays out of the cache.
-        if (strlen($key) > self::TREE_CACHE_KEY_MAX || substr_count($key, "\0") !== count($excluded) - 1) {
+        if (\strlen($key) > self::TREE_CACHE_KEY_MAX || substr_count($key, "\0") !== \count($excluded) - 1) {
             return self::buildTree($excluded);
         }
 
@@ -206,7 +206,7 @@ final class WildcardValidatedData
             return self::$trees[$key];
         }
 
-        if (count(self::$trees) >= self::TREE_CACHE_MAX) {
+        if (\count(self::$trees) >= self::TREE_CACHE_MAX) {
             self::$trees = [];
         }
 
@@ -240,7 +240,7 @@ final class WildcardValidatedData
     private static function valueAt(array $data, array $path): mixed
     {
         foreach ($path as $segment) {
-            if (! is_array($data) || ! array_key_exists($segment, $data)) {
+            if (! \is_array($data) || ! \array_key_exists($segment, $data)) {
                 return null;
             }
 
@@ -262,11 +262,11 @@ final class WildcardValidatedData
     {
         $key = array_shift($path);
 
-        if ($key === null || ! array_key_exists($key, $data)) {
+        if ($key === null || ! \array_key_exists($key, $data)) {
             return $data;
         }
 
-        $data[$key] = $path === [] ? $value : self::replaceAt(is_array($data[$key]) ? $data[$key] : [], $path, $value);
+        $data[$key] = $path === [] ? $value : self::replaceAt(\is_array($data[$key]) ? $data[$key] : [], $path, $value);
 
         return $data;
     }

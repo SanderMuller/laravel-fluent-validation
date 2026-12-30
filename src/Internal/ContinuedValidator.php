@@ -65,7 +65,7 @@ final class ContinuedValidator extends OptimizedValidator
             $this->failedRules = $topLevel->failed;
         }
 
-        if (in_array($attribute, $topLevel->excluded, true)) {
+        if (\in_array($attribute, $topLevel->excluded, true)) {
             $this->excludeAttribute($attribute);
         }
     }

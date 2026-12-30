@@ -55,7 +55,7 @@ final class PlainDate
             return null;
         }
 
-        if (count(self::$roughTimestamps) >= self::CACHE_MAX) {
+        if (\count(self::$roughTimestamps) >= self::CACHE_MAX) {
             self::$roughTimestamps = [];
         }
 

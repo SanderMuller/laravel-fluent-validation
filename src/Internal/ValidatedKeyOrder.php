@@ -44,7 +44,7 @@ final class ValidatedKeyOrder
             return $validated;
         }
 
-        if (! isset(self::$steps[$signature]) && count(self::$steps) >= self::STEPS_CACHE_SIZE) {
+        if (! isset(self::$steps[$signature]) && \count(self::$steps) >= self::STEPS_CACHE_SIZE) {
             self::$steps = [];
         }
 
@@ -72,7 +72,7 @@ final class ValidatedKeyOrder
                 return null;
             }
 
-            $strings = is_array($rules) ? array_filter($rules, is_string(...)) : (is_string($rules) ? [$rules] : []);
+            $strings = \is_array($rules) ? array_filter($rules, is_string(...)) : (\is_string($rules) ? [$rules] : []);
             $signature .= "\0" . $key . "\1" . implode('|', $strings);
         }
 
@@ -111,7 +111,7 @@ final class ValidatedKeyOrder
 
         foreach ($patterns as [, $segments]) {
             foreach (array_keys($segments, '*', true) as $position) {
-                $list = array_slice($segments, 0, $position);
+                $list = \array_slice($segments, 0, $position);
                 $candidates[implode('.', $list)] = $list;
             }
         }
@@ -133,7 +133,7 @@ final class ValidatedKeyOrder
             }
         }
 
-        if (count($touches) < 2) {
+        if (\count($touches) < 2) {
             return false;
         }
 
@@ -152,11 +152,11 @@ final class ValidatedKeyOrder
     private static function touches(array $patterns, array $list): array
     {
         $touches = [];
-        $depth = count($list);
+        $depth = \count($list);
 
         foreach ($patterns as [, $segments, $skipsArray]) {
-            if (count($segments) > $depth && self::startsWith($segments, $list)) {
-                $touches[] = [$segments[$depth], array_slice($segments, $depth + 1), $skipsArray];
+            if (\count($segments) > $depth && self::startsWith($segments, $list)) {
+                $touches[] = [$segments[$depth], \array_slice($segments, $depth + 1), $skipsArray];
             }
         }
 
@@ -174,7 +174,7 @@ final class ValidatedKeyOrder
     private static function setsWhole(array $patterns, array $list): bool
     {
         foreach ($patterns as [, $segments, $skipsArray]) {
-            if (! $skipsArray && count($segments) <= count($list) && self::covers($segments, $list)) {
+            if (! $skipsArray && \count($segments) <= \count($list) && self::covers($segments, $list)) {
                 return true;
             }
         }
@@ -231,8 +231,8 @@ final class ValidatedKeyOrder
 
         $segment = array_shift($segments);
 
-        foreach ($segment === '*' ? array_keys($node) : (array_key_exists($segment, $node) ? [$segment] : []) as $key) {
-            if (! is_array($node[$key])) {
+        foreach ($segment === '*' ? array_keys($node) : (\array_key_exists($segment, $node) ? [$segment] : []) as $key) {
+            if (! \is_array($node[$key])) {
                 continue;
             }
 
@@ -255,7 +255,7 @@ final class ValidatedKeyOrder
      */
     private static function ordered(array $node, array $touches, bool &$changed): array
     {
-        if (count($node) < 2) {
+        if (\count($node) < 2) {
             return $node;
         }
 

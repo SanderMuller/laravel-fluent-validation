@@ -26,7 +26,7 @@ final class WildcardErrorOrder
         $wildcardErrors = self::sort($wildcardErrors, $wildcardKeys);
 
         if ($stopOnFirstFailure) {
-            $wildcardErrors = array_slice($wildcardErrors, 0, 1, true);
+            $wildcardErrors = \array_slice($wildcardErrors, 0, 1, true);
         }
 
         if ($topErrors === []) {
@@ -64,7 +64,7 @@ final class WildcardErrorOrder
      */
     public static function sort(array $errors, array $wildcardKeys): array
     {
-        if (count($errors) < 2) {
+        if (\count($errors) < 2) {
             return $errors;
         }
 
@@ -122,6 +122,6 @@ final class WildcardErrorOrder
             }
         }
 
-        return count($patterns);
+        return \count($patterns);
     }
 }

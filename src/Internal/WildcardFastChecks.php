@@ -47,7 +47,7 @@ final readonly class WildcardFastChecks
 
             if (! isset($referencedAttributes[$attribute])) {
                 $groups[$pattern][] = $attribute;
-            } elseif (is_array($dependents[$attribute] ?? null)) {
+            } elseif (\is_array($dependents[$attribute] ?? null)) {
                 $referenced[$attribute] = [$pattern, $dependents[$attribute]];
             }
         }
@@ -80,7 +80,7 @@ final readonly class WildcardFastChecks
 
             foreach ($attributes as $attribute) {
                 // Arr::dot() has no key for a non-empty array, so read those values as Laravel does.
-                if (isset($rules[$attribute]) && ($checkedRules === null || $this->isUnchanged($rules, $checkedRules, $attribute)) && ($check instanceof Closure ? $check(array_key_exists($attribute, $flatData) ? $flatData[$attribute] : $getValue($attribute)) : $this->passesItemCheck($pattern, (string) $attribute, $getValue))) {
+                if (isset($rules[$attribute]) && ($checkedRules === null || $this->isUnchanged($rules, $checkedRules, $attribute)) && ($check instanceof Closure ? $check(\array_key_exists($attribute, $flatData) ? $flatData[$attribute] : $getValue($attribute)) : $this->passesItemCheck($pattern, (string) $attribute, $getValue))) {
                     $removedRules[$attribute] = $rules[$attribute];
                     unset($rules[$attribute]);
                 }
@@ -162,7 +162,7 @@ final readonly class WildcardFastChecks
         $itemPath = substr($attribute, 0, $dot);
         $item = $getValue($itemPath);
 
-        if (! is_array($item)) {
+        if (! \is_array($item)) {
             return false;
         }
 

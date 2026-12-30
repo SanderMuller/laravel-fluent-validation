@@ -103,10 +103,10 @@ final class PresenceConditionalCompiler
         }
 
         return match ($type) {
-            'required_with' => in_array(true, $present, true),
-            'required_without' => in_array(false, $present, true),
-            'required_with_all' => ! in_array(false, $present, true),
-            'required_without_all' => ! in_array(true, $present, true),
+            'required_with' => \in_array(true, $present, true),
+            'required_without' => \in_array(false, $present, true),
+            'required_with_all' => ! \in_array(false, $present, true),
+            'required_without_all' => ! \in_array(true, $present, true),
             default => false,
         };
     }

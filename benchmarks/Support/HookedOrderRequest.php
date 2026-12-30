@@ -20,7 +20,7 @@ final class HookedOrderRequest extends FluentFormRequest
         return [static function (Validator $validator): void {
             $numbers = array_filter(array_column((array) $validator->getValue('orders'), 'order_number'), is_string(...));
 
-            if (count($numbers) !== count(array_unique($numbers))) {
+            if (\count($numbers) !== \count(array_unique($numbers))) {
                 $validator->errors()->add('orders', 'Two orders have the same number.');
             }
         }];

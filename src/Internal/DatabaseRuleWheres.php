@@ -25,15 +25,15 @@ final class DatabaseRuleWheres
         $normalized = [];
 
         foreach ($wheres as $where) {
-            if (! is_array($where) || ! isset($where['column']) || ! is_string($where['column'])
-                || ! array_key_exists('value', $where)) {
+            if (! \is_array($where) || ! isset($where['column']) || ! \is_string($where['column'])
+                || ! \array_key_exists('value', $where)) {
                 return null;
             }
 
             $column = $where['column'];
             $value = $where['value'];
 
-            if (array_key_exists('operator', $where)) {
+            if (\array_key_exists('operator', $where)) {
                 $operator = $where['operator'];
 
                 if ($operator === 'NULL' || $operator === 'NOT_NULL') {
@@ -42,7 +42,7 @@ final class DatabaseRuleWheres
                     continue;
                 }
 
-                if (($operator !== '=' && $operator !== '!=') || ! is_scalar($value)) {
+                if (($operator !== '=' && $operator !== '!=') || ! \is_scalar($value)) {
                     return null;
                 }
 
@@ -51,7 +51,7 @@ final class DatabaseRuleWheres
                 continue;
             }
 
-            if (! is_scalar($value)) {
+            if (! \is_scalar($value)) {
                 return null;
             }
 
@@ -88,7 +88,7 @@ final class DatabaseRuleWheres
             $column = $where['column'];
             $value = $where['value'] ?? '';
 
-            if (array_key_exists($column, $conditions)) {
+            if (\array_key_exists($column, $conditions)) {
                 return null;
             }
 

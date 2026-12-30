@@ -33,7 +33,7 @@ final class WildcardShape
             return self::$results[$key];
         }
 
-        if (count(self::$results) >= self::CACHE_MAX) {
+        if (\count(self::$results) >= self::CACHE_MAX) {
             self::$results = [];
         }
 
@@ -106,7 +106,7 @@ final class WildcardShape
     private static function overlap(array $keys): bool
     {
         $segments = array_map(static fn (string $key): array => explode('.', $key), $keys);
-        $count = count($segments);
+        $count = \count($segments);
 
         for ($i = 0; $i < $count; $i++) {
             for ($j = $i + 1; $j < $count; $j++) {
@@ -148,7 +148,7 @@ final class WildcardShape
      */
     private static function segmentsOverlap(array $a, array $b): bool
     {
-        if (count($a) !== count($b)) {
+        if (\count($a) !== \count($b)) {
             return false;
         }
 

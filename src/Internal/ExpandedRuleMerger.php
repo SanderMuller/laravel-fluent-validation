@@ -41,14 +41,14 @@ final class ExpandedRuleMerger
      */
     private static function ruleList(mixed $rule): array
     {
-        if (is_object($rule) && method_exists($rule, 'compiledRules')) {
+        if (\is_object($rule) && method_exists($rule, 'compiledRules')) {
             $rule = $rule->compiledRules();
         }
 
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return explode('|', $rule);
         }
 
-        return is_array($rule) ? array_values($rule) : [$rule];
+        return \is_array($rule) ? array_values($rule) : [$rule];
     }
 }

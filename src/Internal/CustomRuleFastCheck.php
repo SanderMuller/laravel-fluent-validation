@@ -45,7 +45,7 @@ final class CustomRuleFastCheck
         $checks = [];
 
         foreach ($rules as $field => $rule) {
-            $check = is_array($rule) ? self::build((string) $field, $rule, $path) : null;
+            $check = \is_array($rule) ? self::build((string) $field, $rule, $path) : null;
 
             if ($check instanceof Closure) {
                 $checks[$field] = $check;
@@ -67,7 +67,7 @@ final class CustomRuleFastCheck
      */
     public static function enumValueCheck(mixed $rule): ?Closure
     {
-        if (! is_array($rule) || ! in_array('required', $rule, true)) {
+        if (! \is_array($rule) || ! \in_array('required', $rule, true)) {
             return null;
         }
 
@@ -75,7 +75,7 @@ final class CustomRuleFastCheck
         $enums = [];
 
         foreach ($rule as $part) {
-            if (is_string($part) && ! str_contains($part, '|')) {
+            if (\is_string($part) && ! str_contains($part, '|')) {
                 $strings[] = $part;
             } elseif (self::isLaravelEnumRule($part)) {
                 $enums[] = $part;
@@ -128,7 +128,7 @@ final class CustomRuleFastCheck
             return null;
         }
 
-        return self::check($field, $valueCheck, $objects, in_array('nullable', $strings, true), $path);
+        return self::check($field, $valueCheck, $objects, \in_array('nullable', $strings, true), $path);
     }
 
     /**
@@ -146,7 +146,7 @@ final class CustomRuleFastCheck
             }
 
             // Laravel's isValidatable() for a non-implicit rule.
-            if (! array_key_exists($field, $data) || (is_string($value) && trim($value) === '') || ($value === null && $nullable)) {
+            if (! \array_key_exists($field, $data) || (\is_string($value) && trim($value) === '') || ($value === null && $nullable)) {
                 return true;
             }
 
@@ -175,9 +175,9 @@ final class CustomRuleFastCheck
         $objects = [];
 
         foreach ($rule as $part) {
-            if (is_string($part) && ! str_contains($part, '|')) {
+            if (\is_string($part) && ! str_contains($part, '|')) {
                 $strings[] = $part;
-            } elseif ((self::isPlainRule($part) && ! in_array($part, $objects, true)) || self::isLaravelEnumRule($part)) {
+            } elseif ((self::isPlainRule($part) && ! \in_array($part, $objects, true)) || self::isLaravelEnumRule($part)) {
                 // Laravel runs an object that the list holds twice, twice.
                 $objects[] = $part;
             } else {

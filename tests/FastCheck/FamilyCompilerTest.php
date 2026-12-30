@@ -57,7 +57,7 @@ it('CoreValueCompiler integer:strict closure rejects numeric strings, integer ac
     // reference note about Laravel 12.23+ for runtime semantics.
     $strict = CoreValueCompiler::compile('numeric|integer:strict');
     expect($strict)->toBeInstanceOf(Closure::class);
-    assert($strict instanceof Closure);
+    \assert($strict instanceof Closure);
 
     expect($strict(42))->toBeTrue()    // int — passes fast-check
         ->and($strict('42'))->toBeFalse() // string — defers to Laravel
@@ -65,7 +65,7 @@ it('CoreValueCompiler integer:strict closure rejects numeric strings, integer ac
 
     $nonStrict = CoreValueCompiler::compile('numeric|integer');
     expect($nonStrict)->toBeInstanceOf(Closure::class);
-    assert($nonStrict instanceof Closure);
+    \assert($nonStrict instanceof Closure);
 
     expect($nonStrict(42))->toBeTrue()
         ->and($nonStrict('42'))->toBeTrue() // numeric string accepted

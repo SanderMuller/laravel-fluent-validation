@@ -51,7 +51,7 @@ final class CurrentRuleKey
     private static function holding(InvokableValidationRule $current, array $keys, array $rules): ?string
     {
         foreach ($keys as $key) {
-            if (in_array($current, $rules[$key] ?? [], true)) {
+            if (\in_array($current, $rules[$key] ?? [], true)) {
                 return $key;
             }
         }
@@ -70,7 +70,7 @@ final class CurrentRuleKey
         $keys = [];
 
         foreach (array_keys($rules) as $key) {
-            if (is_string($key) && str_contains($key, $hash)) {
+            if (\is_string($key) && str_contains($key, $hash)) {
                 $keys[str_replace(['__dot__' . $hash, '__asterisk__' . $hash], ['.', '*'], $key)][] = $key;
             }
         }

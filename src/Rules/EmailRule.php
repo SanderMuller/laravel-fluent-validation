@@ -119,7 +119,7 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
         $texts = [];
 
         foreach ($allRules as $rule) {
-            if (! is_string($rule) && ! RuleObjectText::isWholeRule($rule)) {
+            if (! \is_string($rule) && ! RuleObjectText::isWholeRule($rule)) {
                 return $allRules;
             }
 
@@ -144,9 +144,9 @@ class EmailRule implements DataAwareRule, FluentRuleContract, ValidatorAwareRule
 
         return [
             ...$presenceRules,
-            ...array_slice($constraints, 0, $position),
+            ...\array_slice($constraints, 0, $position),
             $this->emailRule(),
-            ...array_slice($constraints, $position),
+            ...\array_slice($constraints, $position),
             ...$otherRules,
         ];
     }

@@ -40,7 +40,7 @@ final class UnconditionalRules
 
         $response = (new ValidationRuleParser($data))->explode($rules);
 
-        return is_array($response->rules) && is_array($response->implicitAttributes)
+        return \is_array($response->rules) && \is_array($response->implicitAttributes)
             ? ['rules' => $response->rules, 'implicitAttributes' => $response->implicitAttributes]
             : null;
     }
@@ -84,18 +84,18 @@ final class UnconditionalRules
      */
     private static function explodeOne(mixed $rule): ?array
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return explode('|', $rule);
         }
 
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return null;
         }
 
         $parts = [];
 
         foreach ($rule as $part) {
-            if (is_object($part)) {
+            if (\is_object($part)) {
                 if ($part::class !== In::class && $part::class !== NotIn::class) {
                     return null;
                 }
@@ -119,7 +119,7 @@ final class UnconditionalRules
                 return true;
             }
 
-            if (is_array($rule)) {
+            if (\is_array($rule)) {
                 foreach ($rule as $part) {
                     if ($part instanceof ConditionalRules) {
                         return true;

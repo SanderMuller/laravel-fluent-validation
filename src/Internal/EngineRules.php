@@ -99,7 +99,7 @@ final class EngineRules
         $wildcardKeys = [];
 
         foreach ($flatRules as $field => $rule) {
-            $field = strval($field);
+            $field = \strval($field);
 
             if (! str_contains($field, '*')) {
                 $topRules[$field] = $rule;

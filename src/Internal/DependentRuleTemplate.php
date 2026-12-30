@@ -32,7 +32,7 @@ final readonly class DependentRuleTemplate
             return null;
         }
 
-        $fill = is_array($template) ? self::filledList($template, $marks) : self::filledString($template, $marks);
+        $fill = \is_array($template) ? self::filledList($template, $marks) : self::filledString($template, $marks);
 
         // A comma or a quote in a key needs quotes, a pipe needs a list, and a NUL can look like a mark.
         return static fn (array $keys): mixed => strpbrk(implode('', $keys), "\0,\"|") === false ? $fill($keys) : $resolve($keys);
@@ -44,14 +44,14 @@ final readonly class DependentRuleTemplate
      */
     private static function filledString(mixed $template, array $marks): Closure
     {
-        return static fn (array $keys): mixed => is_string($template) ? str_replace($marks, $keys, $template) : $template;
+        return static fn (array $keys): mixed => \is_string($template) ? str_replace($marks, $keys, $template) : $template;
     }
 
     /** Can a string in the rule be a `%` format, or hold the character of the marks? */
     private static function holdsFormat(mixed $rule): bool
     {
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
-            if (is_array($part) ? self::holdsFormat($part) : is_string($part) && strpbrk($part, "%\0") !== false) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+            if (\is_array($part) ? self::holdsFormat($part) : \is_string($part) && strpbrk($part, "%\0") !== false) {
                 return true;
             }
         }
@@ -96,6 +96,6 @@ final readonly class DependentRuleTemplate
      */
     private static function withMark(array $values): array
     {
-        return array_filter($values, static fn (mixed $value): bool => is_string($value) && str_contains($value, "\0"));
+        return array_filter($values, static fn (mixed $value): bool => \is_string($value) && str_contains($value, "\0"));
     }
 }

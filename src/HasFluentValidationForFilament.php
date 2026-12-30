@@ -74,10 +74,10 @@ trait HasFluentValidationForFilament
         $values = [];
 
         foreach (is_iterable($schemas) ? $schemas : [] as $schema) {
-            $schemaValues = is_object($schema) ? $read($schema) : [];
+            $schemaValues = \is_object($schema) ? $read($schema) : [];
 
-            foreach (is_array($schemaValues) ? $schemaValues : [] as $key => $value) {
-                if (is_string($key)) {
+            foreach (\is_array($schemaValues) ? $schemaValues : [] as $key => $value) {
+                if (\is_string($key)) {
                     $values[$key] = $value;
                 }
             }

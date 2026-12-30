@@ -63,7 +63,7 @@ final class OutsideItemReferences
 
         $items = data_get($data, $parent);
 
-        return self::existWithPrefix($groupRules, $prefix, $data, is_array($items) ? $items : [], self::fieldKeys($groupRules));
+        return self::existWithPrefix($groupRules, $prefix, $data, \is_array($items) ? $items : [], self::fieldKeys($groupRules));
     }
 
     /** @return array<string, int> */
@@ -113,7 +113,7 @@ final class OutsideItemReferences
         foreach (self::ruleParts($groupRules) as $ruleKey => [$name, $parameters]) {
             $fields = match (true) {
                 ! isset($fieldRules[$name]) => [],
-                isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) => array_slice($parameters, 0, 1),
+                isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name]) => \array_slice($parameters, 0, 1),
                 default => $parameters,
             };
 
@@ -134,7 +134,7 @@ final class OutsideItemReferences
                 // field. The per-item checks split an escaped dot in a field.
                 if ($prefix === null || ! str_starts_with($field, $prefix) || str_contains($field, '\\.')) {
                     $others[] = [$name, $field];
-                } elseif (OwnItemReferences::hasMoreWildcards(substr($field, strlen($prefix)), $ruleKey) || self::becomesDate($name, $field, $prefix, $data)) {
+                } elseif (OwnItemReferences::hasMoreWildcards(substr($field, \strlen($prefix)), $ruleKey) || self::becomesDate($name, $field, $prefix, $data)) {
                     return true;
                 }
             }
@@ -159,7 +159,7 @@ final class OutsideItemReferences
     private static function onlyLaravelReads(string $name, array $parameters, array $fields): bool
     {
         return $name === 'InArray'
-            || (($fields !== [] || $name === 'Unique') && FormattedParameters::exist(array_slice($parameters, count($fields)), $fields));
+            || (($fields !== [] || $name === 'Unique') && FormattedParameters::exist(\array_slice($parameters, \count($fields)), $fields));
     }
 
     /**
@@ -171,7 +171,7 @@ final class OutsideItemReferences
     private static function becomesDate(string $name, string $field, string $prefix, array $data): bool
     {
         return isset(self::DATE_RULES[$name])
-            && (DateLikePaths::parses(substr($field, strlen($prefix))) || (self::$resolvedDates[$field] ??= self::resolvedPathParsesAsDate($field, $data)));
+            && (DateLikePaths::parses(substr($field, \strlen($prefix))) || (self::$resolvedDates[$field] ??= self::resolvedPathParsesAsDate($field, $data)));
     }
 
     /**
@@ -192,7 +192,7 @@ final class OutsideItemReferences
                 $parameter = trim($parameter);
 
                 if (str_starts_with($parameter, $prefix)) {
-                    $names[] = substr($parameter, strlen($prefix));
+                    $names[] = substr($parameter, \strlen($prefix));
                 }
             }
         }
@@ -218,17 +218,17 @@ final class OutsideItemReferences
     /** @return iterable<array{0: string, 1: list<string>}> */
     private static function partsOf(mixed $rule): iterable
     {
-        if (is_object($rule) && method_exists($rule, 'compiledRules')) {
+        if (\is_object($rule) && method_exists($rule, 'compiledRules')) {
             $rule = $rule->compiledRules();
         }
 
         // One part at a time, so an object in a rule list hides only itself.
         // A part without parameters names no field.
-        foreach (is_array($rule) ? $rule : [$rule] as $part) {
+        foreach (\is_array($rule) ? $rule : [$rule] as $part) {
             if ($part instanceof Unique) {
                 yield from FieldLocalRules::parts([(string) $part]) ?? [];
-            } elseif (! is_string($part) || str_contains($part, ':')) {
-                yield from FieldLocalRules::parts(is_array($rule) ? [$part] : $part) ?? [];
+            } elseif (! \is_string($part) || str_contains($part, ':')) {
+                yield from FieldLocalRules::parts(\is_array($rule) ? [$part] : $part) ?? [];
             }
         }
     }
@@ -251,7 +251,7 @@ final class OutsideItemReferences
     private static function anItemHas(array $items, string $field): bool
     {
         foreach ($items as $item) {
-            if (is_array($item) && Arr::has($item, $field)) {
+            if (\is_array($item) && Arr::has($item, $field)) {
                 return true;
             }
         }
@@ -317,10 +317,10 @@ final class OutsideItemReferences
      */
     private static function children(mixed $node, string $segment): array
     {
-        if (! is_array($node) || $segment === '*') {
-            return is_array($node) ? $node : [];
+        if (! \is_array($node) || $segment === '*') {
+            return \is_array($node) ? $node : [];
         }
 
-        return array_key_exists($segment, $node) ? [$segment => $node[$segment]] : [];
+        return \array_key_exists($segment, $node) ? [$segment => $node[$segment]] : [];
     }
 }

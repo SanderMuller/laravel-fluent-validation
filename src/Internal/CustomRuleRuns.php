@@ -106,7 +106,7 @@ final class CustomRuleRuns
                 $this->waiting[$path] = $id;
                 $this->values[$path] = $value;
                 $this->rules[$id] = $rule;
-            } elseif (! in_array($id, (array) $ids, true)) {
+            } elseif (! \in_array($id, (array) $ids, true)) {
                 $this->waiting[$path] = [...(array) $ids, $id];
                 $this->rules[$id] = $rule;
             }
@@ -155,7 +155,7 @@ final class CustomRuleRuns
                 $runs = null;
 
                 foreach ($messages as $key => $message) {
-                    is_string($key) ? $fail($key, $message) : $fail($message);
+                    \is_string($key) ? $fail($key, $message) : $fail($message);
                 }
             });
         }

@@ -51,14 +51,14 @@ final class SizeFastPath
             return $check;
         }
 
-        $min = is_int($config['min']) || is_float($config['min']) ? $config['min'] : -INF;
-        $max = is_int($config['max']) || is_float($config['max']) ? $config['max'] : INF;
+        $min = \is_int($config['min']) || \is_float($config['min']) ? $config['min'] : -INF;
+        $max = \is_int($config['max']) || \is_float($config['max']) ? $config['max'] : INF;
 
         return match ($type) {
-            'integer' => self::withBounds(static fn (mixed $value): bool => is_int($value) ? $value >= $min && $value <= $max : $check($value), false, $min, $max),
+            'integer' => self::withBounds(static fn (mixed $value): bool => \is_int($value) ? $value >= $min && $value <= $max : $check($value), false, $min, $max),
             'numeric' => self::withBounds(self::numeric($min, $max, $check), true, $min, $max),
-            'string' => self::string($min, $max, is_array($config['in']) ? array_flip(array_filter($config['in'], is_string(...))) : null, $check),
-            'boolean' => static fn (mixed $value): bool => in_array($value, [true, false, 1, 0, '1', '0'], true) || $check($value),
+            'string' => self::string($min, $max, \is_array($config['in']) ? array_flip(array_filter($config['in'], is_string(...))) : null, $check),
+            'boolean' => static fn (mixed $value): bool => \in_array($value, [true, false, 1, 0, '1', '0'], true) || $check($value),
             default => self::array($min, $max, $check),
         };
     }
@@ -81,7 +81,7 @@ final class SizeFastPath
      */
     private static function numeric(int|float $min, int|float $max, Closure $check): Closure
     {
-        return static fn (mixed $value): bool => is_int($value) || (is_float($value) && is_finite($value))
+        return static fn (mixed $value): bool => \is_int($value) || (\is_float($value) && is_finite($value))
             ? $value >= $min && $value <= $max
             : $check($value);
     }
@@ -97,7 +97,7 @@ final class SizeFastPath
     private static function string(int|float $min, int|float $max, ?array $in, Closure $check): Closure
     {
         return static function (mixed $value) use ($min, $max, $in, $check): bool {
-            if (! is_string($value) || trim($value) === '') {
+            if (! \is_string($value) || trim($value) === '') {
                 return $check($value);
             }
 
@@ -118,11 +118,11 @@ final class SizeFastPath
     private static function array(int|float $min, int|float $max, Closure $check): Closure
     {
         return static function (mixed $value) use ($min, $max, $check): bool {
-            if (! is_array($value) || $value === []) {
+            if (! \is_array($value) || $value === []) {
                 return $check($value);
             }
 
-            $count = count($value);
+            $count = \count($value);
 
             return $count >= $min && $count <= $max;
         };
@@ -138,7 +138,7 @@ final class SizeFastPath
         $initial = RuleConfigBuilder::initialConfig();
 
         foreach ($config as $key => $value) {
-            if (! in_array($key, self::ALLOWED_KEYS, true) && $value !== ($initial[$key] ?? null)) {
+            if (! \in_array($key, self::ALLOWED_KEYS, true) && $value !== ($initial[$key] ?? null)) {
                 return null;
             }
         }
@@ -151,6 +151,6 @@ final class SizeFastPath
             'boolean' => $config['boolean'] === true,
         ]));
 
-        return count($types) === 1 ? $types[0] : null;
+        return \count($types) === 1 ? $types[0] : null;
     }
 }

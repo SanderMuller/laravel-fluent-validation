@@ -160,7 +160,7 @@ final class FluentRulesTester
      */
     public function set(string|array $key, mixed $value = null): self
     {
-        if (is_array($key)) {
+        if (\is_array($key)) {
             foreach ($key as $k => $v) {
                 $this->pendingSets[] = [$k, $v];
             }
@@ -526,7 +526,7 @@ final class FluentRulesTester
             return $this->target->check($data);
         }
 
-        if (is_array($this->target)) {
+        if (\is_array($this->target)) {
             return RuleSet::from($this->target)->check($data);
         }
 
@@ -534,11 +534,11 @@ final class FluentRulesTester
             return RuleSet::from(['value' => $this->target])->check($data);
         }
 
-        if (is_string($this->target) && is_subclass_of($this->target, FormRequest::class)) {
+        if (\is_string($this->target) && is_subclass_of($this->target, FormRequest::class)) {
             return $this->runFormRequest($this->target, $data);
         }
 
-        if (is_string($this->target) && is_subclass_of($this->target, FluentValidator::class)) {
+        if (\is_string($this->target) && is_subclass_of($this->target, FluentValidator::class)) {
             return $this->runFluentValidator($this->target, $data);
         }
 
@@ -556,7 +556,7 @@ final class FluentRulesTester
      */
     private function isLivewireTarget(): bool
     {
-        return is_string($this->target)
+        return \is_string($this->target)
             && class_exists(Component::class)
             && is_subclass_of($this->target, Component::class);
     }
@@ -579,7 +579,7 @@ final class FluentRulesTester
 
         $restoreAuth = $this->bindActingAs();
 
-        if (function_exists('app') && app()->bound('auth')) {
+        if (\function_exists('app') && app()->bound('auth')) {
             $request->setUserResolver(static fn (?string $guard = null): mixed => resolve(Factory::class)->guard($guard)->user());
         }
 
@@ -677,7 +677,7 @@ final class FluentRulesTester
     {
         $class = $this->target;
 
-        if (! is_string($class)) {
+        if (! \is_string($class)) {
             throw new LogicException('runLivewire called without a class-string target.');
         }
 
@@ -740,13 +740,13 @@ final class FluentRulesTester
      */
     private function extractLivewireValidator(Testable $component): ?ValidatorContract
     {
-        if (! function_exists('Livewire\\store')) {
+        if (! \function_exists('Livewire\\store')) {
             return null;
         }
 
         $store = store($component->instance());
 
-        if (! is_object($store) || ! method_exists($store, 'get')) {
+        if (! \is_object($store) || ! method_exists($store, 'get')) {
             return null;
         }
 
@@ -777,7 +777,7 @@ final class FluentRulesTester
             return static function (): void {};
         }
 
-        if (! function_exists('app') || ! app()->bound('auth')) {
+        if (! \function_exists('app') || ! app()->bound('auth')) {
             return static function (): void {};
         }
 
@@ -849,12 +849,12 @@ final class FluentRulesTester
     {
         $rendered = resolve(Translator::class)->get($key, $replacements);
 
-        return is_string($rendered) ? $rendered : $key;
+        return \is_string($rendered) ? $rendered : $key;
     }
 
     private function formatFirstErrors(MessageBag $messageBag): string
     {
-        $first = array_slice($messageBag->toArray(), 0, 3, preserve_keys: true);
+        $first = \array_slice($messageBag->toArray(), 0, 3, preserve_keys: true);
 
         return $first === [] ? '(none)' : $this->shortJson($first);
     }

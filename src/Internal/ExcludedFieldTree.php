@@ -133,7 +133,7 @@ final readonly class ExcludedFieldTree
 
         foreach ($this->children as $key => $child) {
             foreach ($key === self::EVERY_KEY ? array_keys($data) : [$key] as $dataKey) {
-                if (isset($data[$dataKey]) && is_array($data[$dataKey])) {
+                if (isset($data[$dataKey]) && \is_array($data[$dataKey])) {
                     $data[$dataKey] = $child->removeFrom($data[$dataKey]);
                 }
             }

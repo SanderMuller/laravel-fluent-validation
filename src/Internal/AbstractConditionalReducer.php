@@ -71,14 +71,14 @@ abstract class AbstractConditionalReducer
      */
     protected static function tupleAsString(mixed $rule): ?string
     {
-        if (! is_array($rule) || ! isset($rule[0]) || ! is_string($rule[0]) || count($rule) < 2) {
+        if (! \is_array($rule) || ! isset($rule[0]) || ! \is_string($rule[0]) || \count($rule) < 2) {
             return null;
         }
 
         $parameters = [];
 
-        foreach (array_slice($rule, 1) as $parameter) {
-            if (! is_string($parameter) || str_contains($parameter, ',') || str_contains($parameter, '"')) {
+        foreach (\array_slice($rule, 1) as $parameter) {
+            if (! \is_string($parameter) || str_contains($parameter, ',') || str_contains($parameter, '"')) {
                 return null;
             }
 
@@ -120,9 +120,9 @@ abstract class AbstractConditionalReducer
     private static function recognisedRules(array $itemRules): Generator
     {
         foreach ($itemRules as $rule) {
-            foreach (is_string($rule) ? explode('|', $rule) : (is_array($rule) ? $rule : []) as $part) {
+            foreach (\is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : []) as $part) {
                 $part = static::tupleAsString($part) ?? $part;
-                $parsed = is_string($part) ? static::parse($part) : null;
+                $parsed = \is_string($part) ? static::parse($part) : null;
 
                 if ($parsed !== null) {
                     yield $parsed;
@@ -144,7 +144,7 @@ abstract class AbstractConditionalReducer
      */
     protected static function applyTemplate(mixed $rule, Closure $rewriteOne): mixed
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             if (! str_contains($rule, '|')) {
                 $rewritten = $rewriteOne($rule);
 
@@ -162,7 +162,7 @@ abstract class AbstractConditionalReducer
             return implode('|', $parts);
         }
 
-        if (! is_array($rule)) {
+        if (! \is_array($rule)) {
             return $rule;
         }
 
@@ -180,7 +180,7 @@ abstract class AbstractConditionalReducer
         foreach ($rule as $sub) {
             $asString = static::tupleAsString($sub) ?? $sub;
 
-            if (! is_string($asString)) {
+            if (! \is_string($asString)) {
                 $out[] = $sub;
 
                 continue;
@@ -200,7 +200,7 @@ abstract class AbstractConditionalReducer
         // A rewritten list of plain strings joins so it can fast-check, unless
         // it holds a rule another field's rule can read in Laravel's validator.
         foreach ($out as $part) {
-            if (! is_string($part) || str_contains($part, '|') || self::isReadByDependents($part)) {
+            if (! \is_string($part) || str_contains($part, '|') || self::isReadByDependents($part)) {
                 return $out;
             }
         }
@@ -243,10 +243,10 @@ abstract class AbstractConditionalReducer
             }
         }
 
-        if (function_exists('trans')) {
+        if (\function_exists('trans')) {
             $translatorKey = 'validation.custom.' . $field . '.' . $ruleName;
             $translated = trans($translatorKey);
-            if (is_string($translated) && $translated !== $translatorKey) {
+            if (\is_string($translated) && $translated !== $translatorKey) {
                 return true;
             }
 
@@ -255,7 +255,7 @@ abstract class AbstractConditionalReducer
             // are resolved via Laravel's `Str::is()` against the flattened
             // `validation.custom` namespace — mirror Validator::getCustomMessageFromTranslator.
             $custom = trans('validation.custom');
-            if (is_array($custom)) {
+            if (\is_array($custom)) {
                 $shortKey = $field . '.' . $ruleName;
                 foreach (array_keys(Arr::dot($custom)) as $customKey) {
                     $customKey = (string) $customKey;

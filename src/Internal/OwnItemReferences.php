@@ -29,13 +29,13 @@ final class OwnItemReferences
     public static function only(array $groupRules, string $prefix, array $fieldRules): bool
     {
         foreach ($groupRules as $key => $rule) {
-            if (! is_array($rule) && ! is_string($rule)) {
+            if (! \is_array($rule) && ! \is_string($rule)) {
                 return false;
             }
 
-            foreach (is_array($rule) ? $rule : explode('|', $rule) as $part) {
+            foreach (\is_array($rule) ? $rule : explode('|', $rule) as $part) {
                 // A rule without parameters names no field.
-                if ((is_string($part) ? str_contains($part, ':') : is_array($part) || $part instanceof Unique) && ! self::staysInItem($part, $prefix, $fieldRules, $groupRules, (string) $key)) {
+                if ((\is_string($part) ? str_contains($part, ':') : \is_array($part) || $part instanceof Unique) && ! self::staysInItem($part, $prefix, $fieldRules, $groupRules, (string) $key)) {
                     return false;
                 }
             }
@@ -66,9 +66,9 @@ final class OwnItemReferences
             return ! FormattedParameters::exist([(string) $part]);
         }
 
-        [$name, $field] = is_string($part) ? explode(':', $part, 2) : [$part[0] ?? null, $part[1] ?? null];
+        [$name, $field] = \is_string($part) ? explode(':', $part, 2) : [$part[0] ?? null, $part[1] ?? null];
 
-        if (! is_string($name)) {
+        if (! \is_string($name)) {
             return false;
         }
 
@@ -80,24 +80,24 @@ final class OwnItemReferences
 
         $isDateRule = isset(OutsideItemReferences::DATE_RULES[$name]);
 
-        if (! is_string($field)) {
+        if (! \is_string($field)) {
             return false;
         }
 
         if (! str_starts_with($field, $prefix)) {
             // A plain date such as `after:2025-01-01` names no field.
-            return $isDateRule && is_string($part) && preg_match('/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d)\z/', $field) === 1;
+            return $isDateRule && \is_string($part) && preg_match('/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d)\z/', $field) === 1;
         }
 
-        $start = strlen($prefix);
-        $itemField = substr($field, $start, is_string($part) ? strcspn($field, ',', $start) : null);
+        $start = \strlen($prefix);
+        $itemField = substr($field, $start, \is_string($part) ? strcspn($field, ',', $start) : null);
 
         return isset($groupRules[$itemField])
             && (! $isDateRule || ! DateLikePaths::mayParse($prefix, $itemField))
             && (! str_contains($itemField, '*') || ! self::hasMoreWildcards($itemField, $ruleKey))
             && ! self::isFormatted($part, $field, $itemField, $start)
             && (isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name])
-                || (is_string($part) ? ! str_contains($field, ',') : count($part) === 2));
+                || (\is_string($part) ? ! str_contains($field, ',') : \count($part) === 2));
     }
 
     /**
@@ -106,12 +106,12 @@ final class OwnItemReferences
      */
     private static function isFormatted(string|array $part, string $field, string $itemField, int $start): bool
     {
-        if (is_array($part)) {
-            return FormattedParameters::exist(array_slice($part, 2), [$itemField]);
+        if (\is_array($part)) {
+            return FormattedParameters::exist(\array_slice($part, 2), [$itemField]);
         }
 
         // One call settles most strings.
         return strpbrk(substr($field, $start), '*%') !== false
-            && FormattedParameters::exist([substr($field, $start + strlen($itemField))], [$itemField]);
+            && FormattedParameters::exist([substr($field, $start + \strlen($itemField))], [$itemField]);
     }
 }

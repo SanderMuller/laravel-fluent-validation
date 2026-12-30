@@ -21,7 +21,7 @@ final class RuleCacheKey
     {
         $parts = [];
         foreach ($rules as $field => $rule) {
-            $parts[] = is_string($rule)
+            $parts[] = \is_string($rule)
                 ? $field . '=' . $rule
                 : $field . '=' . self::nonStringFingerprint($rule);
         }
@@ -37,10 +37,10 @@ final class RuleCacheKey
      */
     private static function nonStringFingerprint(mixed $rule): string
     {
-        if (is_array($rule)) {
+        if (\is_array($rule)) {
             $parts = [];
             foreach ($rule as $item) {
-                $parts[] = is_string($item)
+                $parts[] = \is_string($item)
                     ? $item
                     : self::nonStringFingerprint($item);
             }
@@ -48,10 +48,10 @@ final class RuleCacheKey
             return '[' . implode(',', $parts) . ']';
         }
 
-        if (is_object($rule)) {
+        if (\is_object($rule)) {
             return '#' . spl_object_id($rule);
         }
 
-        return gettype($rule);
+        return \gettype($rule);
     }
 }

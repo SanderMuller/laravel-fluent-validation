@@ -55,11 +55,11 @@ final readonly class WholeDataRules
         $objects = [];
 
         foreach ($this->parts($rule) as $part) {
-            if (is_object($part) ? in_array($part, $objects, true) || $this->getsMoreThanValue($part) : $this->isExtension($part)) {
+            if (\is_object($part) ? \in_array($part, $objects, true) || $this->getsMoreThanValue($part) : $this->isExtension($part)) {
                 return true;
             }
 
-            if (is_object($part)) {
+            if (\is_object($part)) {
                 $objects[] = $part;
             }
         }
@@ -82,7 +82,7 @@ final readonly class WholeDataRules
                 continue;
             }
 
-            if (is_object($part) ? ! FieldLocalRules::isLaravelOrFluentRule($part) : $this->isExtension($part)) {
+            if (\is_object($part) ? ! FieldLocalRules::isLaravelOrFluentRule($part) : $this->isExtension($part)) {
                 return true;
             }
         }
@@ -128,9 +128,9 @@ final readonly class WholeDataRules
         $found = false;
         $rules = (fn (): array => $this->rules)->call($laravelRule);
         array_walk_recursive($rules, function (mixed $rule) use (&$found): void {
-            $found = $found || (is_object($rule)
+            $found = $found || (\is_object($rule)
                 ? ! $this->isLaravelRule($rule) || $this->runsApplicationCode($rule)
-                : is_string($rule) && array_filter(explode('|', $rule), $this->isExtension(...)) !== []);
+                : \is_string($rule) && array_filter(explode('|', $rule), $this->isExtension(...)) !== []);
         });
 
         return $found;
@@ -143,11 +143,11 @@ final readonly class WholeDataRules
      */
     private function parts(mixed $rule): array
     {
-        if (is_string($rule)) {
+        if (\is_string($rule)) {
             return $this->extensions === [] ? [] : explode('|', $rule);
         }
 
-        return is_array($rule) ? $rule : [$rule];
+        return \is_array($rule) ? $rule : [$rule];
     }
 
     /**
@@ -178,7 +178,7 @@ final readonly class WholeDataRules
     private function holdCustomRule(array $rules): bool
     {
         foreach ($rules as $rule) {
-            if (is_object($rule) ? ! $this->isLaravelRule($rule) || $this->getsMoreThanValue($rule) : $this->isExtension($rule)) {
+            if (\is_object($rule) ? ! $this->isLaravelRule($rule) || $this->getsMoreThanValue($rule) : $this->isExtension($rule)) {
                 return true;
             }
         }
@@ -189,8 +189,8 @@ final readonly class WholeDataRules
     /** @param  mixed  $rule  one rule: `name:a,b` or `['name', 'a', 'b']` */
     private function isExtension(mixed $rule): bool
     {
-        $name = is_array($rule) ? $rule[0] ?? null : $rule;
+        $name = \is_array($rule) ? $rule[0] ?? null : $rule;
 
-        return $this->extensions !== [] && is_string($name) && isset($this->extensions[Str::studly(trim(explode(':', $name, 2)[0]))]);
+        return $this->extensions !== [] && \is_string($name) && isset($this->extensions[Str::studly(trim(explode(':', $name, 2)[0]))]);
     }
 }

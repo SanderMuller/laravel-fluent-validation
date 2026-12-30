@@ -30,12 +30,12 @@ final class CustomRuleOrder
         $objects = [];
 
         foreach ($compiledRules as $key => $rule) {
-            if (is_string($rule)) {
+            if (\is_string($rule)) {
                 continue;
             }
 
-            foreach (is_array($rule) ? $rule : [$rule] as $part) {
-                if (is_object($part) && str_contains((string) $key, '*') && (! FieldLocalRules::isLaravelOrFluentRule($part) || $part instanceof AnyOf || $part instanceof Can || $part instanceof Exists || $part instanceof Unique)) {
+            foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+                if (\is_object($part) && str_contains((string) $key, '*') && (! FieldLocalRules::isLaravelOrFluentRule($part) || $part instanceof AnyOf || $part instanceof Can || $part instanceof Exists || $part instanceof Unique)) {
                     $objects[$key][] = $part;
                 }
             }
@@ -63,7 +63,7 @@ final class CustomRuleOrder
             }
         }
 
-        return count($keys) > 1 || ($keys !== [] && $stopOnFirstFailure);
+        return \count($keys) > 1 || ($keys !== [] && $stopOnFirstFailure);
     }
 
     /**
