@@ -77,6 +77,18 @@ it('checks an infinite number and a text with invalid bytes like native', functi
 })->with(['numeric', 'integer|min:1', 'string|max:2', 'string|min:3', 'string|alpha', 'string|regex:/^a/'])
     ->with([INF, -INF, "\xff\xfe"]);
 
+it('checks a number that PHP does not hold exactly like native', function (string $rule): void {
+    foreach (['5.00000000000000000001', '4.99999999999999999999', '1e1001', '1e-1001', 9_007_199_254_740_993, '9007199254740993', '9223372036854775808', 1e16, "5\x0B", "5\x0C"] as $value) {
+        foreach (['items.*.a' => ['a' => $value], 'items.*.rows.*.a' => ['rows' => [['a' => $value]]]] as $key => $item) {
+            assertColumnParity(['items' => 'required|array', $key => $rule], ['items' => [$item, $item]]);
+        }
+    }
+})->with([
+    'numeric', 'numeric|min:1', 'numeric|max:5', 'numeric|between:1,5',
+    'numeric|max:5.00000000000000000001', 'numeric|max:9223372036854775807',
+    'integer|min:9007199254740993', 'integer|max:9007199254740992', 'integer|max:9007199254740993',
+]);
+
 it('checks a plain value of all items like native', function (string $rule): void {
     foreach (columnValues() as $value) {
         assertColumnParity(['items' => 'required|array', 'items.*' => $rule], ['items' => ['a', $value]]);
