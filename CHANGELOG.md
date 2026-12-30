@@ -2,6 +2,21 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.61.4 - 2026-12-30
+
+### Changed
+
+- Updated the documented speedups for Laravel 13.50, which has a faster validator of its own.
+
+### Fixed
+
+- Fixed `RuleSet`, `FluentValidator` and form requests with `HasFluentRules` accepting some values that Laravel rejects. Data that passed before can now fail.
+  - `regex` and `not_regex` accepted a value that the pattern cannot read, such as invalid UTF-8 with the `u` flag. Affects 0.4.0 to 1.61.3.
+  - `min`, `max`, `between`, `gt`, `gte`, `lt` and `lte` could accept a number outside the limit when PHP cannot hold it exactly: `INF`, a large exponent, a long decimal, or an integer above 2^53.
+  - `numeric` accepted a vertical tab or a form feed after the number on Laravel versions that reject it.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.61.3...1.61.4
+
 ## 1.61.3 - 2026-12-29
 
 ### Fixed
