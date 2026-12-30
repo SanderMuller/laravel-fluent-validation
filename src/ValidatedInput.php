@@ -9,6 +9,12 @@ use Illuminate\Support\ValidatedInput as BaseValidatedInput;
  * Laravel's ValidatedInput, plus file access and nullable string, integer and
  * boolean accessors.
  * Returned by Validated::safe().
+ *
+ * @template-covariant TValidated of array<string, mixed> = array<string, mixed>
+ *
+ * @extends BaseValidatedInput<TValidated>
+ *
+ * @method self<array<string, mixed>> merge(array<array-key, mixed> $items)
  */
 final class ValidatedInput extends BaseValidatedInput
 {

@@ -19,6 +19,7 @@ function narrowed(RuleSet $set, array $data): void
     $result = $set->check($data);
     assertType('SanderMuller\FluentValidation\Validated<array{a: int}>', $result);
     assertType('array{a: int}', $result->validated());
+    assertType('SanderMuller\FluentValidation\ValidatedInput<array{a: int}>', $result->safe());
     assertType('array{a: int}', $set->validate($data));
 
     assertType('array{a: int}', $set->failOnUnknownFields()->validate($data));
