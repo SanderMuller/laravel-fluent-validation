@@ -40,6 +40,7 @@ use SanderMuller\FluentValidation\Internal\ValidationRules;
 use SanderMuller\FluentValidation\Internal\ValidatorStateCopier;
 use SanderMuller\FluentValidation\Internal\WildcardErrorOrder;
 use SanderMuller\FluentValidation\Internal\WildcardGroupsValidator;
+use SanderMuller\FluentValidation\Internal\WholeGroups;
 use SanderMuller\FluentValidation\Rules\ArrayRule;
 use SanderMuller\FluentValidation\Rules\FieldRule;
 use Traversable;
@@ -717,7 +718,8 @@ final class RuleSet implements Arrayable, IteratorAggregate
             $runs->wait();
         }
 
-        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
+        $wholeGroups = new WholeGroups();
+        $allErrors = (new WildcardGroupsValidator($this->ruleCompiler, $runs, $this->stopOnFirstFailure, wholeGroups: $wholeGroups))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($allErrors === null) {
             return $this->validateExpanded($data, $messages, $attributes, $rules, $topLevel, $runs);
@@ -732,7 +734,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
             $fail($errors);
         }
 
-        return $engineRules->validatedData($topLevel, $excludedFields, $data);
+        return $engineRules->validatedData($topLevel, $excludedFields, $data, $wholeGroups);
     }
 
     /**

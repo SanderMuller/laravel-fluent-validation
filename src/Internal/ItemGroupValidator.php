@@ -31,6 +31,7 @@ final readonly class ItemGroupValidator
         private array $references = [],
         private ?ItemMessageSources $sources = null,
         private CustomRuleRuns $runs = new CustomRuleRuns(),
+        private WholeGroups $wholeGroups = new WholeGroups(),
     ) {}
 
     /**
@@ -67,7 +68,7 @@ final readonly class ItemGroupValidator
         }
 
         $nestedParents = $this->nestedConditionParents($conditionalFields);
-        $itemValidator = new ItemValidator($this->compiler, $this->errors, $this->stopAt, $this->references, $this->sources, $this->runs);
+        $itemValidator = new ItemValidator($this->compiler, $this->errors, $this->stopAt, $this->references, $this->sources, $this->runs, $this->wholeGroups);
 
         if ($nestedParents === []) {
             return $itemValidator->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $conditionalFields, $excludedFields);

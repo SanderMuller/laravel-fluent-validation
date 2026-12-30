@@ -32,6 +32,7 @@ final readonly class ItemValidator
         private array $references = [],
         private ?ItemMessageSources $sources = null,
         private CustomRuleRuns $runs = new CustomRuleRuns(),
+        private WholeGroups $wholeGroups = new WholeGroups(),
     ) {}
 
     /**
@@ -46,8 +47,13 @@ final readonly class ItemValidator
     public function validate(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array $conditionalFields, array &$excludedFields = []): array
     {
         $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $this->runs);
+        $holdOnlyFields = false;
 
-        if (! $isScalar && $plan->allItemsPass($items)) {
+        if (! $isScalar && $plan->allItemsPass($items, $holdOnlyFields)) {
+            if ($holdOnlyFields) {
+                $this->wholeGroups->parents[] = $parent;
+            }
+
             return [];
         }
 

@@ -152,8 +152,9 @@ final class ItemRulePlan
      * items need the check one by one.
      *
      * @param  array<array-key, mixed>  $items
+     * @param  bool  $holdOnlyFields  {@see ItemColumns::pass()}
      */
-    public function allItemsPass(array $items): bool
+    public function allItemsPass(array $items, bool &$holdOnlyFields = false): bool
     {
         if (! $this->kept || $this->slowRules !== [] || $this->conditionalFields !== [] || $this->siblingFields !== []) {
             return false;
@@ -161,7 +162,7 @@ final class ItemRulePlan
 
         $this->columns ??= ItemColumns::of($this->itemRules, $this->fastChecks);
 
-        return $this->columns->pass($items);
+        return $this->columns->pass($items, $holdOnlyFields);
     }
 
     /**

@@ -23,6 +23,7 @@ final readonly class WildcardGroupsValidator
         private CustomRuleRuns $runs,
         private bool $stopOnFirstFailure,
         bool $needsErrors = true,
+        private WholeGroups $wholeGroups = new WholeGroups(),
     ) {
         $this->errorCollector = new ItemErrorCollector($needsErrors);
     }
@@ -107,7 +108,7 @@ final readonly class WildcardGroupsValidator
                 $excluded = [];
                 // With stopOnFirstFailure a group stops at an error on its first rule key.
                 $stopAt = $this->stopOnFirstFailure ? (string) array_key_first($itemRules) : null;
-                $allErrors += (new ItemGroupValidator($this->compiler, $this->errorCollector, $stopAt, $references, $sources, $this->runs))
+                $allErrors += (new ItemGroupValidator($this->compiler, $this->errorCollector, $stopAt, $references, $sources, $this->runs, $this->wholeGroups))
                     ->validate($items, $itemRules, $itemMessages, $itemAttributes, $parent, $isScalar, $excluded);
             }
 

@@ -10,7 +10,8 @@ use SanderMuller\FluentValidation\FastCheckCompiler;
  * Checks the items of a group field by field instead of item by item. PHP
  * collects the values of a field in one call, and {@see ColumnCheck} loops
  * over them without a call per value. It only tells whether all items pass:
- * for a group with an item that fails, the loop over the items finds it.
+ * for a group with an item that fails, the loop over the items finds it. The
+ * number of values also tells whether the items hold a key without a rule.
  *
  * @internal Implementation detail of `ItemRulePlan`.
  */
@@ -59,9 +60,14 @@ final readonly class ItemColumns
         return new self($fields, $nested, $itemChecks);
     }
 
-    /** @param  array<array-key, mixed>  $items */
-    public function pass(array $items): bool
+    /**
+     * @param  array<array-key, mixed>  $items
+     * @param  bool  $holdOnlyFields  receives whether each item, and each nested item, is a filled array with only keys that have a rule. False can also mean that a value is an array with other values.
+     */
+    public function pass(array $items, bool &$holdOnlyFields = false): bool
     {
+        $holdOnlyFields = false;
+
         foreach ($items as $item) {
             if (! \is_array($item)) {
                 return false;
@@ -69,16 +75,29 @@ final readonly class ItemColumns
         }
 
         /** @var array<array-key, array<array-key, mixed>> $items */
-        if (! self::columnsPass($items, $this->fields)) {
+        $values = self::countPassing($items, $this->fields);
+
+        if ($values === null) {
             return false;
         }
 
+        $areFilledLists = array_is_list($items) && ! \in_array([], $items, true);
+
         foreach ($this->nested as $parent => $fields) {
             $rows = [];
+            $lists = array_column($items, $parent);
 
-            foreach (array_column($items, $parent) as $nestedItems) {
+            foreach ($lists as $nestedItems) {
                 // A value that is not an array has no items.
-                foreach (\is_array($nestedItems) ? $nestedItems : [] as $row) {
+                if (! \is_array($nestedItems)) {
+                    $areFilledLists = false;
+
+                    continue;
+                }
+
+                $areFilledLists = $areFilledLists && $nestedItems !== [] && array_is_list($nestedItems);
+
+                foreach ($nestedItems as $row) {
                     if (! \is_array($row)) {
                         return false;
                     }
@@ -87,9 +106,14 @@ final readonly class ItemColumns
                 }
             }
 
-            if (! self::columnsPass($rows, $fields)) {
+            $nestedValues = self::countPassing($rows, $fields);
+
+            if ($nestedValues === null) {
                 return false;
             }
+
+            $areFilledLists = $areFilledLists && ! \in_array([], $rows, true);
+            $values += \count($rows) + $nestedValues + (isset($this->fields[$parent]) ? 0 : \count($lists));
         }
 
         foreach ($this->itemChecks as $check) {
@@ -100,24 +124,32 @@ final readonly class ItemColumns
             }
         }
 
+        $holdOnlyFields = $areFilledLists && $this->itemChecks === [] && \count($items, COUNT_RECURSIVE) === \count($items) + $values;
+
         return true;
     }
 
     /**
+     * The number of values in the fields, or null when one fails.
+     *
      * @param  array<array-key, array<array-key, mixed>>  $items
      * @param  array<array-key, array{Closure(array<array-key, mixed>): bool, bool}>  $columns
      */
-    private static function columnsPass(array $items, array $columns): bool
+    private static function countPassing(array $items, array $columns): ?int
     {
+        $count = 0;
+
         foreach ($columns as $field => [$check, $mayBeAbsent]) {
             // array_column() leaves out the items without the field.
             $values = array_column($items, $field);
 
             if ((! $mayBeAbsent && \count($values) !== \count($items)) || ! $check($values)) {
-                return false;
+                return null;
             }
+
+            $count += \count($values);
         }
 
-        return true;
+        return $count;
     }
 }

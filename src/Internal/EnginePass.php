@@ -51,7 +51,8 @@ final class EnginePass
         }
 
         $excludedFields = [];
-        $errors = (new WildcardGroupsValidator($compiler, $runs, stopOnFirstFailure: true, needsErrors: false))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
+        $wholeGroups = new WholeGroups();
+        $errors = (new WildcardGroupsValidator($compiler, $runs, stopOnFirstFailure: true, needsErrors: false, wholeGroups: $wholeGroups))->validate($engineRules->groupPasses, $data, $excludedFields, $wildcardKeys, $topLevel);
 
         if ($errors !== []) {
             return null;
@@ -60,6 +61,6 @@ final class EnginePass
         // The validated data can be a copy of a large array, so the rules of the groups go first.
         $engineRules->groupPasses = [];
 
-        return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data), $compiledRules, dropsUnknownFields: false);
+        return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data, $wholeGroups), $compiledRules, dropsUnknownFields: false);
     }
 }

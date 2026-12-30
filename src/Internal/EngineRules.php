@@ -76,11 +76,11 @@ final class EngineRules
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */
-    public function validatedData(TopLevelResult $topLevel, array $excludedFields, array $data): array
+    public function validatedData(TopLevelResult $topLevel, array $excludedFields, array $data, WholeGroups $wholeGroups): array
     {
         // The top-level validator returns a group's parent whole, so it
         // cannot leave out the keys no wildcard rule validates.
-        return NativeValidatedData::of($this->topRules + $this->rules, $data, $topLevel->excluded, $excludedFields)
+        return NativeValidatedData::of($this->topRules + $this->rules, $data, $topLevel->excluded, $excludedFields, $wholeGroups->parents)
             ?? WildcardValidatedData::add(WildcardValidatedData::withoutExcluded($topLevel->validated, $excludedFields), $this->uncoveredGroups, $data);
     }
 

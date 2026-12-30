@@ -43,20 +43,39 @@ final class NativeValidatedData
      * @param  array<array-key, mixed>  $data
      * @param  list<string>  $topLevelExcluded  the attributes the top-level validator excluded
      * @param  array<string, array<int|string, ExcludedFieldTree|bool>>  $excludedFields  per parent, per item index; true when the whole item is excluded
+     * @param  list<string>  $wholeGroups  {@see WholeGroups}
      * @return array<array-key, mixed>|null
      */
-    public static function of(array $rules, array $data, array $topLevelExcluded, array $excludedFields): ?array
+    public static function of(array $rules, array $data, array $topLevelExcluded, array $excludedFields, array $wholeGroups = []): ?array
     {
         if (! self::factoryExcludesUnvalidatedKeys()) {
             return null;
         }
 
-        $tree = self::tree($rules);
+        $tree = self::tree($topLevelExcluded === [] ? self::withWholeGroups($rules, $wholeGroups) : $rules);
         // Laravel removes an excluded attribute and its rule first.
         $data = self::without(WildcardValidatedData::withoutExcluded($data, $excludedFields), $topLevelExcluded);
         $pruned = $tree instanceof RuleKeyNode ? RuleKeyPruner::prune($tree, $data, ExcludedFieldTree::forData($topLevelExcluded, $excludedFields)) : null;
 
         return $pruned ?? WildcardValidatedData::shapedByLaravel($rules, $data);
+    }
+
+    /**
+     * The rules with one rule for each whole group, which keeps its items
+     * without a look at their keys.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  list<string>  $parents
+     * @return array<string, mixed>
+     */
+    private static function withWholeGroups(array $rules, array $parents): array
+    {
+        foreach ($parents as $parent) {
+            $rules = array_filter($rules, static fn (int|string $key): bool => ! str_starts_with((string) $key, $parent . '.*'), ARRAY_FILTER_USE_KEY);
+            $rules[$parent] = '';
+        }
+
+        return $rules;
     }
 
     /**
