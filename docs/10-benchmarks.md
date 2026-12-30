@@ -48,7 +48,7 @@ The table shows the accepted numbers from `benchmarks/*.php`. The form request i
 
 ### Nested order lines
 
-1000 orders, each with 5 line items. Nested wildcards (`orders.*.line_items.*.product_id`) are expanded within the per-item closure.
+1000 orders, each with 5 line items. Nested wildcards (`orders.*.line_items.*.product_id`) are checked without expanding them to a rule per line item.
 
 ```php
 'orders'                            => FluentRule::array()->required()->each([

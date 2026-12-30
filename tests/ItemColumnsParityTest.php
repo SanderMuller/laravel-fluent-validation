@@ -48,7 +48,7 @@ function assertColumnParity(array $rules, array $data): void
 function columnValues(): array
 {
     return [
-        null, '', ' ', "\t\n", "\0", "\u{A0}", ' a', 'a', 'ab', 'abcde', 'SKU-1', 'a_b-1', 'a b', "a\n", '日本', 'ééééé', '👍👍',
+        null, '', ' ', "\t\n", "\0", "\u{A0}", ' a', 'a', 'ab', 'abcde', 'SKU-1', 'a_b-1', 'a b', "a\n", '日本', 'ééééé', '👍👍', '👍👍👍👍',
         0, 1, 5, -3, 11, PHP_INT_MAX, 1.0, 1.5, 0.4, 1e30,
         '0', '1', '5', '1.5', '-3', '1e1', ' 5', '05',
         true, false, [], [1], ['a' => 1], [1, 2, 3], [[]], [null], new stdClass(),
@@ -66,7 +66,7 @@ it('checks a field of all items like native', function (string $rule): void {
     'string', 'required|string', 'nullable|string', 'required|string|min:1', 'string|min:2|max:4', 'required|string|min:5', 'required|string|max:2', 'string|between:2,5', 'nullable|string|max:0',
     'required|string|in:a,ab,5', 'nullable|string|in:"SKU-1","a b"|max:3', 'string|not_in:a',
     'required|string|alpha', 'nullable|string|alpha_dash|min:2', 'string|alpha_num|max:3', 'required|string|regex:/^SKU-/', 'nullable|string|regex:/^\pL+$/u', 'string|alpha|regex:/b/', 'string|not_regex:/a/',
-    'integer', 'required|integer|min:1', 'nullable|integer|between:1,5', 'numeric', 'required|numeric|min:0.5', 'nullable|numeric|max:1.5', 'required|numeric|integer|min:0', 'numeric|in:1,5',
+    'integer', 'required|integer|min:1', 'nullable|integer|between:1,5', 'numeric', 'required|numeric|min:0.5', 'nullable|numeric|max:1.5', 'required|numeric|integer|min:0', 'numeric|in:1,5', 'integer|regex:/^1/', 'numeric|alpha_num',
     'boolean', 'required|boolean', 'nullable|boolean',
     'array', 'required|array', 'required|array|min:1', 'nullable|array|max:2',
     'sometimes|required|string',
@@ -126,9 +126,17 @@ it('gives the validated data of native for items with other keys', function (mix
     'an item with a name' => [['k' => ['name' => 'a', 'rows' => ['l' => ['id' => 1], 'm' => ['id' => 2]]]]],
     'an item with a dot in its name' => [['k.l' => ['name' => 'a', 'rows' => ['m.n' => ['id' => 1]]]]],
     'two nested lists with the same names' => [[['rows' => ['k' => ['id' => 1]]], ['rows' => ['k' => ['id' => 'x']]]]],
+    'two nested lists with the same names, a wrong value first' => [[['rows' => ['k' => ['id' => 'x']]], ['rows' => ['k' => ['id' => 1]]]]],
     'an item that is no array' => [['x', ['name' => 'a', 'rows' => [['id' => 1]]]]],
     'a nested item that is no array' => [[['name' => 'a', 'rows' => [['id' => 1], 'x', null]]]],
 ]);
+
+it('keeps only the group whole whose items have no other key', function (): void {
+    assertColumnParity(
+        ['items.*.a' => 'required|string', 'items2.*.b' => 'required|string'],
+        ['items' => [['a' => 'x']], 'items2' => [['b' => 'x', 'other' => 1]]],
+    );
+});
 
 it('keeps a group whole only when no top-level rule removes a part of it', function (string $field, string $rule): void {
     assertColumnParity([
