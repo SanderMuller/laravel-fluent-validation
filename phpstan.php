@@ -22,6 +22,10 @@ return Preset::package()
     // return type. A native one would break a subclass that overrides
     // safe() without a return type.
     ->withIgnoredError(identifier: 'typeCoverage.returnTypeCoverage', paths: ['src/HasFluentRules.php'], reportUnmatched: false)
+    // Laravel's ValidatedInput is generic only in projects that use
+    // calebdw/phpstan-laravel. Larastan, which this package uses, has no
+    // template for it.
+    ->withIgnoredError(identifier: 'generics.notCompatible', paths: ['src/ValidatedInput.php'], reportUnmatched: false)
     // Pest $this->fail() in closures — PHPStan can't resolve $this to TestCase
     ->withIgnoredError(identifier: 'method.notFound', paths: ['tests/'], reportUnmatched: false)
     // PHPUnit's AssertionFailedError / ExpectationFailedException are marked @internal

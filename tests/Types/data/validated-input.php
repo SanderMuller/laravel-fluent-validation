@@ -29,3 +29,11 @@ function nullableBoolean(ValidatedInput $safe, bool $fallback, ?bool $maybe): vo
     assertType('bool', $safe->nullableBoolean('active', false));
     assertType('bool', $safe->nullableBoolean('active', $fallback));
 }
+
+/**
+ * @param  ValidatedInput<array{limit: int}>  $safe
+ */
+function validatedShape(ValidatedInput $safe): void
+{
+    assertType('SanderMuller\FluentValidation\ValidatedInput<array{limit: int}>', $safe);
+}
