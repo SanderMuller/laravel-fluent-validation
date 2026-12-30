@@ -175,7 +175,8 @@ final class LaravelInput
     }
 
     /**
-     * Laravel's regex and not_regex accept only a string or a number.
+     * Laravel's regex and not_regex accept only a string or a number, and fail
+     * when preg_match() returns false, for example on invalid UTF-8 with the u flag.
      */
     public static function failsRegex(mixed $value, ?string $regex, ?string $notRegex): bool
     {
@@ -183,10 +184,10 @@ final class LaravelInput
             return true;
         }
 
-        if ($regex !== null && preg_match($regex, (string) $value) === 0) {
+        if ($regex !== null && preg_match($regex, (string) $value) !== 1) {
             return true;
         }
 
-        return $notRegex !== null && preg_match($notRegex, (string) $value) === 1;
+        return $notRegex !== null && preg_match($notRegex, (string) $value) !== 0;
     }
 }

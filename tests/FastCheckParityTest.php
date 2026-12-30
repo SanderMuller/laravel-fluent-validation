@@ -938,6 +938,23 @@ it('rejects an infinite number for alpha, as Laravel does', function (string $ru
     assertEntryPointParity(['name' => $rule, 'items.*.name' => $rule], ['name' => INF, 'items' => [['name' => INF]]], false);
 })->with(['alpha', 'alpha:ascii']);
 
+it('checks a value that a pattern cannot read like Laravel', function (string $rule, string $value): void {
+    // Older Laravel versions accept such a value for not_regex.
+    $passes = Validator::make(['name' => $value], ['name' => $rule])->passes();
+
+    assertEntryPointParity(['name' => $rule, 'items.*.name' => $rule], ['name' => $value, 'items' => [['name' => $value]]], $passes);
+})->with([
+    'regex, invalid UTF-8' => ['string|regex:/^\pL+$/u', "<b>\xff"],
+    'regex, UTF-8 that stops in a character' => ['string|regex:/^\pL+$/u', "caf\xc3"],
+    'regex, match limit' => ['string|regex:/(*NO_JIT)(*LIMIT_MATCH=1)a+b/', 'aaab'],
+    'not_regex, invalid UTF-8' => ['string|not_regex:/<b>/u', "<b>\xff"],
+    'not_regex, match limit' => ['string|not_regex:/(*NO_JIT)(*LIMIT_MATCH=1)a+b/', 'aaab'],
+]);
+
+it('accepts invalid UTF-8 for a pattern without the u flag, as Laravel does', function (string $rule): void {
+    assertEntryPointParity(['name' => $rule, 'items.*.name' => $rule], ['name' => "ab\xff", 'items' => [['name' => "ab\xff"]]], true);
+})->with(['string|regex:/^ab/', 'string|not_regex:/c/']);
+
 it('applies date next to date_format, as Laravel does', function (): void {
     $rules = ['time' => 'date|date_format:H:i', 'items.*.time' => 'date|date_format:H:i'];
 
