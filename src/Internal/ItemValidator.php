@@ -46,6 +46,11 @@ final readonly class ItemValidator
     public function validate(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array $conditionalFields, array &$excludedFields = []): array
     {
         $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $this->runs);
+
+        if (! $isScalar && $plan->allItemsPass($items)) {
+            return [];
+        }
+
         $itemRules = $plan->itemRules;
         $plan->path->parent = $parent;
         $siblingFields = $plan->siblingFields;

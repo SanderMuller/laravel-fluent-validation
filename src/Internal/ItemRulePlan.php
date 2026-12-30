@@ -48,6 +48,8 @@ final class ItemRulePlan
     /** @var (Closure(array<array-key, mixed>): bool)|null */
     private ?Closure $passAll = null;
 
+    private ?ItemColumns $columns = null;
+
     /** Is the plan kept for the next call? */
     private bool $kept = false;
 
@@ -56,6 +58,7 @@ final class ItemRulePlan
      * @param  array<string, list<array{action: string, field: string, values: list<string>}>>  $conditionalFields
      * @param  array<string, string>  $itemMessages
      * @param  array<string, true>  $siblingFields  the fields with a presence or value conditional
+     * @param  array<string, Closure(array<array-key, mixed>): bool>  $fastChecks  {@see ItemRuleCompiler::buildFastChecks()}
      * @param  array<array-key, Closure(array<array-key, mixed>): bool>  $passChecks  {@see ItemRuleCompiler::passChecks()}
      * @param  array<string, mixed>  $slowRules
      * @param  Closure(array<string, mixed>, array<array-key, Closure(array<array-key, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>  $laravelFields
@@ -69,6 +72,7 @@ final class ItemRulePlan
         public readonly array $itemMessages,
         public readonly array $siblingFields,
         public readonly ?string $dispatchField,
+        private readonly array $fastChecks,
         public readonly array $passChecks,
         public readonly array $slowRules,
         public readonly Closure $laravelFields,
@@ -140,6 +144,24 @@ final class ItemRulePlan
     public function passAll(): Closure
     {
         return $this->passAll ??= $this->passAllOf($this->itemRules, $this->passChecks);
+    }
+
+    /**
+     * Do all items pass, with no rule left for Laravel? Only for a kept plan
+     * whose rules are the same for each item. False can also mean that the
+     * items need the check one by one.
+     *
+     * @param  array<array-key, mixed>  $items
+     */
+    public function allItemsPass(array $items): bool
+    {
+        if (! $this->kept || $this->slowRules !== [] || $this->conditionalFields !== [] || $this->siblingFields !== []) {
+            return false;
+        }
+
+        $this->columns ??= ItemColumns::of($this->itemRules, $this->fastChecks);
+
+        return $this->columns->pass($items);
     }
 
     /**
@@ -281,6 +303,7 @@ final class ItemRulePlan
             $itemMessages,
             $siblingFields,
             DispatchField::find($compiler, $conditionalFields, $itemRules),
+            $fastChecks,
             $passChecks,
             $slowRules,
             self::laravelFieldFilter($isScalar, $itemRules, $fastChecks, $passChecks),

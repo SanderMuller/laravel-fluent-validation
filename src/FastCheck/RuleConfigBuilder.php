@@ -18,6 +18,13 @@ use Closure;
  */
 final class RuleConfigBuilder
 {
+    /** Per config key, the pattern of the rule. */
+    public const ALPHA_PATTERNS = [
+        'alpha' => '/\A[a-zA-Z]+\z/u',
+        'alphaDash' => '/\A[a-zA-Z0-9_-]+\z/u',
+        'alphaNum' => '/\A[a-zA-Z0-9]+\z/u',
+    ];
+
     /**
      * Initial config with every recognised key pre-populated. Contains both
      * the value-only keys (consumed by `buildValueClosure`) and the
@@ -350,15 +357,15 @@ final class RuleConfigBuilder
         }
 
         if (($c['alpha'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => \is_string($v) && (bool) preg_match('/\A[a-zA-Z]+\z/u', $v);
+            $checks[] = static fn (mixed $v): bool => \is_string($v) && (bool) preg_match(self::ALPHA_PATTERNS['alpha'], $v);
         }
 
         if (($c['alphaDash'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9_-]+\z/u', (string) $v);
+            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match(self::ALPHA_PATTERNS['alphaDash'], (string) $v);
         }
 
         if (($c['alphaNum'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match('/\A[a-zA-Z0-9]+\z/u', (string) $v);
+            $checks[] = static fn (mixed $v): bool => (\is_string($v) || \is_int($v) || \is_float($v)) && (bool) preg_match(self::ALPHA_PATTERNS['alphaNum'], (string) $v);
         }
     }
 

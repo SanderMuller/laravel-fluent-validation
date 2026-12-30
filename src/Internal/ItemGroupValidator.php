@@ -5,6 +5,7 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Validator as BaseValidator;
+use SanderMuller\FluentValidation\FastCheck\ColumnCheck;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 
 /**
@@ -112,13 +113,7 @@ final readonly class ItemGroupValidator
             return false;
         }
 
-        foreach ($items as $item) {
-            if (! $check($item)) {
-                return false;
-            }
-        }
-
-        return true;
+        return ColumnCheck::for($check)($items);
     }
 
     /**
