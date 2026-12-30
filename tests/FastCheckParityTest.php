@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use Brick\Math\Exception\NumberFormatException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Validator;
 use SanderMuller\FluentValidation\FastCheckCompiler;
@@ -954,6 +955,66 @@ it('checks a value that a pattern cannot read like Laravel', function (string $r
 it('accepts invalid UTF-8 for a pattern without the u flag, as Laravel does', function (string $rule): void {
     assertEntryPointParity(['name' => $rule, 'items.*.name' => $rule], ['name' => "ab\xff", 'items' => [['name' => "ab\xff"]]], true);
 })->with(['string|regex:/^ab/', 'string|not_regex:/c/']);
+
+/**
+ * Laravel 12 does not catch the exception of brick/math in its size rules.
+ */
+function laravelThrowsOnNumber(string $rule, int|float|string $value): bool
+{
+    try {
+        Validator::make(['price' => $value, 'limit' => 5], ['price' => $rule])->passes();
+    } catch (NumberFormatException) {
+        return true;
+    }
+
+    return false;
+}
+
+it('compares a number that PHP does not hold exactly, as Laravel does', function (string $rule, int|float|string $value, bool $passes): void {
+    $rules = ['price' => $rule, 'items.*.price' => str_replace(':limit', ':items.*.limit', $rule)];
+    $data = ['price' => $value, 'limit' => 5, 'items' => [['price' => $value, 'limit' => 5]]];
+
+    if (laravelThrowsOnNumber($rule, $value)) {
+        expect(static fn (): array => RuleSet::from($rules)->validate($data))->toThrow(NumberFormatException::class);
+
+        return;
+    }
+
+    assertEntryPointParity($rules, $data, $passes);
+})->with([
+    'infinite, min' => ['numeric|min:1', INF, false],
+    'negative infinite, max' => ['numeric|max:5', -INF, false],
+    'infinite, required min' => ['required|numeric|min:1', INF, false],
+    'infinite, gt a field' => ['numeric|gt:limit', INF, false],
+    'infinite, no size' => ['numeric', INF, true],
+    'exponent above the limit of Laravel, min' => ['numeric|min:1', '1e1001', false],
+    'exponent below the limit of Laravel, max' => ['numeric|max:5', '1e-1001', false],
+    'exponent above the limit of Laravel, gte a field' => ['numeric|gte:limit', '1e1001', false],
+    'exponent, min' => ['numeric|min:1', '1e3', true],
+    'decimal just above max' => ['numeric|max:5', '5.00000000000000000001', false],
+    'decimal just above between' => ['numeric|between:1,5', '5.00000000000000000001', false],
+    'decimal just above a field' => ['numeric|lte:limit', '5.00000000000000000001', false],
+    'decimal just below max' => ['numeric|max:5', '4.99999999999999999999', true],
+    'numeric string above the largest integer' => ['numeric|max:9223372036854775807', '9223372036854775808', false],
+    'integer above a large max' => ['integer|max:9007199254740992', 9_007_199_254_740_993, false],
+    'integer string above a large max' => ['integer|max:9007199254740992', '9007199254740993', false],
+    'integer below a large min' => ['integer|min:9007199254740993', 9_007_199_254_740_992, false],
+    'integer at a large max' => ['integer|max:9007199254740993', 9_007_199_254_740_993, true],
+]);
+
+it('reads a control character after a number like Laravel', function (string $rule, string $value): void {
+    $rules = ['price' => $rule, 'items.*.price' => $rule];
+    $data = ['price' => $value, 'items' => [['price' => $value]]];
+
+    if (laravelThrowsOnNumber($rule, $value)) {
+        expect(static fn (): array => RuleSet::from($rules)->validate($data))->toThrow(NumberFormatException::class);
+
+        return;
+    }
+
+    // Older Laravel versions accept it.
+    assertEntryPointParity($rules, $data, Validator::make(['price' => $value], ['price' => $rule])->passes());
+})->with(['numeric', 'numeric|min:1'])->with(['vertical tab' => "5\x0B", 'form feed' => "5\x0C"]);
 
 it('applies date next to date_format, as Laravel does', function (): void {
     $rules = ['time' => 'date|date_format:H:i', 'items.*.time' => 'date|date_format:H:i'];

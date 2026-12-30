@@ -352,18 +352,18 @@ final class ItemContextCompiler
      * Produce `[valueSize, refSize]` for a size comparison under the given
      * type flag. Returns null if the types don't match — Laravel rejects
      * `numeric|gt:ref` when ref isn't numeric, `string|gt:ref` when ref
-     * isn't string, `array|gt:ref` when ref isn't array.
+     * isn't string, `array|gt:ref` when ref isn't array. Also returns null
+     * for a number that only Laravel compares exactly.
      *
      * @return array{0: int|float, 1: int|float}|null
      */
     private static function sizePair(mixed $value, mixed $ref, bool $isNumeric, bool $isInteger, bool $isArray): ?array
     {
         if ($isNumeric || $isInteger) {
-            if (! is_numeric($ref) || ! is_numeric($value)) {
-                return null;
-            }
+            $size = LaravelInput::exactNumber($value);
+            $refSize = LaravelInput::exactNumber($ref);
 
-            return [$value + 0, $ref + 0];
+            return $size === null || $refSize === null ? null : [$size, $refSize];
         }
 
         if ($isArray) {

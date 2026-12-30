@@ -92,9 +92,10 @@ final class RuleConfigBuilder
             $part === 'bail' => $config,
             // Size bounds intersect: Laravel applies every min/max/between rule.
             // Plain decimal bounds only: Laravel compares the size with the bound as numbers.
-            preg_match('/^min:(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'min' => max((float) $bound[1], $config['min'] ?? PHP_INT_MIN)],
-            preg_match('/^max:(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'max' => min((float) $bound[1], $config['max'] ?? PHP_INT_MAX)],
-            preg_match('/^between:(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/', $part, $bounds) === 1 => [
+            // At most 15 characters, because a float does not hold a longer number exactly.
+            preg_match('/^min:(?!-?[\d.]{16})(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'min' => max((float) $bound[1], $config['min'] ?? PHP_INT_MIN)],
+            preg_match('/^max:(?!-?[\d.]{16})(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'max' => min((float) $bound[1], $config['max'] ?? PHP_INT_MAX)],
+            preg_match('/^between:(?![\d.]{16})(\d+(?:\.\d+)?),(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bounds) === 1 => [
                 ...$config,
                 'min' => max((float) $bounds[1], $config['min'] ?? PHP_INT_MIN),
                 'max' => min((float) $bounds[2], $config['max'] ?? PHP_INT_MAX),
@@ -199,19 +200,17 @@ final class RuleConfigBuilder
             if ($hasSize) {
                 // Laravel's getSize() order: a numeric rule measures the number first.
                 if (($isNumeric || $isInteger) && is_numeric($value)) {
-                    // is_numeric narrows to int|float|numeric-string; +0
-                    // promotes string to int/float uniformly.
-                    $size = is_string($value) ? $value + 0 : $value;
+                    $size = LaravelInput::exactNumber($value);
                 } elseif (is_scalar($value)) {
                     // Also true, which passes `integer`.
                     $size = mb_strlen((string) $value);
                 } elseif (is_array($value)) {
                     $size = count($value);
                 } else {
-                    return false;
+                    $size = null;
                 }
 
-                if ($min !== null && $size < $min) {
+                if ($size === null || ($min !== null && $size < $min)) {
                     return false;
                 }
 
@@ -312,7 +311,7 @@ final class RuleConfigBuilder
         }
 
         if (($c['numeric'] ?? false) === true) {
-            $checks[] = static fn (mixed $v): bool => is_numeric($v);
+            $checks[] = LaravelInput::isNumeric(...);
         }
 
         if (($c['integer'] ?? false) === true) {

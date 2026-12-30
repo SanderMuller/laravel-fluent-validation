@@ -100,3 +100,14 @@ it('returns an array whose fields do not fit a wildcard in a part of a name', fu
         ->and(RuleSet::from($rules)->validate(['items' => [['name' => 'a']]]))->toBe(['items' => [['name' => 'a']]])
         ->and(RuleSet::from($rules)->validate(['items' => [['name' => 'a', 'user_id' => 1]]]))->toBe(['items' => [['user_id' => 1]]]);
 });
+
+it('does not read the fields of an item that is an object, where Laravel accepts the item and clears its properties', function (): void {
+    $rules = ['items.*.name' => 'required|string'];
+    $native = (object) ['name' => ['not a string']];
+    $item = (object) ['name' => 'a'];
+
+    expect(validator(['items' => [$native]], $rules)->passes())->toBeTrue()
+        ->and($native->name)->toBeNull()
+        ->and(RuleSet::from($rules)->check(['items' => [$item]])->errors()->keys())->toBe(['items.0.name'])
+        ->and($item->name)->toBe('a');
+});

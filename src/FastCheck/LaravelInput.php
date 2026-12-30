@@ -190,4 +190,29 @@ final class LaravelInput
 
         return $notRegex !== null && preg_match($notRegex, (string) $value) !== 0;
     }
+
+    /**
+     * The number that a size rule compares, or null for a value that needs
+     * Laravel itself: it compares the decimal text, and a PHP number holds
+     * only up to 15 digits exactly. It also limits the exponent.
+     */
+    public static function exactNumber(mixed $value): int|float|null
+    {
+        if (is_string($value)) {
+            return is_numeric($value) && strlen($value) <= 15 && strpbrk($value, "eE\x0B\x0C") === false ? $value + 0 : null;
+        }
+
+        return is_int($value) || (is_float($value) && is_finite($value)) ? $value : null;
+    }
+
+    /**
+     * Laravel's numeric check, which is stricter than is_numeric() for a
+     * vertical tab or a form feed after the number.
+     *
+     * @phpstan-assert-if-true int|float|numeric-string $value
+     */
+    public static function isNumeric(mixed $value): bool
+    {
+        return is_numeric($value) && (! is_string($value) || strpbrk($value, "\x0B\x0C") === false);
+    }
 }

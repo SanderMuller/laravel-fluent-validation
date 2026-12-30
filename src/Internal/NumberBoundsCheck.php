@@ -70,7 +70,7 @@ final class NumberBoundsCheck
             foreach ($mins as $child => $min) {
                 $value = $item[$child] ?? null;
 
-                if (is_int($value) || (is_float($value) && isset($floats[$child]))) {
+                if (is_int($value) || (is_float($value) && isset($floats[$child]) && is_finite($value))) {
                     if ($value < $min) {
                         return false;
                     }
@@ -100,7 +100,7 @@ final class NumberBoundsCheck
             foreach ($mins as $child => $min) {
                 $value = $item[$child] ?? null;
 
-                if (is_int($value) || (is_float($value) && isset($floats[$child]))) {
+                if (is_int($value) || (is_float($value) && isset($floats[$child]) && is_finite($value))) {
                     if ($value < $min || $value > ($maxes[$child] ?? INF)) {
                         return false;
                     }
