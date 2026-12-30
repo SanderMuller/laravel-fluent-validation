@@ -2,6 +2,19 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.62.0 - 2026-12-30
+
+### Added
+
+- Added a `TValidated` template to `ValidatedInput`, so `RuleSet::check()->safe()` keeps the validated shape in PHPStan (#64).
+
+### Changed
+
+- Wildcard arrays with simple rules validate two to three times faster, up to about 400x faster than Laravel.
+- Form requests with `HasFluentRules` validate wildcard arrays up to about 125x faster than Laravel, was about 60x.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.61.4...1.62.0
+
 ## 1.61.4 - 2026-12-30
 
 ### Changed
