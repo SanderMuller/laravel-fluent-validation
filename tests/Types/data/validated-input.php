@@ -37,3 +37,23 @@ function validatedShape(ValidatedInput $safe): void
 {
     assertType('SanderMuller\FluentValidation\ValidatedInput<array{limit: int}>', $safe);
 }
+
+/**
+ * merge() can replace a value, so the shape does not hold for the result.
+ *
+ * @param  ValidatedInput<array{limit: int}>  $safe
+ */
+function mergedShape(ValidatedInput $safe): void
+{
+    assertType('SanderMuller\FluentValidation\ValidatedInput<array<string, mixed>>', $safe->merge(['limit' => 'none']));
+}
+
+/**
+ * A known shape fits a signature that does not name one.
+ *
+ * @param  ValidatedInput<array{limit: int}>  $safe
+ */
+function shapeFitsBareName(ValidatedInput $safe): ValidatedInput
+{
+    return $safe;
+}

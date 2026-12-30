@@ -10,9 +10,11 @@ use Illuminate\Support\ValidatedInput as BaseValidatedInput;
  * boolean accessors.
  * Returned by Validated::safe().
  *
- * @template TValidated of array<string, mixed> = array<string, mixed>
+ * @template-covariant TValidated of array<string, mixed> = array<string, mixed>
  *
  * @extends BaseValidatedInput<TValidated>
+ *
+ * @method self<array<string, mixed>> merge(array<array-key, mixed> $items)
  */
 final class ValidatedInput extends BaseValidatedInput
 {

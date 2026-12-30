@@ -76,6 +76,8 @@ final class Validated
      * Return validated data as a ValidatedInput instance for fluent access
      * (->only(), ->except(), ->collect(), ->file(), ->files(), etc.).
      *
+     * @return ValidatedInput<TValidated>
+     *
      * @throws ValidationException if validation failed
      */
     public function safe(): ValidatedInput
@@ -84,7 +86,10 @@ final class Validated
             throw new ValidationException($this->validator());
         }
 
-        return new ValidatedInput($this->validated);
+        /** @var ValidatedInput<TValidated> $safe */
+        $safe = new ValidatedInput($this->validated);
+
+        return $safe;
     }
 
     /**
