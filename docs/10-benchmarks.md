@@ -4,14 +4,14 @@ Measured numbers for the optimizations described in [Performance](09-performance
 
 | Scenario                                                                    | Optimizations                          | Native Laravel | Optimized   | Speedup |
 |-----------------------------------------------------------------------------|----------------------------------------|----------------|-------------|---------|
-| [Product import](#product-import), 500 items, simple rules                  | Wildcard, fast-check                   | ~70ms          | **~0.7ms**  | ~95x    |
-| [Nested order lines](#nested-order-lines), 1000 orders × 5 line items       | Wildcard, fast-check (nested)          | ~372ms         | **~2.4ms**  | ~158x   |
-| [Conditional import](#conditional-import), 100 items, 47 conditional fields | Wildcard, pre-evaluation               | ~130ms         | **~1.2ms**  | ~102x   |
-| [Event scheduling](#event-scheduling), 100 items, field-ref dates           | Wildcard, fast-check (field-ref dates) | ~9ms           | **~0.3ms**  | ~28x    |
-| [Article submission](#article-submission), 50 items, custom Rule objects    | Wildcard, fast-check (custom objects)  | ~4ms           | **~0.4ms**  | ~11x    |
+| [Product import](#product-import), 500 items, simple rules                  | Wildcard, fast-check                   | ~67ms          | **~0.2ms**  | ~325x   |
+| [Nested order lines](#nested-order-lines), 1000 orders × 5 line items       | Wildcard, fast-check (nested)          | ~378ms         | **~0.9ms**  | ~430x   |
+| [Conditional import](#conditional-import), 100 items, 47 conditional fields | Wildcard, pre-evaluation               | ~125ms         | **~1.1ms**  | ~113x   |
+| [Event scheduling](#event-scheduling), 100 items, field-ref dates           | Wildcard, fast-check (field-ref dates) | ~9ms           | **~0.3ms**  | ~32x    |
+| [Article submission](#article-submission), 50 items, custom Rule objects    | Wildcard, fast-check (custom objects)  | ~4ms           | **~0.4ms**  | ~12x    |
 | [Login form](#login-form), 3 fields, no wildcards                           | Fast-check (flat)                      | ~0.06ms        | **~0.01ms** | ~5x     |
 
-All numbers are from `php benchmark.php` (Laravel 13.50, macOS, PHP 8.5, OPcache), which measures `RuleSet::validate()`; CI runs produce the same scenarios on Ubuntu. Laravel 13.50 made its own validator faster, so the speedups on 13.49 are higher. A form request with `HasFluentRules` gains less on the same scenarios, measured with a new request for each call: about 59x for the product import, 60x for the nested order lines, 53x for the conditional import, 19x for the event scheduling, and 8x for the article submission.
+All numbers are from `php benchmark.php` (Laravel 13.50, macOS, PHP 8.5, OPcache), which measures `RuleSet::validate()`; CI runs produce the same scenarios on Ubuntu. Laravel 13.50 made its own validator faster, so the speedups on 13.49 are higher. A form request with `HasFluentRules` gains less on the same scenarios, measured with a new request for each call: about 127x for the product import, 90x for the nested order lines, 59x for the conditional import, 22x for the event scheduling, and 9x for the article submission.
 
 ## Instruction counts
 
@@ -44,7 +44,7 @@ The table shows the accepted numbers from `benchmarks/*.php`. The form request i
 ]),
 ```
 
-**Optimizations**: O(n) wildcard expansion + fast-check closures for all fields.
+**Optimizations**: O(n) wildcard expansion + fast-check closures that check all items field by field.
 
 ### Nested order lines
 
@@ -62,7 +62,7 @@ The table shows the accepted numbers from `benchmarks/*.php`. The form request i
 ]),
 ```
 
-**Optimizations**: O(n) wildcard expansion + fast-check closures, including the nested level.
+**Optimizations**: O(n) wildcard expansion + fast-check closures that check all items field by field, including the nested level.
 
 ### Conditional import
 
