@@ -10,10 +10,10 @@ The `HasFluentRules` trait (and `FluentFormRequest`) applies six optimizations a
 
 | Optimization | What it does | Speedup |
 |---|---|---|
-| **RuleSet first** | Validates the request with RuleSet's per-item engine; a pass uses that result, a failure validates again on the full path for Laravel's messages | Up to about 90x for simple rules |
+| **RuleSet first** | Validates the request with RuleSet's per-item engine; a pass uses that result, a failure validates again on the full path for Laravel's messages | Up to about 60x for simple rules |
 | **O(n) wildcard expansion** | `WildcardExpander` replaces Laravel's O(n²) approach | ~20% for large arrays |
 | **Per-attribute fast-checks** | Pure PHP closures skip Laravel for valid items (rules listed below) | Skips Laravel for valid items when RuleSet first does not apply |
-| **Partial fast-check** | Fast-checkable fields use PHP, non-eligible fields go through Laravel | About 3.5x with custom Rule objects when RuleSet first does not apply |
+| **Partial fast-check** | Fast-checkable fields use PHP, non-eligible fields go through Laravel | About 2x with custom Rule objects when RuleSet first does not apply |
 | **Batched DB validation** | `exists`/`unique` rules batched into single `whereIn` query | N queries → 1 query |
 | **Rule-parse memoization** | Caches Laravel's rule-string parsing worker-wide; residual slow-path rules parse once instead of per probe and per item | ~2x on the slow-path residual |
 
@@ -51,10 +51,11 @@ class ImportRequest extends FormRequest
 
 | Scenario | With HasFluentRules |
 |---|---|
-| 500 items, simple rules | about 89x faster than native |
-| 1000 orders × 5 nested line items | about 77x |
-| 100 items, 47 conditional fields | about 42x |
-| 100 items, field-ref dates; 50 items, custom Rule objects | about 19x |
+| 500 items, simple rules | about 59x faster than native |
+| 1000 orders × 5 nested line items | about 60x |
+| 100 items, 47 conditional fields | about 53x |
+| 100 items, field-ref dates | about 19x |
+| 50 items, custom Rule objects | about 8x |
 | 200 items, exists rule | 200 queries → 1 query |
 
 ### RuleSet::validate() (inline validation)

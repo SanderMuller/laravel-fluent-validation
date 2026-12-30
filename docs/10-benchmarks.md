@@ -4,14 +4,14 @@ Measured numbers for the optimizations described in [Performance](09-performance
 
 | Scenario                                                                    | Optimizations                          | Native Laravel | Optimized   | Speedup |
 |-----------------------------------------------------------------------------|----------------------------------------|----------------|-------------|---------|
-| [Product import](#product-import), 500 items, simple rules                  | Wildcard, fast-check                   | ~85ms          | **~0.5ms**  | ~172x   |
-| [Nested order lines](#nested-order-lines), 1000 orders × 5 line items       | Wildcard, fast-check (nested)          | ~412ms         | **~1.4ms**  | ~304x   |
-| [Conditional import](#conditional-import), 100 items, 47 conditional fields | Wildcard, pre-evaluation               | ~114ms         | **~1.5ms**  | ~74x    |
-| [Event scheduling](#event-scheduling), 100 items, field-ref dates           | Wildcard, fast-check (field-ref dates) | ~12ms          | **~0.5ms**  | ~23x    |
-| [Article submission](#article-submission), 50 items, custom Rule objects    | Wildcard, fast-check (custom objects)  | ~5ms           | **~0.2ms**  | ~29x    |
-| [Login form](#login-form), 3 fields, no wildcards                           | Fast-check (flat)                      | ~0.1ms         | **~0.01ms** | ~11x    |
+| [Product import](#product-import), 500 items, simple rules                  | Wildcard, fast-check                   | ~70ms          | **~0.7ms**  | ~95x    |
+| [Nested order lines](#nested-order-lines), 1000 orders × 5 line items       | Wildcard, fast-check (nested)          | ~372ms         | **~2.4ms**  | ~158x   |
+| [Conditional import](#conditional-import), 100 items, 47 conditional fields | Wildcard, pre-evaluation               | ~130ms         | **~1.2ms**  | ~102x   |
+| [Event scheduling](#event-scheduling), 100 items, field-ref dates           | Wildcard, fast-check (field-ref dates) | ~9ms           | **~0.3ms**  | ~28x    |
+| [Article submission](#article-submission), 50 items, custom Rule objects    | Wildcard, fast-check (custom objects)  | ~4ms           | **~0.4ms**  | ~11x    |
+| [Login form](#login-form), 3 fields, no wildcards                           | Fast-check (flat)                      | ~0.06ms        | **~0.01ms** | ~5x     |
 
-All numbers are from `php benchmark.php` (macOS, PHP 8.5, OPcache), which measures `RuleSet::validate()`; CI runs produce the same scenarios on Ubuntu. A form request with `HasFluentRules` gains less on the same scenarios, measured with a new request for each call: about 89x for the product import, 77x for the nested order lines, 42x for the conditional import, and 19x for the event scheduling and the article submission.
+All numbers are from `php benchmark.php` (Laravel 13.50, macOS, PHP 8.5, OPcache), which measures `RuleSet::validate()`; CI runs produce the same scenarios on Ubuntu. Laravel 13.50 made its own validator faster, so the speedups on 13.49 are higher. A form request with `HasFluentRules` gains less on the same scenarios, measured with a new request for each call: about 59x for the product import, 60x for the nested order lines, 53x for the conditional import, 19x for the event scheduling, and 8x for the article submission.
 
 ## Instruction counts
 
@@ -140,6 +140,6 @@ An excerpt of the same rules in fluent form:
 'remember' => FluentRule::boolean()->nullable(),
 ```
 
-**Optimizations**: Fast-check closures for all three fields, with the compiled closures cached by rule string so repeat FormRequest validations skip recompilation. Absolute savings are small (~0.1ms → ~0.01ms), but the relative speedup is ~11x since a simple form doesn't give Laravel much wildcard work to amortize against.
+**Optimizations**: Fast-check closures for all three fields, with the compiled closures cached by rule string so repeat FormRequest validations skip recompilation. Absolute savings are small (~0.06ms → ~0.01ms), and the relative speedup is ~5x since a simple form doesn't give Laravel much wildcard work to amortize against.
 
 </details>
