@@ -53,7 +53,7 @@ final class HookedFormRequestBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('orders-200', instructions: '14.49M', cycles: '15.36M', memory: '44.84KiB')]
+    #[ExpectedFor('orders-200', instructions: '10.89M', cycles: '11.73M', memory: '89.56KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();

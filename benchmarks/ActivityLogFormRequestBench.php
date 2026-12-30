@@ -53,7 +53,7 @@ final class ActivityLogFormRequestBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('entries-250', instructions: '11.56M', cycles: '12.61M', memory: '171.2KiB')]
+    #[ExpectedFor('entries-250', instructions: '10.65M', cycles: '11.80M', memory: '172.3KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();

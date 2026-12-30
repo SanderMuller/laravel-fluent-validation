@@ -56,7 +56,7 @@ final class PreparedRulesBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('entries-100', instructions: '9.756M', cycles: '11.05M', memory: '488.4KiB')]
+    #[ExpectedFor('entries-100', instructions: '9.304M', cycles: '10.61M', memory: '488.4KiB')]
     public function benchPrepare(int $count): void
     {
         RuleSet::from($this->rules)->prepare($this->data);

@@ -54,7 +54,7 @@ final class CustomRuleFormRequestBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-500', instructions: '25.41M', cycles: '29.15M', memory: '293.4KiB')]
+    #[ExpectedFor('items-500', instructions: '24.34M', cycles: '28.07M', memory: '293.5KiB')]
     public function benchValidate(int $count): void
     {
         (clone $this->request)->validateResolved();

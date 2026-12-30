@@ -55,7 +55,7 @@ final class FailingFormRequestBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-500', instructions: '68.78M', cycles: '82.03M', memory: '1.595MiB')]
+    #[ExpectedFor('items-500', instructions: '65.16M', cycles: '78.41M', memory: '1.595MiB')]
     public function benchValidate(int $count): void
     {
         $this->validate(clone $this->request);

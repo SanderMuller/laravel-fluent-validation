@@ -62,7 +62,7 @@ final class NestedOrderBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('orders-1000', instructions: '26.31M', cycles: '28.53M', memory: '12.22KiB')]
+    #[ExpectedFor('orders-1000', instructions: '12.43M', cycles: '14.08M', memory: '424.4KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);

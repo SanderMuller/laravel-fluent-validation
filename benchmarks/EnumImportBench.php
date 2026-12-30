@@ -62,7 +62,7 @@ final class EnumImportBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('tickets-500', instructions: '8.105M', cycles: '9.064M', memory: '46.04KiB')]
+    #[ExpectedFor('tickets-500', instructions: '7.741M', cycles: '8.556M', memory: '45.84KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
