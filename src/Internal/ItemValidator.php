@@ -13,11 +13,12 @@ use SanderMuller\FluentValidation\PresenceConditionalReducer;
 use SanderMuller\FluentValidation\ValueConditionalReducer;
 
 /**
- * Executes the per-item validation loop for a wildcard group. Applies
- * fast-check closures first, falling back to Laravel validators for
- * slow rules. Owns the dispatch cache (reduce rules once per distinct
- * dispatch-value). {@see CachedItemValidators} reuses a `Validator` across
- * the items with the same effective rule set.
+ * Validates the items of a wildcard group: all items at once when
+ * {@see ItemRulePlan::allItemsPass()}, otherwise item by item, with the
+ * fast-check closures first and Laravel validators for slow rules. Owns the
+ * dispatch cache (reduce rules once per distinct dispatch-value).
+ * {@see CachedItemValidators} reuses a `Validator` across the items with the
+ * same effective rule set.
  *
  * @internal
  *
@@ -127,11 +128,9 @@ final readonly class ItemValidator
     }
 
     /**
-     * Batch database validation: for rules without conditionals, pre-query
-     * all exists/unique values in one shot and set a precomputed verifier
-     * on per-item validators so they skip individual DB queries. Presence
-     * conditionals can drop or rewrite rules per item, so the batched set
-     * would no longer match the per-item rule set — disable batching.
+     * Looks up the exists/unique values of all items at once, so the item
+     * validators run no query for them. Not with a conditional rule: the
+     * rules can then differ per item.
      *
      * @param  array<int|string, mixed>  $items
      */

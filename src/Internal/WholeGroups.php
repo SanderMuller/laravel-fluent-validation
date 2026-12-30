@@ -4,9 +4,10 @@ namespace SanderMuller\FluentValidation\Internal;
 
 /**
  * The groups whose items hold no key without a rule, as {@see ItemColumns}
- * found them. The validated data of such a group is its input.
+ * found them. The validated data of such a group is its input, unless a
+ * top-level rule excludes a part of it.
  *
- * @internal Implementation detail of `EngineRules`.
+ * @internal Implementation detail of `RuleSet` and `EnginePass`.
  */
 final class WholeGroups
 {

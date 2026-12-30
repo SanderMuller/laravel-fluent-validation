@@ -28,7 +28,9 @@ final class SizeFastPath
     private static ?WeakMap $shapes = null;
 
     /**
-     * What a check that {@see wrap()} made accepts without the full check.
+     * The type, bounds, `in` values and pattern of a check that {@see wrap()}
+     * made. A blank string, an empty array and an infinite number still need
+     * the check itself.
      *
      * @return Shape|null
      */
@@ -86,8 +88,6 @@ final class SizeFastPath
     }
 
     /**
-     * The patterns a string must match.
-     *
      * @param  array<string, mixed>  $config
      * @return list<string>
      */
@@ -130,7 +130,7 @@ final class SizeFastPath
 
             $length = mb_strlen($value);
 
-            return $length >= $min && $length <= $max && ($pattern === null || preg_match($pattern, $value) === 1 || $check($value));
+            return $length >= $min && $length <= $max && ($pattern === null || preg_match($pattern, $value) === 1);
         };
     }
 

@@ -31,14 +31,6 @@ function nullableBoolean(ValidatedInput $safe, bool $fallback, ?bool $maybe): vo
 }
 
 /**
- * @param  ValidatedInput<array{limit: int}>  $safe
- */
-function validatedShape(ValidatedInput $safe): void
-{
-    assertType('SanderMuller\FluentValidation\ValidatedInput<array{limit: int}>', $safe);
-}
-
-/**
  * merge() can replace a value, so the shape does not hold for the result.
  *
  * @param  ValidatedInput<array{limit: int}>  $safe

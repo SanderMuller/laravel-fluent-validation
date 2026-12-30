@@ -62,7 +62,7 @@ final readonly class ItemColumns
 
     /**
      * @param  array<array-key, mixed>  $items
-     * @param  WholeGroups  $wholeGroups  gets the parent when each item, and each nested item, holds only fields with a rule
+     * @param  WholeGroups  $wholeGroups  gets the parent only when each item, and each nested item, holds only fields with a rule
      */
     public function pass(array $items, string $parent, WholeGroups $wholeGroups): bool
     {
@@ -120,7 +120,8 @@ final readonly class ItemColumns
     }
 
     /**
-     * The items of all lists. A value that is not an array has no items.
+     * The items of all lists. array_values() keeps items with the same string
+     * key apart. A value that is not an array has no items.
      *
      * @param  list<mixed>  $lists
      * @return list<mixed>
@@ -133,8 +134,9 @@ final readonly class ItemColumns
     }
 
     /**
-     * Is each value a list of filled arrays, and not empty? Laravel leaves
-     * an empty array out of the validated data, and escapes some keys.
+     * Is each value a list of filled arrays, and not empty? Laravel can
+     * leave an empty array out of the validated data, and escapes a dot in a
+     * key, which a list cannot have.
      *
      * @param  list<mixed>  $lists
      */

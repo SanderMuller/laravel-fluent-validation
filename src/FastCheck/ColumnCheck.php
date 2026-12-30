@@ -5,16 +5,16 @@ namespace SanderMuller\FluentValidation\FastCheck;
 use Closure;
 
 /**
- * A value check for a list of values, such as one field of each item: a loop
- * without a call per value. The loop accepts a plain value of the rule's type
- * itself. The value check decides for each other value.
+ * A value check for a list of values, such as one field of each item. For a
+ * check with a {@see SizeFastPath::shape()}, the loop accepts a plain value of
+ * the rule's type without a call. The check decides for each other value.
  *
  * @internal
  */
 final class ColumnCheck
 {
     /**
-     * @param  Closure(mixed): bool  $check  a check of {@see CoreValueCompiler}
+     * @param  Closure(mixed): bool  $check  a check that `FastCheckCompiler::compile()` made
      * @return Closure(array<array-key, mixed>): bool
      */
     public static function for(Closure $check): Closure
@@ -71,7 +71,8 @@ final class ColumnCheck
 
     /**
      * A character has one to four bytes, so most strings need no count of
-     * their characters. The pattern runs once for all these strings.
+     * their characters. One preg_grep() matches the pattern for all strings
+     * of a valid length.
      *
      * @param  array<array-key, mixed>  $values
      * @param  Closure(mixed): bool  $check
@@ -100,13 +101,14 @@ final class ColumnCheck
             }
         }
 
-        if ($pattern === null) {
+        // An invalid pattern gives an error, but in Laravel only when a value needs it.
+        if ($pattern === null || $strings === []) {
             return true;
         }
 
         $matches = preg_grep($pattern, $strings);
 
-        return ($matches !== false && \count($matches) === \count($strings)) || self::each($strings, $check);
+        return $matches !== false && \count($matches) === \count($strings);
     }
 
     /**

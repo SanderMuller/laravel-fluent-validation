@@ -46,7 +46,7 @@ final class NativeValidatedData
      * @param  list<string>  $wholeGroups  {@see WholeGroups}
      * @return array<array-key, mixed>|null
      */
-    public static function of(array $rules, array $data, array $topLevelExcluded, array $excludedFields, array $wholeGroups = []): ?array
+    public static function of(array $rules, array $data, array $topLevelExcluded, array $excludedFields, array $wholeGroups): ?array
     {
         if (! self::factoryExcludesUnvalidatedKeys()) {
             return null;
