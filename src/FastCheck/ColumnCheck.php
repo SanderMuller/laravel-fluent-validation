@@ -31,7 +31,7 @@ final class ColumnCheck
             'integer', 'numeric' => static fn (array $values): bool => self::numbers($values, $check, $type === 'numeric', max($min, -PHP_FLOAT_MAX), min($max, PHP_FLOAT_MAX)),
             'string' => static fn (array $values): bool => self::strings($values, $check, $min, $max, $in, $pattern),
             'boolean' => static fn (array $values): bool => self::booleans($values, $check),
-            default => static fn (array $values): bool => self::each($values, $check),
+            'array' => static fn (array $values): bool => self::arrays($values, $check, $min, $max),
         };
     }
 
@@ -70,9 +70,8 @@ final class ColumnCheck
     }
 
     /**
-     * A string that starts with a character after the space is not blank. A
-     * character has one to four bytes, so most strings need no count of their
-     * characters.
+     * A character has one to four bytes, so most strings need no count of
+     * their characters. The pattern runs once for all strings.
      *
      * @param  array<array-key, mixed>  $values
      * @param  Closure(mixed): bool  $check
@@ -81,18 +80,41 @@ final class ColumnCheck
     private static function strings(array $values, Closure $check, int|float $min, int|float $max, ?array $in, ?string $pattern): bool
     {
         $minBytes = 4 * $min;
+        $hasOnlyPlainValues = true;
 
         foreach ($values as $value) {
             if (\is_string($value)
-                && ($value[0] ?? ' ') > ' '
+                && \trim($value) !== ''
                 && ($in === null || isset($in[$value]))
                 && ((\strlen($value) <= $max && \strlen($value) >= $minBytes) || (($length = mb_strlen($value)) >= $min && $length <= $max))
-                && ($pattern === null || preg_match($pattern, $value) === 1)
             ) {
                 continue;
             }
 
             if (! $check($value)) {
+                return false;
+            }
+
+            $hasOnlyPlainValues = false;
+        }
+
+        if ($pattern === null) {
+            return true;
+        }
+
+        $matches = $hasOnlyPlainValues ? preg_grep($pattern, $values) : false;
+
+        return ($matches !== false && \count($matches) === \count($values)) || self::each($values, $check);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @param  Closure(mixed): bool  $check
+     */
+    private static function booleans(array $values, Closure $check): bool
+    {
+        foreach ($values as $value) {
+            if (! \is_bool($value) && ! $check($value)) {
                 return false;
             }
         }
@@ -104,10 +126,14 @@ final class ColumnCheck
      * @param  array<array-key, mixed>  $values
      * @param  Closure(mixed): bool  $check
      */
-    private static function booleans(array $values, Closure $check): bool
+    private static function arrays(array $values, Closure $check, int|float $min, int|float $max): bool
     {
         foreach ($values as $value) {
-            if (! \is_bool($value) && ! $check($value)) {
+            if (\is_array($value) && $value !== [] && \count($value) >= $min && \count($value) <= $max) {
+                continue;
+            }
+
+            if (! $check($value)) {
                 return false;
             }
         }
