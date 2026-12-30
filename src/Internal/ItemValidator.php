@@ -8,6 +8,7 @@ use Illuminate\Validation\Validator as BaseValidator;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 use SanderMuller\FluentValidation\MemoizingValidator;
+use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\PresenceConditionalReducer;
 use SanderMuller\FluentValidation\ValueConditionalReducer;
 
@@ -47,13 +48,8 @@ final readonly class ItemValidator
     public function validate(array $items, array $itemRules, array $itemMessages, array $itemAttributes, string $parent, bool $isScalar, array $conditionalFields, array &$excludedFields = []): array
     {
         $plan = ItemRulePlan::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $isScalar, $this->runs);
-        $holdOnlyFields = false;
 
-        if (! $isScalar && $plan->allItemsPass($items, $holdOnlyFields)) {
-            if ($holdOnlyFields) {
-                $this->wholeGroups->parents[] = $parent;
-            }
-
+        if (! $isScalar && $plan->allItemsPass($items, $parent, $this->wholeGroups)) {
             return [];
         }
 
@@ -70,17 +66,7 @@ final readonly class ItemValidator
         /** @var array<string, list<string>> $errors */
         $errors = [];
 
-        // Batch database validation: for rules without conditionals, pre-query
-        // all exists/unique values in one shot and set a precomputed verifier
-        // on per-item validators so they skip individual DB queries. Presence
-        // conditionals can drop or rewrite rules per item, so the batched set
-        // would no longer match the per-item rule set — disable batching.
-        $batchVerifier = null;
-        if ($conditionalFields === [] && $siblingFields === [] && BatchDatabaseChecker::isAvailable()) {
-            $batchVerifier = $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar);
-        }
-
-        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $batchVerifier, $this->runs);
+        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $this->batchVerifier($plan, $items, $isScalar), $this->runs);
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {
@@ -138,6 +124,22 @@ final readonly class ItemValidator
         }
 
         return $errors;
+    }
+
+    /**
+     * Batch database validation: for rules without conditionals, pre-query
+     * all exists/unique values in one shot and set a precomputed verifier
+     * on per-item validators so they skip individual DB queries. Presence
+     * conditionals can drop or rewrite rules per item, so the batched set
+     * would no longer match the per-item rule set — disable batching.
+     *
+     * @param  array<int|string, mixed>  $items
+     */
+    private function batchVerifier(ItemRulePlan $plan, array $items, bool $isScalar): ?PrecomputedPresenceVerifier
+    {
+        return $plan->conditionalFields === [] && $plan->siblingFields === [] && BatchDatabaseChecker::isAvailable()
+            ? $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar)
+            : null;
     }
 
     /**

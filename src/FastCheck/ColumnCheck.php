@@ -71,7 +71,7 @@ final class ColumnCheck
 
     /**
      * A character has one to four bytes, so most strings need no count of
-     * their characters. The pattern runs once for all strings.
+     * their characters. The pattern runs once for all these strings.
      *
      * @param  array<array-key, mixed>  $values
      * @param  Closure(mixed): bool  $check
@@ -80,31 +80,33 @@ final class ColumnCheck
     private static function strings(array $values, Closure $check, int|float $min, int|float $max, ?array $in, ?string $pattern): bool
     {
         $minBytes = 4 * $min;
-        $hasOnlyPlainValues = true;
+        $strings = [];
 
         foreach ($values as $value) {
             if (\is_string($value)
-                && \trim($value) !== ''
+                && trim($value) !== ''
                 && ($in === null || isset($in[$value]))
                 && ((\strlen($value) <= $max && \strlen($value) >= $minBytes) || (($length = mb_strlen($value)) >= $min && $length <= $max))
             ) {
+                if ($pattern !== null) {
+                    $strings[] = $value;
+                }
+
                 continue;
             }
 
             if (! $check($value)) {
                 return false;
             }
-
-            $hasOnlyPlainValues = false;
         }
 
         if ($pattern === null) {
             return true;
         }
 
-        $matches = $hasOnlyPlainValues ? preg_grep($pattern, $values) : false;
+        $matches = preg_grep($pattern, $strings);
 
-        return ($matches !== false && \count($matches) === \count($values)) || self::each($values, $check);
+        return ($matches !== false && \count($matches) === \count($strings)) || self::each($strings, $check);
     }
 
     /**

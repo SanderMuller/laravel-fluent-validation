@@ -62,60 +62,96 @@ final readonly class ItemColumns
 
     /**
      * @param  array<array-key, mixed>  $items
-     * @param  bool  $holdOnlyFields  receives whether each item, and each nested item, is a filled array with only keys that have a rule. False can also mean that a value is an array with other values.
+     * @param  WholeGroups  $wholeGroups  gets the parent when each item, and each nested item, holds only fields with a rule
      */
-    public function pass(array $items, bool &$holdOnlyFields = false): bool
+    public function pass(array $items, string $parent, WholeGroups $wholeGroups): bool
     {
-        $holdOnlyFields = false;
-
-        foreach ($items as $item) {
-            if (! \is_array($item)) {
-                return false;
-            }
+        if (! self::areArrays($items)) {
+            return false;
         }
 
-        /** @var array<array-key, array<array-key, mixed>> $items */
         $values = self::countPassing($items, $this->fields);
 
         if ($values === null) {
             return false;
         }
 
-        $areFilledLists = array_is_list($items) && ! \in_array([], $items, true);
+        $lists = [$items];
 
-        foreach ($this->nested as $parent => $fields) {
-            $rows = [];
-            $lists = array_column($items, $parent);
-
-            foreach ($lists as $nestedItems) {
-                // A value that is not an array has no items.
-                if (! \is_array($nestedItems)) {
-                    $areFilledLists = false;
-
-                    continue;
-                }
-
-                $areFilledLists = $areFilledLists && $nestedItems !== [] && array_is_list($nestedItems);
-
-                foreach ($nestedItems as $row) {
-                    if (! \is_array($row)) {
-                        return false;
-                    }
-
-                    $rows[] = $row;
-                }
-            }
-
-            $nestedValues = self::countPassing($rows, $fields);
+        foreach ($this->nested as $field => $fields) {
+            $nestedLists = array_column($items, $field);
+            $nestedItems = self::itemsOf($nestedLists);
+            $nestedValues = self::areArrays($nestedItems) ? self::countPassing($nestedItems, $fields) : null;
 
             if ($nestedValues === null) {
                 return false;
             }
 
-            $areFilledLists = $areFilledLists && ! \in_array([], $rows, true);
-            $values += \count($rows) + $nestedValues + (isset($this->fields[$parent]) ? 0 : \count($lists));
+            array_push($lists, ...$nestedLists);
+            $values += \count($nestedItems) + $nestedValues + (isset($this->fields[$field]) ? 0 : \count($nestedLists));
         }
 
+        if ($this->itemChecks !== []) {
+            return $this->itemChecksPass($items);
+        }
+
+        // Another key, or a value that is a filled array, makes the count higher.
+        if (\count($items, COUNT_RECURSIVE) === \count($items) + $values && self::areFilledLists($lists)) {
+            $wholeGroups->parents[] = $parent;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $items
+     *
+     * @phpstan-assert-if-true array<array-key, array<array-key, mixed>> $items
+     */
+    private static function areArrays(array $items): bool
+    {
+        foreach ($items as $item) {
+            if (! \is_array($item)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The items of all lists. A value that is not an array has no items.
+     *
+     * @param  list<mixed>  $lists
+     * @return list<mixed>
+     */
+    private static function itemsOf(array $lists): array
+    {
+        $lists = array_map(static fn (mixed $list): array => \is_array($list) ? array_values($list) : [], $lists);
+
+        return array_merge(...$lists);
+    }
+
+    /**
+     * Is each value a list of filled arrays, and not empty? Laravel leaves
+     * an empty array out of the validated data, and escapes some keys.
+     *
+     * @param  list<mixed>  $lists
+     */
+    private static function areFilledLists(array $lists): bool
+    {
+        foreach ($lists as $list) {
+            if (! \is_array($list) || $list === [] || ! array_is_list($list) || \in_array([], $list, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @param  array<array-key, array<array-key, mixed>>  $items */
+    private function itemChecksPass(array $items): bool
+    {
         foreach ($this->itemChecks as $check) {
             foreach ($items as $item) {
                 if (! $check($item)) {
@@ -123,8 +159,6 @@ final readonly class ItemColumns
                 }
             }
         }
-
-        $holdOnlyFields = $areFilledLists && $this->itemChecks === [] && \count($items, COUNT_RECURSIVE) === \count($items) + $values;
 
         return true;
     }

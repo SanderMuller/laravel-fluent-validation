@@ -68,7 +68,7 @@ final class SizeFastPath
 
         $min = \is_int($config['min']) || \is_float($config['min']) ? $config['min'] : -INF;
         $max = \is_int($config['max']) || \is_float($config['max']) ? $config['max'] : INF;
-        $in = \is_array($config['in']) ? array_flip(array_filter($config['in'], is_string(...))) : null;
+        $in = \is_array($config['in']) ? array_flip(array_values(array_filter($config['in'], is_string(...)))) : null;
         $pattern = $patterns[0] ?? null;
 
         $wrapped = match ($type) {
