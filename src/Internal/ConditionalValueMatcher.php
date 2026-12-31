@@ -72,20 +72,20 @@ final class ConditionalValueMatcher
      *   numbers ⟺ true — matching PHP's `'0' == false` / `'1' == true`. This is
      *   the boolean-input case (`flag` declared `boolean`, request sends `'0'`).
      * - two numeric values compare as numbers (`'01'` ↔ `'1'`, `1.0` ↔ `'1'`),
-     *   as PHP 8 compares numeric strings.
+     *   as PHP compares them: two whole numbers without the rounding of a float.
      * - any other scalar compares by string coercion.
      *
      * @param  list<mixed>  $values
      */
     private static function scalarLooseIn(int|float|string $other, array $values): bool
     {
-        // PHP 8.5 warns about a cast of NAN, but not about the loose comparison that Laravel does.
-        $otherStr = \is_float($other) && is_nan($other) ? 'NAN' : (string) $other;
+        // NAN equals no string, and PHP 8.5 warns about a cast of it.
+        $otherStr = \is_float($other) && is_nan($other) ? null : (string) $other;
 
         foreach ($values as $v) {
             $matched = match (true) {
                 \is_bool($v) => (bool) $other === $v,
-                is_numeric($v) && is_numeric($other) => (float) $v === (float) $other,
+                is_numeric($v) && is_numeric($other) => ($v <=> $other) === 0,
                 default => \is_scalar($v) && (string) $v === $otherStr,
             };
 

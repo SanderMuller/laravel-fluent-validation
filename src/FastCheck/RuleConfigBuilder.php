@@ -58,6 +58,8 @@ final class RuleConfigBuilder
             'sameField' => null, 'differentField' => null,
             'gtField' => null, 'gteField' => null,
             'ltField' => null, 'lteField' => null,
+            // Checks that call Laravel, see LaravelValueRules.
+            'laravelChecks' => [], 'measuresNumber' => false,
         ];
     }
 
@@ -102,11 +104,8 @@ final class RuleConfigBuilder
             // At most 15 characters, because a float does not hold a longer number exactly.
             preg_match('/^min:(?!-?[\d.]{16})(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'min' => max((float) $bound[1], $config['min'] ?? PHP_INT_MIN)],
             preg_match('/^max:(?!-?[\d.]{16})(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'max' => min((float) $bound[1], $config['max'] ?? PHP_INT_MAX)],
-            preg_match('/^between:(?![\d.]{16})(\d+(?:\.\d+)?),(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bounds) === 1 => [
-                ...$config,
-                'min' => max((float) $bounds[1], $config['min'] ?? PHP_INT_MIN),
-                'max' => min((float) $bounds[2], $config['max'] ?? PHP_INT_MAX),
-            ],
+            preg_match('/^between:(?![\d.]{16})(\d+(?:\.\d+)?),(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bounds) === 1 => self::withBounds($config, (float) $bounds[1], (float) $bounds[2]),
+            preg_match('/^size:(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bound) === 1 => self::withBounds($config, (float) $bound[1], (float) $bound[1]),
             str_starts_with($part, 'digits:') => [...$config, 'digits' => (int) substr($part, 7)],
             str_starts_with($part, 'digits_between:') => self::parseDigitsBetween($config, substr($part, 15)),
             str_starts_with($part, 'in:') => [...$config, 'in' => self::parseInValues(substr($part, 3))],
@@ -119,27 +118,50 @@ final class RuleConfigBuilder
             str_starts_with($part, 'before_or_equal:') => self::parseDateLiteral($config, 'beforeOrEqual', substr($part, 16)),
             str_starts_with($part, 'after:') => self::parseDateLiteral($config, 'after', substr($part, 6)),
             str_starts_with($part, 'before:') => self::parseDateLiteral($config, 'before', substr($part, 7)),
-            default => null,
+            default => self::parseLaravelRule($part, $config),
         };
     }
 
     /**
-     * Size rules (min/max) require a type flag so the closure knows how to
-     * measure: string length, array count, or numeric value. Without one,
-     * Laravel infers from runtime type — not fast-checkable.
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>
+     */
+    private static function withBounds(array $config, float $min, float $max): array
+    {
+        return [...$config, 'min' => max($min, $config['min'] ?? PHP_INT_MIN), 'max' => min($max, $config['max'] ?? PHP_INT_MAX)];
+    }
+
+    /**
+     * Does a size rule measure a number by its value, because of `numeric` or
+     * `decimal`?
      *
      * @param  array<string, mixed>  $config
      */
-    public static function validateSizeRuleHasType(array $config): bool
+    public static function measuresNumber(array $config): bool
     {
-        if ($config['min'] === null && $config['max'] === null) {
-            return true;
+        return $config['numeric'] === true || ($config['measuresNumber'] ?? false) === true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>|null
+     */
+    private static function parseLaravelRule(string $part, array $config): ?array
+    {
+        $check = LaravelValueRules::check($part);
+
+        if (! $check instanceof Closure) {
+            return null;
         }
 
-        return $config['string'] === true
-            || $config['array'] === true
-            || $config['numeric'] === true
-            || $config['integer'] === true;
+        /** @var list<Closure(mixed): bool> $checks */
+        $checks = $config['laravelChecks'] ?? [];
+
+        return [
+            ...$config,
+            'laravelChecks' => [...$checks, $check],
+            'measuresNumber' => self::measuresNumber($config) || LaravelValueRules::isNumericRule($part),
+        ];
     }
 
     /**
@@ -155,7 +177,7 @@ final class RuleConfigBuilder
         $nullable = (bool) $c['nullable'];
         $accepted = (bool) $c['accepted'];
         $declined = (bool) $c['declined'];
-        $isNumeric = (bool) $c['numeric'];
+        $isNumeric = self::measuresNumber($c);
         $isInteger = (bool) $c['integer'];
         $isArray = (bool) $c['array'];
         /** @var int|float|null $min */ $min = $c['min'];
@@ -173,6 +195,9 @@ final class RuleConfigBuilder
         self::addFormatChecks($c, $checks);
         self::addDateChecks($c, $checks);
         self::addDigitChecks($c, $checks);
+        /** @var list<Closure(mixed): bool> $laravelChecks */
+        $laravelChecks = $c['laravelChecks'] ?? [];
+        $checks = [...$checks, ...$laravelChecks];
 
         $hasSize = $min !== null || $max !== null;
         $hasInRegex = $in !== null || $notIn !== null || $regex !== null || $notRegex !== null;
@@ -196,6 +221,9 @@ final class RuleConfigBuilder
                 }
             } elseif ($value === '' && ! $hasImplicit) {
                 return true;
+            } elseif (\is_object($value)) {
+                // Laravel also rejects a file that failed to upload.
+                return false;
             }
 
             foreach ($checks as $check) {
@@ -205,7 +233,8 @@ final class RuleConfigBuilder
             }
 
             if ($hasSize) {
-                // Laravel's getSize() order: a numeric rule measures the number first.
+                // Laravel's getSize(): a numeric rule measures a number, and any other value is
+                // measured by its own type.
                 if (($isNumeric || $isInteger) && is_numeric($value)) {
                     $size = LaravelInput::exactNumber($value);
                 } elseif (\is_scalar($value)) {
@@ -217,11 +246,7 @@ final class RuleConfigBuilder
                     $size = null;
                 }
 
-                if ($size === null || ($min !== null && $size < $min)) {
-                    return false;
-                }
-
-                if ($max !== null && $size > $max) {
+                if ($size === null || ($min !== null && $size < $min) || ($max !== null && $size > $max)) {
                     return false;
                 }
             }

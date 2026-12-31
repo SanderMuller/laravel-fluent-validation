@@ -104,10 +104,6 @@ final class ItemContextCompiler
             $config = $result;
         }
 
-        if (! RuleConfigBuilder::validateSizeRuleHasType($config)) {
-            return null;
-        }
-
         // gt/gte/lt/lte against a sibling require an explicit type flag so
         // the closure knows how to size the values (numeric value, string
         // length, or array count). Without a type flag, bail — matches how
@@ -245,7 +241,7 @@ final class ItemContextCompiler
         /** @var ?string $lteField */
         $lteField = $c['lteField'];
 
-        $isNumeric = (bool) $c['numeric'];
+        $isNumeric = RuleConfigBuilder::measuresNumber($c);
         $isInteger = (bool) $c['integer'];
         $isArray = (bool) $c['array'];
         $nullable = (bool) $c['nullable'];

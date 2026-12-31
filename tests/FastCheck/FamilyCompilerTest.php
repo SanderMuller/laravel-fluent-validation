@@ -13,7 +13,6 @@ it('CoreValueCompiler returns null for rule strings it does not handle', functio
         ->and(CoreValueCompiler::compile('required_with:other'))->toBeNull()
         ->and(CoreValueCompiler::compile('same:other'))->toBeNull()
         ->and(CoreValueCompiler::compile('unknown_rule'))->toBeNull()
-        ->and(CoreValueCompiler::compile('min:5'))->toBeNull() // no type flag
         ->and(CoreValueCompiler::compile('string|required'))->toBeInstanceOf(Closure::class);
 });
 

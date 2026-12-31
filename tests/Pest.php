@@ -82,6 +82,42 @@ function validationOutcome(Closure $validate): array
 }
 
 /**
+ * The result without the key order of the data, which can differ.
+ *
+ * @param  Closure(): mixed  $validate
+ */
+function columnOutcome(Closure $validate): string
+{
+    try {
+        $sort = static function (mixed $value) use (&$sort): mixed {
+            if (is_array($value)) {
+                ksort($value);
+
+                return array_map($sort, $value);
+            }
+
+            return $value;
+        };
+
+        return 'validated: ' . serialize($sort($validate()));
+    } catch (ValidationException $exception) {
+        return 'errors: ' . serialize($exception->errors());
+    } catch (Throwable $exception) {
+        return $exception::class . ': ' . $exception->getMessage();
+    }
+}
+
+/**
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ */
+function assertColumnParity(array $rules, array $data): void
+{
+    expect(columnOutcome(static fn (): mixed => RuleSet::from($rules)->validate($data)))
+        ->toBe(columnOutcome(static fn (): mixed => validator($data, $rules)->validate()));
+}
+
+/**
  * @param  array<array-key, mixed>  $array
  * @return array<string, mixed>
  */

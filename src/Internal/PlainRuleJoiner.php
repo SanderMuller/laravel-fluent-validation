@@ -28,13 +28,14 @@ final class PlainRuleJoiner
      */
     public static function joinAll(array $itemRules, array $conditionalFields): array
     {
-        $dependencies = self::dependencies($itemRules);
+        $dependencies = null;
 
         foreach ($itemRules as $field => $rules) {
             if (! \is_array($rules) || $rules === [] || isset($conditionalFields[$field])) {
                 continue;
             }
 
+            $dependencies ??= self::dependencies($itemRules);
             $joined = self::join($rules, isset($dependencies[$field]));
 
             if ($joined !== null) {

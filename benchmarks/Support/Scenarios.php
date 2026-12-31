@@ -194,6 +194,30 @@ final class Scenarios
     }
 
     /** @return array<string, mixed> */
+    public static function deviceRules(): array
+    {
+        return ['devices' => FluentRule::array()->required()->each([
+            'serial' => FluentRule::string()->required()->startsWith('SN-')->distinct(),
+            'code' => FluentRule::string()->required()->uppercase()->exactly(4),
+            'mac' => FluentRule::string()->required()->macAddress(),
+            'ip' => FluentRule::string()->nullable()->ipv4(),
+            'voltage' => FluentRule::numeric()->required()->decimal(0, 2),
+        ])];
+    }
+
+    /**
+     * Devices of a network import, each with its own serial number.
+     *
+     * @return array<string, mixed>
+     */
+    public static function deviceData(int $count): array
+    {
+        return ['devices' => array_map(static fn (int $i): array => [
+            'serial' => "SN-{$i}", 'code' => 'AB' . (10 + $i % 90), 'mac' => \sprintf('00:11:22:33:%02x:%02x', intdiv($i, 256) % 256, $i % 256), 'ip' => '10.0.0.' . $i % 256, 'voltage' => 3.25,
+        ], range(1, $count))];
+    }
+
+    /** @return array<string, mixed> */
     public static function ticketRules(): array
     {
         return [

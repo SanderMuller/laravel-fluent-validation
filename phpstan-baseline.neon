@@ -10,19 +10,19 @@ parameters:
 		# Relocated from CoreValueCompiler to RuleConfigBuilder in the
 		# May 2026 maintainability refactor — same code, new home.
 		-
-			rawMessage: 'Class cognitive complexity is 118, keep it under 80'
+			rawMessage: 'Class cognitive complexity is 116, keep it under 80'
 			identifier: complexity.classLike
 			count: 1
 			path: src/FastCheck/RuleConfigBuilder.php
 
 		-
-			rawMessage: 'Cognitive complexity for "SanderMuller\FluentValidation\FastCheck\RuleConfigBuilder::buildValueClosure()" is 57, keep it under 20'
+			rawMessage: 'Cognitive complexity for "SanderMuller\FluentValidation\FastCheck\RuleConfigBuilder::buildValueClosure()" is 55, keep it under 20'
 			identifier: complexity.functionLike
 			count: 1
 			path: src/FastCheck/RuleConfigBuilder.php
 
 		-
-			rawMessage: 'Class cognitive complexity is 103, keep it under 80'
+			rawMessage: 'Class cognitive complexity is 102, keep it under 80'
 			identifier: complexity.classLike
 			count: 1
 			path: src/FastCheck/ItemContextCompiler.php

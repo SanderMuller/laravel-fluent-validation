@@ -47,6 +47,7 @@ final class EngineRules
             return null;
         }
 
+        $compiledRules = DistinctValues::withoutPassingRules($compiledRules, $data);
         $objectRules = ReadableRules::of(ReadableRules::withObjects($compiledRules), $data);
 
         // Not array_replace(), because it copies the whole list.

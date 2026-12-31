@@ -212,9 +212,11 @@ final class CustomRuleFastCheck
     }
 
     /**
+     * Is the rule Laravel's own `Enum`, and not a subclass?
+     *
      * @phpstan-assert-if-true Enum $rule
      */
-    private static function isLaravelEnumRule(mixed $rule): bool
+    public static function isLaravelEnumRule(mixed $rule): bool
     {
         return $rule instanceof Enum && $rule::class === Enum::class;
     }

@@ -30,7 +30,8 @@ use Stringable;
  *   `required_if` or `prohibited_if` cannot when its condition never holds for
  *   an excluded field, see {@see ExcludeConditionExtractor::followsOtherRule()}.
  * - A rule object that reads the validator can see other rules in RuleSet,
- *   which validates the top-level fields and the items apart.
+ *   which validates the top-level fields and the items apart. Laravel's enum
+ *   rule reads it only for its message.
  * - A request that fails runs its rules twice: once in RuleSet and once on
  *   the full path. A rule of the application can give another result the
  *   second time. The full path takes the errors of a closure or a
@@ -106,7 +107,7 @@ final class RuleSetFirstGate
         $other = false;
 
         foreach ($parts as [$name, $part]) {
-            if ($name === 'exists' || $name === 'unique' || $part instanceof DataAwareRule || $part instanceof ValidatorAwareRule || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
+            if ($name === 'exists' || $name === 'unique' || $part instanceof DataAwareRule || ($part instanceof ValidatorAwareRule && ! CustomRuleFastCheck::isLaravelEnumRule($part)) || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
                 return false;
             }
 
@@ -216,7 +217,8 @@ final class RuleSetFirstGate
             return self::tupleAsLaravelReads($part);
         }
 
-        if (! $part instanceof Stringable || isset(self::CALLBACK_RULES[$part::class])) {
+        // The text of the enum rule lists its cases, and names no field.
+        if (! $part instanceof Stringable || isset(self::CALLBACK_RULES[$part::class]) || CustomRuleFastCheck::isLaravelEnumRule($part)) {
             return [$part];
         }
 

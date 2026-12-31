@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\NestedRules;
+use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
@@ -37,7 +38,7 @@ final class NativeValidatedData
      * The validated data, or null when the factory keeps unvalidated array
      * keys. Laravel shapes the data when a rule or data key takes a form this
      * class does not read: an escaped dot, a dot in a data key below a
-     * wildcard, a conditional rule or nested rules.
+     * wildcard, a conditional rule, nested rules or an object above a field.
      *
      * @param  array<string, mixed>  $rules  compiled, the rules Laravel ran
      * @param  array<array-key, mixed>  $data
@@ -52,12 +53,47 @@ final class NativeValidatedData
             return null;
         }
 
-        $tree = self::tree($topLevelExcluded === [] ? self::withWholeGroups($rules, $wholeGroups) : $rules);
+        $tree = self::hasObjectAbove($rules, $data) ? null : self::tree($topLevelExcluded === [] ? self::withWholeGroups($rules, $wholeGroups) : $rules);
         // Laravel removes an excluded attribute and its rule first.
         $data = self::without(WildcardValidatedData::withoutExcluded($data, $excludedFields), $topLevelExcluded);
         $pruned = $tree instanceof RuleKeyNode ? RuleKeyPruner::prune($tree, $data, ExcludedFieldTree::forData($topLevelExcluded, $excludedFields)) : null;
 
         return $pruned ?? WildcardValidatedData::shapedByLaravel($rules, $data);
+    }
+
+    /**
+     * Is there an object where a rule key needs an array, such as `a` for the
+     * key `a.b`? Laravel reads the property and returns an array. The items
+     * of a wildcard do not count.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  array<array-key, mixed>  $data
+     */
+    public static function hasObjectAbove(array $rules, array $data): bool
+    {
+        foreach (array_keys($rules) as $key) {
+            $key = (string) $key;
+
+            if (! str_contains($key, '.') || str_contains($key, '*')) {
+                continue;
+            }
+
+            $value = $data;
+
+            foreach (\array_slice(explode('.', $key), 0, -1) as $segment) {
+                $value = $value[$segment] ?? null;
+
+                if (! \is_array($value)) {
+                    break;
+                }
+            }
+
+            if (\is_object($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -178,13 +214,15 @@ final class NativeValidatedData
     }
 
     /**
-     * The rule objects that run a callback of the application when Laravel
-     * makes a string of them. They never give `array` or `list`.
+     * The rule objects that never give `array` or `list`. The first six run a
+     * callback of the application when Laravel makes a string of them, and an
+     * enum rule throws for a class that does not exist.
      */
-    private const CONDITION_RULES = [
+    private const OTHER_RULES = [
         RequiredIf::class => true, RequiredUnless::class => true,
         ExcludeIf::class => true, ExcludeUnless::class => true,
         ProhibitedIf::class => true, ProhibitedUnless::class => true,
+        Enum::class => true, In::class => true, NotIn::class => true,
     ];
 
     /**
@@ -204,7 +242,7 @@ final class NativeValidatedData
                 return null;
             }
 
-            $name = \is_string($part) ? $part : ($part instanceof Stringable && $part::class !== In::class && $part::class !== NotIn::class && ! isset(self::CONDITION_RULES[$part::class]) ? (string) $part : null);
+            $name = \is_string($part) ? $part : ($part instanceof Stringable && ! isset(self::OTHER_RULES[$part::class]) ? (string) $part : null);
 
             if ($name === 'array' || $name === 'list') {
                 return true;

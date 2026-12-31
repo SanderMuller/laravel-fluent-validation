@@ -140,17 +140,17 @@ function playerHistoryNativeOutcome(string $class, array $data): array
         : ['validated' => $validator->validated()];
 }
 
-it('takes the optimized validator for the player history request', function (): void {
+it('passes the player history request in RuleSet first', function (): void {
     $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, playerHistoryPayload(10)));
 
-    expect($validator)->toBeInstanceOf(OptimizedValidator::class)
-        ->and($validator)->not->toBeInstanceOf(PrevalidatedValidator::class);
+    expect($validator)->toBeInstanceOf(PrevalidatedValidator::class);
 });
 
 it('fast-checks the enum action of an item that no other field reads', function (): void {
-    $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, playerHistoryPayload(20, ['play', 'pause', 'stop', 'loop'])));
+    $validator = playerHistoryValidator(playerHistoryRequest(ProbedPlayerHistoryFormRequest::class, [...playerHistoryPayload(20, ['play', 'pause', 'stop', 'loop']), 'probe' => 'x']));
 
-    expect($validator->passes())->toBeTrue()
+    expect($validator)->not->toBeInstanceOf(PrevalidatedValidator::class)
+        ->and($validator->passes())->toBeTrue()
         ->and(enumRuleHasValidator(playerActionEnumRule($validator)))->toBeFalse();
 });
 
@@ -163,6 +163,7 @@ function playerActionAttributes(array $attributes): array
     return array_values(array_filter($attributes, static fn (string $key): bool => $key === 'action' || str_ends_with($key, '.action')));
 }
 
+/** The probe reads the validator, so the request does not pass in RuleSet. */
 final class ProbedPlayerHistoryFormRequest extends PlayerHistoryFormRequest
 {
     public function schema(FluentSchema $rules): RuleSet
@@ -197,9 +198,10 @@ it('leaves an enum action to Laravel while a field that reads it is validated', 
 });
 
 it('fast-checks an enum action once the fields that read it pass their checks', function (): void {
-    $validator = playerHistoryValidator(playerHistoryRequest(RequiredPlayerHistoryFormRequest::class, playerHistoryPayload(8, ['seek', 'mute', 'unmute', 'volume'])));
+    $validator = playerHistoryValidator(playerHistoryRequest(ProbedPlayerHistoryFormRequest::class, [...playerHistoryPayload(8, ['seek', 'mute', 'unmute', 'volume']), 'probe' => 'x']));
 
-    expect($validator->passes())->toBeTrue()
+    expect($validator)->not->toBeInstanceOf(PrevalidatedValidator::class)
+        ->and($validator->passes())->toBeTrue()
         ->and(enumRuleHasValidator(playerActionEnumRule($validator)))->toBeFalse();
 });
 
@@ -354,7 +356,8 @@ it('fast-checks only a required rule list of strings and Laravel enum rules', fu
     expect(OptimizedValidator::buildFastChecks(['items.*.action' => $rule()]))->toHaveCount($fastChecked ? 1 : 0);
 })->with(enumRuleVariants());
 
-it('gives the result of Laravel for each enum rule variant', function (Closure $rule): void {
+it('gives the result of Laravel for each enum rule variant', function (Closure $rule, bool $fastChecked, bool $fullPath): void {
+    /** @var Closure(): array<int, mixed> $rule */
     $values = ['play', 'pause', 'stop', 'rewind', '', ' ', null, 1, 2, '2', 9, true, ['play'], PlayerActionType::Play, TestIntEnum::Low];
     $items = array_map(static fn (mixed $value): array => ['action' => $value, 'note' => 'n'], $values);
     $items[] = ['note' => 'without action'];
@@ -362,13 +365,17 @@ it('gives the result of Laravel for each enum rule variant', function (Closure $
     foreach ([['items' => $items], ...array_map(static fn (array $item): array => ['items' => [$item, ['action' => 'play', 'note' => 'n']]], $items)] as $data) {
         // A rule that reads the validator fails in this mode.
         $data['mode'] = 'strict';
-        EnumFallbackRequest::$testRules = ['items' => 'array', 'items.*.action' => $rule(), 'items.*.note' => 'nullable|string'];
+        // A probe reads the validator, so the request does not pass in RuleSet.
+        $rules = static fn (): array => ['items' => 'array', 'items.*.action' => $rule(), 'items.*.note' => 'nullable|string', ...($fullPath ? ['mode' => [new RemainingRulesProbe()]] : [])];
+        EnumFallbackRequest::$testRules = $rules();
         $request = EnumFallbackRequest::createFrom(Request::create('/test', 'POST'));
         $request->replace($data);
         $request->setContainer(app());
         $request->setRedirector(resolve(Redirector::class));
 
-        expect(playerHistoryValidator($request))->not->toBeInstanceOf(PrevalidatedValidator::class);
+        if ($fullPath || array_filter($rule(), static fn (mixed $part): bool => $part instanceof Enum && $part::class !== Enum::class) !== []) {
+            expect(playerHistoryValidator($request))->not->toBeInstanceOf(PrevalidatedValidator::class);
+        }
 
         try {
             $request->validateResolved();
@@ -377,12 +384,12 @@ it('gives the result of Laravel for each enum rule variant', function (Closure $
             $outcome = ['errors' => $validationException->errors(), 'failed' => $validationException->validator->failed()];
         }
 
-        $native = validator($data, ['items' => 'array', 'items.*.action' => $rule(), 'items.*.note' => 'nullable|string']);
+        $native = validator($data, $rules());
         $nativeOutcome = $native->fails() ? ['errors' => $native->errors()->toArray(), 'failed' => $native->failed()] : ['validated' => $native->validated()];
 
         expect($outcome)->toBe($nativeOutcome);
     }
-})->with(enumRuleVariants());
+})->with(enumRuleVariants())->with(['RuleSet first' => [false], 'full path' => [true]]);
 
 it('fast-checks a required enum field at the top level', function (mixed $action, bool $fastChecked): void {
     $rules = ['action' => ['required', 'string', new Enum(PlayerActionType::class)], 'note' => 'nullable|string'];

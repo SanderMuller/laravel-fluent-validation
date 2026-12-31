@@ -22,8 +22,8 @@ final class TopLevelValidation
     /**
      * Validate top-level rules with fast checks alone. Returns the validated
      * data, or null when Laravel must run: no fast checks, a slow rule, a
-     * failed check (Laravel builds the error messages), or a dotted key
-     * (children() needs Laravel's nested lookup and validated-data shaping).
+     * failed check (Laravel builds the error messages), or a key with an
+     * escaped dot, with a placeholder or below an object.
      * Also returns the rules for Laravel, with the errors of the custom rules
      * that a check already ran.
      *
@@ -34,14 +34,15 @@ final class TopLevelValidation
      */
     public static function fastValidated(ItemRuleCompiler $compiler, array $data, array $compiled, CustomRuleRuns $runs = new CustomRuleRuns()): array
     {
-        foreach (array_keys($compiled) as $key) {
-            // PHP stores a key such as '1' as an integer.
-            if (str_contains(\strval($key), '.')) {
-                return [null, $compiled];
-            }
+        $keys = implode("\n", array_keys($compiled));
+        $hasNestedKey = str_contains($keys, '.');
+
+        // Laravel reads `{first}` and `{last}` in a key as an element.
+        if ($hasNestedKey && (strpbrk($keys, '\\{') !== false || ! NativeValidatedData::factoryExcludesUnvalidatedKeys() || NativeValidatedData::hasObjectAbove($compiled, $data))) {
+            return [null, $compiled];
         }
 
-        [$fastChecks, $slowRules] = $compiler->buildFastChecks($compiled, new ItemPath(runs: $runs));
+        [$fastChecks, $slowRules] = $compiler->buildFastChecks(self::decided($compiler, PlainRuleJoiner::joinAll($compiled, []), $data), new ItemPath(runs: $runs));
 
         if ($slowRules !== [] || $fastChecks === []) {
             return [null, $compiled];
@@ -53,7 +54,51 @@ final class TopLevelValidation
             }
         }
 
-        return [array_intersect_key($data, $compiled), $compiled];
+        if (! $hasNestedKey) {
+            return [array_intersect_key($data, $compiled), $compiled];
+        }
+
+        /** @var array<string, mixed>|null $validated */
+        $validated = NativeValidatedData::of($compiled, $data, [], [], []);
+
+        return [$validated, $compiled];
+    }
+
+    /**
+     * The rules with each conditional rule decided for the data, such as
+     * `required_if:type,company`. Laravel decides them when one names a
+     * nested field, because the reducers also look inside an object, when a
+     * rule excludes a field, and when a data key has a dot or a field holds an
+     * object, which can equal a string.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  array<array-key, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function decided(ItemRuleCompiler $compiler, array $rules, array $data): array
+    {
+        $conditional = [];
+
+        foreach ($rules as $field => $rule) {
+            if (! \is_string($rule)) {
+                continue;
+            }
+
+            if (str_contains($rule, 'exclude') || preg_match('/(?:required|prohibited)_\w+:[^|]*[.*{]/', $rule) === 1) {
+                return $rules;
+            }
+
+            if (str_contains($rule, 'required_') || str_contains($rule, 'prohibited_')) {
+                $conditional[$field] = true;
+            }
+        }
+
+        if ($conditional === [] || DottedItemKeys::exist($data) || array_filter($data, is_object(...)) !== []) {
+            return $rules;
+        }
+
+        /** @var array<string, mixed> $data */
+        return $compiler->reduceRulesForItem($rules, $data, [], siblingFields: $conditional);
     }
 
     /**

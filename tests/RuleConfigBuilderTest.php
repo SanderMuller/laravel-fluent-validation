@@ -34,18 +34,6 @@ it('parseValuePart returns null on sometimes (unsupported)', function (): void {
     expect($result)->toBeNull();
 });
 
-it('validateSizeRuleHasType requires a type when min set', function (): void {
-    $config = [...RuleConfigBuilder::initialConfig(), 'min' => 5];
-
-    expect(RuleConfigBuilder::validateSizeRuleHasType($config))->toBeFalse();
-});
-
-it('validateSizeRuleHasType passes with string + min', function (): void {
-    $config = [...RuleConfigBuilder::initialConfig(), 'min' => 5, 'string' => true];
-
-    expect(RuleConfigBuilder::validateSizeRuleHasType($config))->toBeTrue();
-});
-
 it('CoreValueCompiler still compiles via builder facade', function (): void {
     expect(CoreValueCompiler::compile('required|string|max:255'))->toBeInstanceOf(Closure::class)
         ->and(CoreValueCompiler::compile('integer|min:1|max:100'))
@@ -54,16 +42,15 @@ it('CoreValueCompiler still compiles via builder facade', function (): void {
 
 it('CoreValueCompiler still rejects unsupported parts', function (): void {
     expect(CoreValueCompiler::compile('sometimes|string'))->toBeNull()
-        ->and(CoreValueCompiler::compile('required|min:5'))
-        ->toBeNull(); // size without type
+        ->and(CoreValueCompiler::compile('string|unknown_rule'))->toBeNull();
 });
 
-// A `url:` arm in parseValuePart would set url => true and drop the scheme
-// list, so the fast closure would accept ftp:// where the rule rejects it.
-it('CoreValueCompiler rejects url with a protocol list but accepts bare url', function (): void {
-    expect(CoreValueCompiler::compile('string|url:http,https'))->toBeNull()
-        ->and(CoreValueCompiler::compile('string|url'))
-        ->toBeInstanceOf(Closure::class);
+it('CoreValueCompiler keeps the protocol list of url', function (): void {
+    $check = CoreValueCompiler::compile('string|url:http,https');
+
+    expect($check instanceof Closure && $check('https://example.com'))->toBeTrue()
+        ->and($check instanceof Closure && $check('ftp://example.com'))->toBeFalse()
+        ->and(CoreValueCompiler::compile('string|url'))->toBeInstanceOf(Closure::class);
 });
 
 /**

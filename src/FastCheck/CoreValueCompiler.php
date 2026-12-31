@@ -40,10 +40,6 @@ final class CoreValueCompiler
             $config = $result;
         }
 
-        if (! RuleConfigBuilder::validateSizeRuleHasType($config)) {
-            return null;
-        }
-
         return RuleConfigBuilder::buildValueClosure($config);
     }
 }

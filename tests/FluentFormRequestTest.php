@@ -95,11 +95,14 @@ it('skips fast checks for date comparison rules with field references', function
     expect($checks)->not->toHaveKey('items.*.ends_at');
 });
 
-it('skips fast checks for size rules', function (): void {
-    $sizeCheck = OptimizedValidator::buildFastChecks([
+it('fast-checks size rules', function (): void {
+    $checks = OptimizedValidator::buildFastChecks([
         'items.*.code' => 'required|string|size:6',
     ]);
-    expect($sizeCheck)->not->toHaveKey('items.*.code');
+
+    expect($checks)->toHaveKey('items.*.code')
+        ->and($checks['items.*.code']('abcdef'))->toBeTrue()
+        ->and($checks['items.*.code']('abcde'))->toBeFalse();
 });
 
 it('fast-checks between with integer and decimal bounds like Laravel', function (string $rule, int|float $value): void {
@@ -136,7 +139,7 @@ it('fast-checks array rules', function (): void {
 
 it('skips fast checks for unknown rules', function (): void {
     $checks = OptimizedValidator::buildFastChecks([
-        'items.*.code' => 'required|string|starts_with:ABC',
+        'items.*.code' => 'required|string|unknown_rule:ABC',
     ]);
 
     expect($checks)->not->toHaveKey('items.*.code');
