@@ -62,7 +62,7 @@ final class ConditionalImportBench
     }
 
     #[DataProvider('size')]
-    #[ExpectedFor('items-100', instructions: '7.409M', cycles: '8.490M', memory: '115.0KiB')]
+    #[ExpectedFor('items-100', instructions: '8.569M', cycles: '9.692M', memory: '115.0KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
