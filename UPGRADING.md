@@ -4,6 +4,18 @@ This document describes breaking and constraint-affecting changes between
 releases and the steps to adopt them. For the full per-release log, see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Upgrading to 1.63 from 1.62
+
+### `RuleSet` returns the fields of an item in the order of the rules
+
+`validated()` and `validate()` of `RuleSet` now give the fields inside an item of
+a list in the order of the rules, as Laravel does. Before, they kept the order of
+the input. The keys and values do not change.
+
+Code that reads the fields by position, such as `array_values()` or `fputcsv()`,
+now gets the same order for each input. Change it when it depends on the order of
+the input. The items of a list keep the order of the input.
+
 ## Upgrading to 1.61 from 1.60
 
 ### Results that match the next Laravel releases

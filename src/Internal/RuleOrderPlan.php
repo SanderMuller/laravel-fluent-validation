@@ -12,6 +12,33 @@ namespace SanderMuller\FluentValidation\Internal;
 final readonly class RuleOrderPlan
 {
     /**
+     * The keys in the order Laravel sets them, each with null, when the data
+     * cannot change that order.
+     *
+     * @var array<array-key, null>|null
+     */
+    public ?array $template;
+
+    /**
+     * The plans of the named keys that have rule keys below them.
+     *
+     * @var array<array-key, RuleOrderPlan>
+     */
+    public array $nested;
+
+    /**
+     * Whether a list keeps the order of its items in `RuleSet`, see
+     * {@see RuleOrderTouches::moveItems()}.
+     */
+    public bool $keepsItems;
+
+    /**
+     * The field that the first rule key below a list names, when it sets each
+     * item that holds that field.
+     */
+    public ?string $firstField;
+
+    /**
      * @param  list<string>|null  $fields  the fields in rule order, when each rule key names one field and ends there
      * @param  bool  $whole  whether a rule key sets the whole array, in the order of the input
      * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches  the segment, the rest and whether Laravel skips the array, of each rule key in rule order
@@ -26,5 +53,12 @@ final readonly class RuleOrderPlan
         public ?RuleOrderPlan $star = null,
         public array $own = [],
         public ?array $keys = null,
-    ) {}
+    ) {
+        $names = $fields ?? $keys ?? [];
+        $this->template = $whole || $names === [] ? null : array_fill_keys($names, null);
+        $this->nested = array_filter($own, static fn (RuleOrderPlan $plan): bool => ! $plan->whole);
+        [$segment, $rest, $skipsArray] = $touches[0] ?? ['', [], true];
+        $this->firstField = $segment === '*' && ! $skipsArray && \count($rest) === 1 && $rest[0] !== '*' ? $rest[0] : null;
+        $this->keepsItems = $star instanceof self && ! RuleOrderTouches::moveItems($touches);
+    }
 }

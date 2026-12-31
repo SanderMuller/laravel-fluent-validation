@@ -39,6 +39,33 @@ final class RuleOrderTouches
     }
 
     /**
+     * Do the rule keys below a list decide the order of its items in
+     * `RuleSet`? They do when one names an item, which Laravel sets first, or
+     * when the first one sets only some of the items: one that ends in a
+     * second `*`, or one with an array rule and rules below it. When the first
+     * one names a field, Laravel moves the items without that field to the
+     * end, and `RuleSet` keeps the order of the input, see KnownDifferencesTest.
+     *
+     * @param  list<array{0: string, 1: list<string>, 2: bool}>  $touches
+     */
+    public static function moveItems(array $touches): bool
+    {
+        foreach ($touches as [$segment]) {
+            if ($segment !== '*') {
+                return true;
+            }
+        }
+
+        if (\count($touches) < 2) {
+            return false;
+        }
+
+        [, $rest, $skipsArray] = $touches[0];
+
+        return $rest === [] ? $skipsArray : end($rest) === '*';
+    }
+
+    /**
      * Does each key have a rule key that ends at it? Laravel then never sets
      * the array that holds the keys as a whole. Otherwise the data can hold
      * only keys that no rule key sets, such as an empty `tags` with only

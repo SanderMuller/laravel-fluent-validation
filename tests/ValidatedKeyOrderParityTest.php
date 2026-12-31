@@ -9,9 +9,8 @@ use SanderMuller\FluentValidation\RuleSet;
 // =========================================================================
 // Laravel's validated() sets the keys rule key by rule key, so its key order
 // follows the rules, not the input. A fluent form request gives the same keys
-// in the same order. RuleSet does too, except for the fields inside an item
-// and the items of a list whose first rule key names a field, see
-// KnownDifferencesTest. The names of the cases that Laravel up to 13.49 orders
+// in the same order. RuleSet does too, except for the items of a list whose
+// first rule key names a field, see KnownDifferencesTest. The names of the cases that Laravel up to 13.49 orders
 // in another way start with `mixed`.
 // =========================================================================
 
@@ -21,6 +20,17 @@ function validatedKeyOrderCases(): array
     return [
         'top-level rule order' => [['b' => 'string', 'a' => 'string'], ['a' => 'x', 'b' => 'y']],
         'field order in an item' => [['items.*.b' => 'string', 'items.*.a' => 'string'], ['items' => [['a' => 'x', 'b' => 'y']]]],
+        'fields in an item with one missing' => [['items.*.c' => 'string', 'items.*.b' => 'string', 'items.*.a' => 'string'], ['items' => [['a' => 'x', 'c' => 'y'], ['a' => 'x', 'b' => 'y', 'c' => 'z'], ['c' => 'x', 'a' => 'y']]]],
+        'fields in rule order in the first item only' => [['items.*.b' => 'string', 'items.*.a' => 'string'], ['items' => [['b' => 'x', 'a' => 'y'], ['a' => 'x', 'b' => 'y']]]],
+        'fields of nested items' => [['o.*.n' => 'string', 'o.*.l' => 'array', 'o.*.l.*.q' => 'integer', 'o.*.l.*.p' => 'integer'], ['o' => [['l' => [['p' => 1, 'q' => 2], ['q' => 3, 'p' => 4]], 'n' => 'x'], ['n' => 'y', 'l' => [['p' => 5, 'q' => 6]]]]]],
+        'fields of nested items in an ordered item' => [['o.*.n' => 'string', 'o.*.l.*.q' => 'integer', 'o.*.l.*.p' => 'integer'], ['o' => [['n' => 'x', 'l' => [['q' => 1, 'p' => 2]]], ['n' => 'y', 'l' => ['k' => ['p' => 5, 'q' => 6]]]]]],
+        'fields of nested items with the same string key' => [['o.*.n' => 'string', 'o.*.l.*.q' => 'integer', 'o.*.l.*.p' => 'integer'], ['o' => [['n' => 'x', 'l' => ['k' => ['p' => 1, 'q' => 2]]], ['n' => 'y', 'l' => ['k' => ['q' => 3, 'p' => 4]]]]]],
+        'fields of nested items with a rule key that names one item' => [['o.*.l.*.a' => 'integer', 'o.*.l.1.c' => 'integer', 'o.*.l.*.b' => 'integer', 'o.*.l.*.c' => 'integer'], ['o' => [['l' => [['a' => 1, 'b' => 2, 'c' => 3], ['a' => 4, 'b' => 5, 'c' => 6]]]]]],
+        'nested items that a list decides the order of' => [['o.*.l.*.t.*' => 'string', 'o.*.l.*.a' => 'integer'], ['o' => [['l' => [['a' => 1], ['t' => ['x'], 'a' => 2]]]]]],
+        'fields of an array in an item' => [['items.*.m.b' => 'string', 'items.*.m.a' => 'string', 'items.*.t' => 'string'], ['items' => [['t' => 'x', 'm' => ['a' => 'y', 'b' => 'z']], ['m' => ['b' => 'x', 'a' => 'y'], 't' => 'z']]]],
+        'fields with a number as the name' => [['items.*.7' => 'string', 'items.*.a' => 'string', 'items.*.0' => 'string'], ['items' => [[0 => 'x', 7 => 'y', 'a' => 'z']]]],
+        'a field whose rule keys do not follow each other' => [['items.*.a.x' => 'string', 'items.*.b' => 'string', 'items.*.a.y' => 'string'], ['items' => [['b' => 'x', 'a' => ['y' => 'y', 'x' => 'z']], ['b' => 'x', 'a' => ['x' => 'z']]]]],
+        'a field and an unknown field' => [['items.*.b' => 'string', 'items.*.a' => 'string'], ['items' => [['z' => 1, 'a' => 'x', 'b' => 'y'], ['a' => 'x', 'z' => 1, 'b' => 'y']]]],
         'mixed items' => [['items.*' => 'nullable'], ['items' => [[1], 'x']]],
         'mixed items under an array rule' => [['items' => 'array', 'items.*' => 'nullable'], ['items' => [[1], 'x']]],
         'mixed items under a list rule' => [['items' => 'list', 'items.*' => 'nullable'], ['items' => [[1], 'x']]],
@@ -44,10 +54,39 @@ function validatedKeyOrderCases(): array
     ];
 }
 
-/** @return list<string> */
-function ruleSetKeyOrderCases(): array
+/** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
+function itemOrderCases(): array
 {
-    return array_values(array_diff(array_keys(validatedKeyOrderCases()), ['field order in an item']));
+    return [
+        'items' => [['items.*.a' => 'nullable', 'items.*.b' => 'nullable'], ['items' => [['b' => 1], ['a' => 2, 'b' => 3]]]],
+        'nested items' => [['o.*.l.*.a' => 'nullable', 'o.*.l.*.b' => 'nullable'], ['o' => [['l' => [['b' => 1], ['a' => 2, 'b' => 3]]], ['l' => [['a' => 1]]]]]],
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $rules
+ * @param  array<string, mixed>  $data
+ */
+function validatedByFluentFormRequest(array $rules, array $data): mixed
+{
+    $request = new class extends FluentFormRequest {
+        /** @var array<string, mixed> */
+        public static array $orderedRules = [];
+
+        /** @return array<string, mixed> */
+        public function rules(): array
+        {
+            return self::$orderedRules;
+        }
+    };
+    $request::$orderedRules = $rules;
+    $request = $request::createFrom(Request::create('/test', 'POST', $data));
+    $request->setContainer(app());
+    $request->setRedirector(resolve(Redirector::class));
+
+    $request->validateResolved();
+
+    return $request->validated();
 }
 
 it('orders the validated keys like native Laravel in RuleSet', function (string $case): void {
@@ -58,7 +97,7 @@ it('orders the validated keys like native Laravel in RuleSet', function (string 
     [$rules, $data] = validatedKeyOrderCases()[$case];
 
     expect(RuleSet::from($rules)->check($data)->validated())->toBe(validator($data, $rules)->validated());
-})->with(ruleSetKeyOrderCases());
+})->with(array_keys(validatedKeyOrderCases()));
 
 it('orders the validated keys like native Laravel in a fluent form request', function (string $case): void {
     if (str_starts_with($case, 'mixed ') && ! laravelKeepsArraysInDataOrder()) {
@@ -66,25 +105,14 @@ it('orders the validated keys like native Laravel in a fluent form request', fun
     }
 
     [$rules, $data] = validatedKeyOrderCases()[$case];
-    $request = new class extends FluentFormRequest {
-        /** @var array<string, mixed> */
-        public static array $caseRules = [];
-
-        /** @return array<string, mixed> */
-        public function rules(): array
-        {
-            return self::$caseRules;
-        }
-    };
-    $request::$caseRules = $rules;
-    $request = $request::createFrom(Request::create('/test', 'POST', $data));
-    $request->setContainer(app());
-    $request->setRedirector(resolve(Redirector::class));
-
-    $request->validateResolved();
-
-    expect($request->validated())->toBe(validator($data, $rules)->validated());
+    expect(validatedByFluentFormRequest($rules, $data))->toBe(validator($data, $rules)->validated());
 })->with(array_keys(validatedKeyOrderCases()));
+
+it('puts the items without the first field last in a fluent form request, as native Laravel does', function (string $case): void {
+    [$rules, $data] = itemOrderCases()[$case];
+
+    expect(validatedByFluentFormRequest($rules, $data))->toBe(validator($data, $rules)->validated());
+})->with(array_keys(itemOrderCases()));
 
 it('orders the validated keys like native Laravel in RuleSet when the factory keeps unvalidated keys', function (string $case): void {
     if (str_starts_with($case, 'mixed ') && ! laravelKeepsArraysInDataOrder()) {
@@ -99,7 +127,7 @@ it('orders the validated keys like native Laravel in RuleSet when the factory ke
     } finally {
         Validator::excludeUnvalidatedArrayKeys();
     }
-})->with(ruleSetKeyOrderCases());
+})->with(array_keys(validatedKeyOrderCases()));
 
 it('orders the validated keys like native Laravel in RuleSet with dropUnknownFields when the factory keeps unvalidated keys', function (string $case): void {
     if (str_starts_with($case, 'mixed ') && ! laravelKeepsArraysInDataOrder()) {
@@ -117,4 +145,4 @@ it('orders the validated keys like native Laravel in RuleSet with dropUnknownFie
     } finally {
         Validator::excludeUnvalidatedArrayKeys();
     }
-})->with(ruleSetKeyOrderCases());
+})->with(array_keys(validatedKeyOrderCases()));

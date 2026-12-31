@@ -15,7 +15,7 @@ use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
 final class EnginePass
 {
     /**
-     * The validated data, or null when Laravel must run the rules.
+     * The validated data in the order of the input, or null when Laravel must run the rules.
      *
      * @param  array<string, mixed>  $flatRules
      * @param  array<string, mixed>  $compiledRules
@@ -61,6 +61,6 @@ final class EnginePass
         // The validated data can be a copy of a large array, so the rules of the groups go first.
         $engineRules->groupPasses = [];
 
-        return ValidatedKeyOrder::of($engineRules->validatedData($topLevel, $excludedFields, $data, $wholeGroups), $compiledRules, dropsUnknownFields: false);
+        return $engineRules->validatedData($topLevel, $excludedFields, $data, $wholeGroups);
     }
 }

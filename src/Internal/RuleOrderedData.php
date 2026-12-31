@@ -24,9 +24,25 @@ final class RuleOrderedData
      */
     public static function of(array $validated, array $compiledRules, bool $excludeUnvalidatedArrayKeys): array
     {
+        return self::withPlan($validated, self::planFor($compiledRules, $excludeUnvalidatedArrayKeys), keepsItems: false);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $validated
+     * @param  bool  $keepsItems  whether a list can keep the order of its items, {@see RuleOrderPlan::$keepsItems}
+     * @return array<array-key, mixed>
+     */
+    public static function withPlan(array $validated, RuleOrderPlan $plan, bool $keepsItems): array
+    {
         $changed = false;
 
-        return self::order($validated, self::plan(self::patterns($compiledRules, $excludeUnvalidatedArrayKeys)), $changed);
+        return self::order($validated, $plan, $changed, $keepsItems);
+    }
+
+    /** @param  array<array-key, mixed>  $compiledRules */
+    public static function planFor(array $compiledRules, bool $excludeUnvalidatedArrayKeys): RuleOrderPlan
+    {
+        return self::plan(self::patterns($compiledRules, $excludeUnvalidatedArrayKeys));
     }
 
     /**
@@ -36,7 +52,7 @@ final class RuleOrderedData
      * @param  array<array-key, mixed>  $compiledRules
      * @return list<Pattern>
      */
-    public static function patterns(array $compiledRules, bool $excludeUnvalidatedArrayKeys): array
+    private static function patterns(array $compiledRules, bool $excludeUnvalidatedArrayKeys): array
     {
         $parents = $excludeUnvalidatedArrayKeys ? self::parentKeys(array_keys($compiledRules)) : [];
         $patterns = [];
@@ -109,7 +125,7 @@ final class RuleOrderedData
      * @param  bool  $changed  set to true when a key at this level or below moved
      * @return array<array-key, mixed>
      */
-    private static function order(array $node, RuleOrderPlan $plan, bool &$changed): array
+    public static function order(array $node, RuleOrderPlan $plan, bool &$changed, bool $keepsItems): array
     {
         if ($plan->fields !== null) {
             return self::orderFields($node, $plan->fields, $changed);
@@ -119,10 +135,14 @@ final class RuleOrderedData
             return $node;
         }
 
+        if ($keepsItems && $plan->keepsItems) {
+            return self::orderChildren($node, $plan, $changed, true);
+        }
+
         $keys = $plan->keys ?? RuleOrderTouches::firstKeys($node, $plan->touches);
 
         if (self::inOrder($node, $keys)) {
-            return self::orderChildren($node, $plan, $changed);
+            return self::orderChildren($node, $plan, $changed, $keepsItems);
         }
 
         $changed = true;
@@ -135,7 +155,7 @@ final class RuleOrderedData
 
             $value = $node[$key];
             $childPlan = $plan->own[$key] ?? $plan->star;
-            $ordered[$key] = \is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, $childPlan, $changed) : $value;
+            $ordered[$key] = \is_array($value) && $childPlan instanceof RuleOrderPlan ? self::order($value, $childPlan, $changed, $keepsItems) : $value;
         }
 
         // A key that no rule key reaches keeps its place after the others.
@@ -148,10 +168,14 @@ final class RuleOrderedData
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
      */
-    private static function orderChildren(array $node, RuleOrderPlan $plan, bool &$changed): array
+    private static function orderChildren(array $node, RuleOrderPlan $plan, bool &$changed, bool $keepsItems): array
     {
         if ((! $plan->star instanceof RuleOrderPlan || $plan->star->whole) && $plan->own === []) {
             return $node;
+        }
+
+        if ($plan->own === [] && $plan->star?->template !== null) {
+            return ItemFieldOrder::of($node, $plan->star, $plan->star->template, $changed, $keepsItems);
         }
 
         foreach ($node as $key => $value) {
@@ -162,7 +186,7 @@ final class RuleOrderedData
             }
 
             $childChanged = false;
-            $child = self::order($value, $childPlan, $childChanged);
+            $child = self::order($value, $childPlan, $childChanged, $keepsItems);
 
             if ($childChanged) {
                 $node[$key] = $child;
@@ -179,7 +203,7 @@ final class RuleOrderedData
      * @param  array<array-key, mixed>  $node
      * @param  list<array-key>  $keys
      */
-    private static function inOrder(array $node, array $keys): bool
+    public static function inOrder(array $node, array $keys): bool
     {
         $nodeKeys = array_keys($node);
 
