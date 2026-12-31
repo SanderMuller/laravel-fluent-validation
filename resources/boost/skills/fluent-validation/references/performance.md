@@ -51,7 +51,7 @@ class ImportRequest extends FormRequest
 
 | Scenario | With HasFluentRules |
 |---|---|
-| 500 items, simple rules | about 127x faster than native |
+| 500 items, simple rules | about 139x faster than native |
 | 1000 orders × 5 nested line items | about 90x |
 | 100 items, 47 conditional fields | about 59x |
 | 100 items, field-ref dates | about 22x |
