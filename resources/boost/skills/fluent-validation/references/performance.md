@@ -17,7 +17,7 @@ The `HasFluentRules` trait (and `FluentFormRequest`) applies six optimizations a
 | **Batched DB validation** | `exists`/`unique` rules batched into single `whereIn` query | N queries → 1 query |
 | **Rule-parse memoization** | Caches Laravel's rule-string parsing worker-wide; residual slow-path rules parse once instead of per probe and per item | ~2x on the slow-path residual |
 
-Fast-checked rules: `required`, `prohibited`, `filled`, `string`, `numeric`, `integer`, `boolean`, `date`, `email` (not with `dns`), `url`, `ip`, `ipv4`, `ipv6`, `mac_address`, `json`, `timezone`, `hex_color`, `ascii`, `encoding`, `list`, `uuid`, `ulid`, `alpha`, `alpha_dash`, `alpha_num`, `accepted`, `declined`, `min`, `max`, `between`, `size`, `digits`, `digits_between`, `min_digits`, `max_digits`, `decimal`, `multiple_of`, `in`, `not_in`, `regex`, `not_regex`, `starts_with`, `doesnt_start_with`, `ends_with`, `doesnt_end_with`, `lowercase`, `uppercase`, `contains`, `doesnt_contain`, `required_array_keys`, `date_format`, and `after`, `after_or_equal`, `before`, `before_or_equal`, `date_equals` with a literal date, `required_with`, `required_without`, `required_with_all`, `required_without_all`. A `distinct` rule costs one comparison of the column when all values differ.
+Fast-checked rules: `required`, `prohibited`, `string`, `numeric`, `integer`, `boolean`, `date`, `email` (not with `dns`), `url`, `ip`, `ipv4`, `ipv6`, `mac_address`, `json`, `timezone`, `hex_color`, `ascii`, `encoding`, `list`, `uuid`, `ulid`, `alpha`, `alpha_dash`, `alpha_num`, `accepted`, `declined`, `min`, `max`, `between`, `size`, `digits`, `digits_between`, `min_digits`, `max_digits`, `decimal`, `multiple_of`, `in`, `not_in`, `regex`, `not_regex`, `starts_with`, `doesnt_start_with`, `ends_with`, `doesnt_end_with`, `lowercase`, `uppercase`, `contains`, `doesnt_contain`, `required_array_keys`, `date_format`, and `after`, `after_or_equal`, `before`, `before_or_equal`, `date_equals` with a literal date, `required_with`, `required_without`, `required_with_all`, `required_without_all`. A `distinct` rule costs one comparison of the column when all values differ.
 
 The presence-conditional family (`required_with*` / `required_without*`) is fast-checkable in two ways: (1) the per-item closure handles simple dependent field names directly; (2) when a dependent field uses a dotted path (`required_without:profile.birthdate`), the conditional is evaluated against the item data and rewritten to plain `required` (or dropped when inactive) before the closure compiles. The rewrite is skipped when a custom message exists for the original rule name, so `{field}.required_without` overrides still fire.
 
@@ -52,9 +52,9 @@ class ImportRequest extends FormRequest
 | Scenario | With HasFluentRules |
 |---|---|
 | 500 items, simple rules | about 139x faster than native |
-| 1000 orders × 5 nested line items | about 90x |
-| 100 items, 47 conditional fields | about 59x |
-| 100 items, field-ref dates | about 22x |
+| 1000 orders × 5 nested line items | about 135x |
+| 100 items, 47 conditional fields | about 67x |
+| 100 items, field-ref dates | about 19x |
 | 50 items, custom Rule objects | about 9x |
 | 200 items, exists rule | 200 queries → 1 query |
 
