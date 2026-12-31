@@ -2,6 +2,24 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.63.0 - 2026-12-31
+
+### Changed
+
+- `RuleSet` now returns the fields of a list item in the order of the rules, as Laravel does. Keys and values stay the same, but code that reads fields by position can change. See [UPGRADING](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md#upgrading-to-163-from-162).
+- That order makes `RuleSet::validate()` slower on large nested arrays: up to about 250x faster than Laravel, was about 400x.
+- Made about 25 more rules faster, such as `url`, `json`, `decimal`, `starts_with` and `size`.
+- Made `min`, `max` and `between` faster on fields without a type rule.
+- Made `distinct` faster when all values differ.
+- Made form requests with Laravel's enum rule faster.
+- Made `RuleSet` faster for top-level rule lists, nested keys such as `address.city`, and conditional rules.
+
+### Fixed
+
+- Fixed conditional rules such as `exclude_if` treating two different whole numbers above 2^53 as equal.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.62.0...1.63.0
+
 ## 1.62.0 - 2026-12-30
 
 ### Added
