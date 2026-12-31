@@ -27,9 +27,14 @@ final class DistinctValues
     {
         foreach ($rules as $key => $rule) {
             $key = (string) $key;
+
+            if (! str_contains($key, '*') || str_contains($key, '\\') || (\is_string($rule) && ! str_contains($rule, 'distinct'))) {
+                continue;
+            }
+
             $parts = \is_string($rule) ? explode('|', $rule) : $rule;
 
-            if (! \is_array($parts) || ! str_contains($key, '*') || str_contains($key, '\\')) {
+            if (! \is_array($parts)) {
                 continue;
             }
 

@@ -92,7 +92,7 @@ it('has a fast check that accepts a valid value and leaves an invalid one to Lar
         ->and($check instanceof Closure && $check($invalid))->toBeFalse();
 })->with([
     ['ascii', 'a', 'é'], ['boolean:strict', true, 'x'], ['contains:1,2', [1, 2, 3], [1]], ['decimal:0,2', '1.25', '1.255'], ['doesnt_contain:1', [2], [1]],
-    ['doesnt_end_with:c', 'ab', 'abc'], ['doesnt_start_with:a', 'b', 'a'], ['email:rfc,spoof', 'jan@example.com', 'jan'], ['encoding:UTF-8', 'é', "\xff"], ['ends_with:c', 'abc', 'ab'],
+    ['doesnt_end_with:c', 'ab', 'abc'], ['doesnt_start_with:a', 'b', 'a'], ['email:rfc,spoof', 'jan@example.com', 'jan'], 'encoding' => ['encoding:UTF-8', 'é', "\xff"], ['ends_with:c', 'abc', 'ab'],
     ['hex_color', '#fff', '#ggg'], ['ipv4', '1.2.3.4', '::1'], ['ipv6', '::1', '1.2.3.4'], ['json', '{}', '{'], ['list', [1], ['a' => 1]], ['lowercase', 'a', 'A'],
     ['mac_address', '00:11:22:33:44:55', '00'], ['max_digits:2', '12', '123'], ['min_digits:2', '12', '1'], ['multiple_of:5', 15, 16], ['numeric:strict', 1.5, 'x'],
     ['required_array_keys:x', ['x' => 1], ['y' => 1]], ['starts_with:a', 'abc', 'b'], ['timezone', 'UTC', 'Mars/Base'], ['uppercase', 'A', 'a'], ['url:https', 'https://example.com', 'http://example.com'],

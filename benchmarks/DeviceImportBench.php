@@ -6,6 +6,7 @@ use SanderMuller\FluentValidation\Benchmarks\Support\Scenarios;
 use SanderMuller\FluentValidation\RuleSet;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\ExpectedFor;
 use Tally\Attribute\Linear;
 use Tally\Attribute\RelativeTolerance;
 use Tally\Attribute\Warmup;
@@ -61,6 +62,7 @@ final class DeviceImportBench
     }
 
     #[DataProvider('size')]
+    #[ExpectedFor('devices-500', instructions: '15.44M', cycles: '16.87M', memory: '36.98KiB')]
     public function benchValidate(int $count): void
     {
         Scenarios::validate($this->rules, $this->data);
@@ -72,6 +74,7 @@ final class DeviceImportBench
      */
     #[DataProvider('size')]
     #[RelativeTolerance(1.0)]
+    #[ExpectedFor('devices-500', instructions: '533.2M', cycles: '655.2M', memory: '5.128MiB')]
     public function benchNative(int $count): void
     {
         Scenarios::validateNative($this->nativeRules, $this->data);
