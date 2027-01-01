@@ -14,8 +14,9 @@ use Illuminate\Validation\Rules\Unique;
  * field has that name.
  * A path into another wildcard (`same:other.*.x`), and a sibling path whose
  * stripped name Laravel parses as a date (`after:items.*.now` becomes
- * `after:now`), also change meaning per item. Laravel throws for a path with
- * more wildcards than the rule key has, and formats the parameters that
+ * `after:now`) or reads as a number (`gt:rows.*.0` becomes `gt:0`), also
+ * change meaning per item. Laravel throws for a path with more wildcards than
+ * the rule key has, and formats the parameters that
  * {@see FormattedParameters} finds. `in_array` always reads its path from
  * the full data, and {@see OtherKeyReads} finds the fields whose rules have
  * another key. RuleSet validates such a group with full expansion.
@@ -26,6 +27,9 @@ final class OutsideItemReferences
 {
     /** Rules that Laravel first reads as a date, then as a field. */
     public const DATE_RULES = ['After' => true, 'AfterOrEqual' => true, 'Before' => true, 'BeforeOrEqual' => true, 'DateEquals' => true];
+
+    /** Rules that Laravel reads a numeric parameter of as a number, and not as a field. */
+    private const SIZE_RULES = ['Gt' => true, 'Gte' => true, 'Lt' => true, 'Lte' => true];
 
     /**
      * The result of {@see resolvedPathParsesAsDate()} per field, for the
@@ -134,7 +138,7 @@ final class OutsideItemReferences
                 // field. The per-item checks split an escaped dot in a field.
                 if ($prefix === null || ! str_starts_with($field, $prefix) || str_contains($field, '\\.')) {
                     $others[] = [$name, $field];
-                } elseif (OwnItemReferences::hasMoreWildcards(substr($field, \strlen($prefix)), $ruleKey) || self::becomesDate($name, $field, $prefix, $data)) {
+                } elseif (OwnItemReferences::hasMoreWildcards(substr($field, \strlen($prefix)), $ruleKey) || self::becomesNumber($name, substr($field, \strlen($prefix))) || self::becomesDate($name, $field, $prefix, $data)) {
                     return true;
                 }
             }
@@ -160,6 +164,15 @@ final class OutsideItemReferences
     {
         return $name === 'InArray'
             || (($fields !== [] || $name === 'Unique') && FormattedParameters::exist(\array_slice($parameters, \count($fields)), $fields));
+    }
+
+    /**
+     * Does a size rule read the name of an item field as a number? A `*` in
+     * the name becomes the key of a row, such as `1.*`.
+     */
+    public static function becomesNumber(string $name, string $itemField): bool
+    {
+        return isset(self::SIZE_RULES[$name]) && is_numeric(str_replace('*', '0', $itemField));
     }
 
     /**

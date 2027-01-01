@@ -57,7 +57,7 @@ final class WildcardReferenceRewriter
      */
     public function rewrittenFields(): array
     {
-        return array_keys($this->rewrittenFields);
+        return array_map(strval(...), array_keys($this->rewrittenFields));
     }
 
     public function rewrite(mixed $rule): mixed

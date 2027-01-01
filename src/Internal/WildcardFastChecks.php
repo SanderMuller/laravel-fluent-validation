@@ -113,7 +113,7 @@ final readonly class WildcardFastChecks
 
                 unset($pending[$attribute]);
 
-                if ($this->isUnchanged($rules, $checkedRules, $attribute) && $this->passes($pattern, (string) $attribute, $getValue)) {
+                if ($this->isUnchanged($rules, $checkedRules, $attribute) && $this->passes((string) $pattern, (string) $attribute, $getValue)) {
                     $removedRules[$attribute] = $rules[$attribute];
                     unset($rules[$attribute]);
                     $removed = true;

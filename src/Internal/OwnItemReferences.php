@@ -94,6 +94,7 @@ final class OwnItemReferences
 
         return isset($groupRules[$itemField])
             && (! $isDateRule || ! DateLikePaths::mayParse($prefix, $itemField))
+            && ! OutsideItemReferences::becomesNumber($name, $itemField)
             && (! str_contains($itemField, '*') || ! self::hasMoreWildcards($itemField, $ruleKey))
             && ! self::isFormatted($part, $field, $itemField, $start)
             && (isset(WildcardReferenceRewriter::VALUE_CONDITIONALS[$name])

@@ -35,7 +35,7 @@ final class ItemFieldChecks
 
         foreach ($patternRules as $pattern => $rule) {
             $rule = OptimizedValidator::plainRuleString($rule);
-            $itemRule = $rule === null ? null : self::itemRule($pattern, $rule);
+            $itemRule = $rule === null ? null : self::itemRule((string) $pattern, $rule);
 
             if ($itemRule === null) {
                 continue;
