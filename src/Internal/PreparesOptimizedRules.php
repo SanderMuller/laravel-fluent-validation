@@ -140,7 +140,7 @@ trait PreparesOptimizedRules
         }
 
         $fastChecks = OptimizedValidator::buildFastChecks($patternRules);
-        $itemChecks = ItemFieldChecks::build(array_diff_key($patternRules, $fastChecks), $preparedRules);
+        $itemChecks = ItemFieldChecks::build(array_diff_key($patternRules, $fastChecks));
         $attributePatternMap = $this->buildAttributePatternMap($fastChecks + $itemChecks, $patterns, $preparedRules);
 
         return [$fastChecks, $attributePatternMap, array_fill_keys(array_keys($dependents), true), $itemChecks, $dependents];

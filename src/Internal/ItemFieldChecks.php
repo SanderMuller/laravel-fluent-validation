@@ -21,30 +21,19 @@ final class ItemFieldChecks
 
     private const DATE_RULES = ['after', 'after_or_equal', 'before', 'before_or_equal'];
 
-    private const SIZE_RULES = ['gt', 'gte', 'lt', 'lte'];
-
     /**
      * @param  array<string, mixed>  $patternRules  the rules of each wildcard pattern
-     * @param  array<string, mixed>  $rules  all expanded rules
      * @return array<string, array{0: Closure(mixed, array<array-key, mixed>): bool, 1: list<string>, 2: list<string>}> the check, the fields it reads and the fields it reads as dates, per pattern
      */
-    public static function build(array $patternRules, array $rules): array
+    public static function build(array $patternRules): array
     {
         $checks = [];
-        $sizeComparisonIsSafe = null;
 
         foreach ($patternRules as $pattern => $rule) {
             $rule = OptimizedValidator::plainRuleString($rule);
             $itemRule = $rule === null ? null : self::itemRule((string) $pattern, $rule);
 
             if ($itemRule === null) {
-                continue;
-            }
-
-            // Laravel's size comparisons add their rule to the numeric rules of the
-            // validator, which changes the size of a later attribute without a
-            // numeric rule. A rule set without such an attribute is safe.
-            if ($itemRule['size'] && ! ($sizeComparisonIsSafe ??= ! self::hasSizeComparisonWithoutNumericRule($rules))) {
                 continue;
             }
 
@@ -62,7 +51,7 @@ final class ItemFieldChecks
      * The rule with each field parameter relative to the item, or null when a
      * parameter names a field outside the item, or the rule names no field.
      *
-     * @return array{rule: string, fields: list<string>, dates: list<string>, size: bool}|null
+     * @return array{rule: string, fields: list<string>, dates: list<string>}|null
      */
     private static function itemRule(string $pattern, string $rule): ?array
     {
@@ -76,7 +65,6 @@ final class ItemFieldChecks
         $parts = explode('|', $rule);
         $fields = [];
         $dates = [];
-        $size = false;
 
         foreach ($parts as $i => $part) {
             [$name, $parameter] = array_pad(explode(':', $part, 2), 2, null);
@@ -103,12 +91,10 @@ final class ItemFieldChecks
                 if (\in_array($name, self::DATE_RULES, true)) {
                     $dates[] = $field;
                 }
-
-                $size = $size || \in_array($name, self::SIZE_RULES, true);
             }
         }
 
-        return $fields === [] ? null : ['rule' => implode('|', $parts), 'fields' => array_values(array_unique($fields)), 'dates' => array_values(array_unique($dates)), 'size' => $size];
+        return $fields === [] ? null : ['rule' => implode('|', $parts), 'fields' => array_values(array_unique($fields)), 'dates' => array_values(array_unique($dates))];
     }
 
     /**
@@ -135,41 +121,5 @@ final class ItemFieldChecks
         }
 
         return $field;
-    }
-
-    /**
-     * @param  array<string, mixed>  $rules
-     */
-    private static function hasSizeComparisonWithoutNumericRule(array $rules): bool
-    {
-        foreach ($rules as $rule) {
-            $names = self::ruleNames($rule);
-
-            if (array_intersect($names, self::SIZE_RULES) !== [] && array_intersect($names, ['numeric', 'integer', 'decimal']) === []) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * The lowercase names of the string rules and the array-form rules.
-     *
-     * @return list<string>
-     */
-    private static function ruleNames(mixed $rule): array
-    {
-        $names = [];
-
-        foreach (\is_string($rule) ? explode('|', $rule) : (\is_array($rule) ? $rule : []) as $part) {
-            $name = \is_array($part) ? ($part[0] ?? null) : $part;
-
-            if (\is_string($name)) {
-                $names[] = strtolower(trim(explode(':', $name, 2)[0]));
-            }
-        }
-
-        return $names;
     }
 }

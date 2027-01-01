@@ -85,6 +85,19 @@ function itemFieldCaseList(): iterable
         ['other' => '12', 'top' => '5', 'items' => $items],
         ['top' => 'string|gte:other', 'other' => 'string', 'items.*.min' => 'numeric', 'items.*.max' => 'numeric|gte:items.*.min'],
     ];
+    yield 'size comparisons of text, numbers and arrays in one item' => [
+        ['items' => [
+            ['a' => '20', 'b' => '10', 'c' => [1], 'd' => [1, 2], 'e' => 1, 'f' => 2],
+            ['a' => 'abc', 'b' => '20', 'c' => [1, 2], 'd' => [1], 'e' => '3', 'f' => '2'],
+            ['a' => '5', 'b' => 'abc', 'c' => [], 'd' => 'x', 'e' => null, 'f' => 'x'],
+            ['a' => 'ab', 'b' => 'abc', 'c' => [1], 'd' => [1, 2], 'e' => '10', 'f' => '9'],
+        ]],
+        ['items.*.a' => 'string|lte:items.*.b', 'items.*.b' => 'string', 'items.*.c' => 'array', 'items.*.d' => 'array|gt:items.*.c', 'items.*.e' => 'nullable|numeric', 'items.*.f' => 'numeric|gte:items.*.e'],
+    ];
+    yield 'a comparison of numeric text before one of text' => [
+        ['items' => [['a' => '20', 'b' => '100', 'c' => 'abc', 'd' => '12'], ['a' => '9', 'b' => '10', 'c' => 'ab', 'd' => '5']]],
+        ['items.*.a' => 'string|lt:items.*.b', 'items.*.b' => 'string', 'items.*.c' => 'string|gt:items.*.d', 'items.*.d' => 'string|lt:items.*.b'],
+    ];
 }
 
 /**
@@ -121,7 +134,7 @@ it('leaves to Laravel only the item attributes that fail or that a failing attri
 });
 
 it('builds an item check only for fields of the item that Laravel resolves per attribute', function (string $rule, ?array $fields, string $pattern = 'items.*.b'): void {
-    $checks = ItemFieldChecks::build([$pattern => $rule], [$pattern => $rule]);
+    $checks = ItemFieldChecks::build([$pattern => $rule]);
 
     expect(isset($checks[$pattern]) ? $checks[$pattern][1] : null)->toBe($fields);
 })->with([
@@ -139,16 +152,11 @@ it('builds an item check only for fields of the item that Laravel resolves per a
     'a date field below a numeric key' => ['date|after:items.1.*.to', ['to'], 'items.1.*.b'],
     'a date field whose full path reads as a date for some keys' => ['date|after:x.*.to', ['to'], 'x.*.b'],
     'a size comparison below two wildcards' => ['numeric|gte:items.*.*.to', ['to'], 'items.*.*.b'],
+    'a size comparison of text' => ['string|lte:items.*.a', ['a']],
+    'a size comparison of arrays' => ['array|gt:items.*.a', ['a']],
+    'a size comparison without a type rule' => ['gte:items.*.a', null],
     'no field' => ['numeric|min:1', null],
 ]);
-
-it('builds no size comparison when a rule compares sizes without a numeric rule', function (): void {
-    $rules = ['items.*.b' => 'numeric|gte:items.*.a', 'top' => 'string|gte:other'];
-
-    expect(ItemFieldChecks::build(['items.*.b' => $rules['items.*.b']], $rules))
-        ->toBeEmpty()
-        ->and(ItemFieldChecks::build(['items.*.b' => 'string|same:items.*.a'], $rules))->toHaveKey('items.*.b');
-});
 
 it('pairs each referenced attribute with the attributes that name it', function (): void {
     $rules = ['items.0.a' => 'numeric', 'items.1.a' => 'numeric', 'items.0.b' => 'numeric|gte:items.*.a', 'items.1.b' => 'numeric|gte:items.*.a', 'top' => 'numeric', 'items.0.c' => 'numeric|gte:top', 'items.1.c' => 'numeric|gte:top'];
