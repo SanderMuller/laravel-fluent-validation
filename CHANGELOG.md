@@ -2,6 +2,15 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.63.1 - 2027-01-01
+
+### Fixed
+
+- Fixed `gt`, `gte`, `lt` and `lte` against another field accepting a number that Laravel rejects, when the field has a `string` rule and no numeric rule. The text lengths were compared instead of the numbers: `string|lte:max` accepted `"20"` with `"10"` in `max`. Affects `RuleSet` in 1.10.0 to 1.63.0 and form requests with `HasFluentRules` in 1.48.0 to 1.63.0. Data that passed before can now fail.
+- Fixed a `TypeError` in `RuleSet`, `FluentValidator` and form requests with `HasFluentRules` for some rules on a field with an integer key, such as `7` or `rows.*.0`.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.63.0...1.63.1
+
 ## 1.63.0 - 2026-12-31
 
 ### Changed
