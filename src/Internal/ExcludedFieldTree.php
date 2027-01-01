@@ -107,6 +107,26 @@ final readonly class ExcludedFieldTree
         return $named instanceof self && $every instanceof self ? $named->with($every) : $named ?? $every;
     }
 
+    /**
+     * Is the field at the path, or one above it, excluded?
+     *
+     * @param  non-empty-list<string>  $path
+     */
+    public function covers(array $path): bool
+    {
+        $below = $this;
+
+        foreach ($path as $key) {
+            $below = $below->below($key);
+
+            if (! $below instanceof self) {
+                return $below === true;
+            }
+        }
+
+        return false;
+    }
+
     public function with(self $other): self
     {
         $keys = $this->keys + $other->keys;

@@ -66,11 +66,22 @@ final class WildcardValidatedData
      *
      * @param  array<string, mixed>  $rules
      * @param  array<array-key, mixed>  $data
+     * @param  ExcludedFieldTree|null  $excluded  the excluded fields, which the data no longer holds
      * @return array<string, mixed>
      */
-    public static function shapedByLaravel(array $rules, array $data): array
+    public static function shapedByLaravel(array $rules, array $data, ?ExcludedFieldTree $excluded = null): array
     {
         $validator = Validator::make($data, $rules);
+
+        if ($excluded instanceof ExcludedFieldTree) {
+            // Laravel removes the rule of an excluded field too: a list keeps its whole value when no rule below it is left.
+            (new ReflectionProperty($validator, 'rules'))->setValue($validator, array_filter(
+                $validator->getRules(),
+                static fn (int|string $attribute): bool => ! $excluded->covers(EscapedFieldNames::treeKeys((string) $attribute)),
+                ARRAY_FILTER_USE_KEY,
+            ));
+        }
+
         (new ReflectionProperty($validator, 'messages'))->setValue($validator, new MessageBag());
 
         /** @var array<string, mixed> */

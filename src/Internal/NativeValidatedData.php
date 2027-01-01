@@ -56,9 +56,10 @@ final class NativeValidatedData
         $tree = self::hasObjectAbove($rules, $data) ? null : self::tree($topLevelExcluded === [] ? self::withWholeGroups($rules, $wholeGroups) : $rules);
         // Laravel removes an excluded attribute and its rule first.
         $data = self::without(WildcardValidatedData::withoutExcluded($data, $excludedFields), $topLevelExcluded);
-        $pruned = $tree instanceof RuleKeyNode ? RuleKeyPruner::prune($tree, $data, ExcludedFieldTree::forData($topLevelExcluded, $excludedFields)) : null;
+        $excluded = ExcludedFieldTree::forData($topLevelExcluded, $excludedFields);
+        $pruned = $tree instanceof RuleKeyNode ? RuleKeyPruner::prune($tree, $data, $excluded) : null;
 
-        return $pruned ?? WildcardValidatedData::shapedByLaravel($rules, $data);
+        return $pruned ?? WildcardValidatedData::shapedByLaravel($rules, $data, $excluded);
     }
 
     /**

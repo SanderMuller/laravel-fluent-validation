@@ -555,3 +555,22 @@ it('keeps a field that is excluded only below a data key that is an asterisk', f
     expect(RuleSet::from($rules)->validate($data)['items'][0]['tags']['b'])->toEqual(['k' => 2, 'v' => 2])
         ->and($request->validated()['items'][0]['tags']['b'])->toEqual(['k' => 2, 'v' => 2]);
 });
+
+it('keeps a list whose only item fields are excluded when a rule key holds an escaped dot', function (array $rules, array $data): void {
+    assertEntryPointParity(stringKeyed(['a\.b' => 'nullable', ...$rules]), stringKeyed(['a.b' => '1', ...$data]), passes: true);
+})->with([
+    'every item field with a rule is excluded' => [['items' => 'array', 'items.*.x' => 'exclude'], ['items' => [['x' => 1, 'y' => 2], ['x' => 3]]]],
+    'the excluded field is absent' => [['items' => 'array', 'items.*.x' => 'exclude'], ['items' => [['y' => 2]]]],
+    'every item is excluded' => [['items' => 'array', 'items.*' => 'exclude', 'items.*.x' => 'integer'], ['items' => [['x' => 1]]]],
+    'the field of one item is excluded' => [['items' => 'array', 'items.*.x' => 'exclude_if:items.*.y,2|integer'], ['items' => [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 1]]]],
+    'a list in an item' => [['items.*.tags' => 'array', 'items.*.tags.*.x' => 'exclude'], ['items' => [['tags' => [['x' => 1, 'y' => 2]]]]]],
+    'a field with a dot in its key' => [['items' => 'array', 'items.*.c\.d' => 'exclude'], ['items' => [['c.d' => 1, 'y' => 2]]]],
+    'a field without a wildcard' => [['address' => 'array', 'address.x' => 'exclude', 'items.*.x' => 'integer'], ['address' => ['x' => 1, 'y' => 2], 'items' => [['x' => 1]]]],
+]);
+
+it('keeps a list whose only item field is excluded next to an object', function (): void {
+    $rules = ['author.name' => 'nullable', 'items' => 'array', 'items.*.x' => 'exclude'];
+    $data = ['author' => (object) ['name' => 'a'], 'items' => [['x' => 1, 'y' => 2]]];
+
+    assertEntryPointParity($rules, $data, passes: true);
+});
