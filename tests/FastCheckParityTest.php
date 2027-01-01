@@ -695,6 +695,27 @@ it('item-aware fast-check verdict matches Laravel validator for size comparisons
     );
 })->with(itemAwareSizeComparisonParityGrid());
 
+it('compares a numeric text with a string rule as a number, as Laravel does', function (string $operator, string $value, mixed $other, bool $passes): void {
+    assertEntryPointParity(
+        ['items.*.value' => "string|{$operator}:items.*.other"],
+        ['items' => [['value' => $value, 'other' => $other]]],
+        $passes,
+    );
+    assertEntryPointParity(['value' => "string|{$operator}:other"], ['value' => $value, 'other' => $other], $passes);
+})->with([
+    'same length, lte' => ['lte', '20', '10', false],
+    'same length, gte' => ['gte', '10', '20', false],
+    'longer but smaller, gt' => ['gt', '1.5', '20', false],
+    'shorter but larger, lt' => ['lt', '20', '1.5', false],
+    'same length, gt' => ['gt', '20', '10', true],
+    'integer in the other field' => ['lte', '5', 10, true],
+    'number above the length of a text' => ['lte', '5', 'abc', false],
+    'number below the length of a text' => ['lte', '2', 'abc', true],
+    'text above the length of a number' => ['lte', 'abc', '20', false],
+    'text within the length of a number' => ['lte', 'ab', '10', true],
+    'number with more digits than PHP holds' => ['lt', '99999999999999999999', '99999999999999999998', false],
+]);
+
 /**
  * Targeted assertion that drives the implementation. Size comparison rules
  * (gt/gte/lt/lte with field-ref params) must fast-check when an explicit

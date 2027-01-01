@@ -355,7 +355,8 @@ final class ItemContextCompiler
      */
     private static function sizePair(mixed $value, mixed $ref, bool $isNumeric, bool $isInteger, bool $isArray): ?array
     {
-        if ($isNumeric || $isInteger) {
+        // Without a numeric rule, Laravel still measures a numeric value by its number.
+        if ($isNumeric || $isInteger || is_numeric($value)) {
             $size = LaravelInput::exactNumber($value);
             $refSize = LaravelInput::exactNumber($ref);
 
