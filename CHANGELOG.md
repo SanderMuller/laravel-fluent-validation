@@ -2,6 +2,16 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.63.2 - 2027-01-01
+
+### Fixed
+
+- Fixed a `TypeError` for a closure with a typed value, such as `int $value`, when the input is `"5"`. The value is now converted to the type, as in Laravel.
+  - Closure rules: affects `RuleSet` and list fields in form requests with `HasFluentRules`, in 1.56.0 to 1.63.1.
+  - `Rule::forEach()` closures: affects `RuleSet` in 1.45.1 to 1.63.1, and `FluentValidator` and form requests with `HasFluentRules` in 0.4.0 to 1.63.1.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.63.1...1.63.2
+
 ## 1.63.1 - 2027-01-01
 
 ### Fixed
