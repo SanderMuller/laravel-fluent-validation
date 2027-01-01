@@ -2,6 +2,20 @@
 
 All notable changes to `laravel-fluent-validation` will be documented in this file.
 
+## 1.63.3 - 2027-01-01
+
+### Changed
+
+- Made `gt`, `gte`, `lt` and `lte` faster in `FluentValidator` and in some form requests with `HasFluentRules`, when they compare the text or arrays of two fields in a list item, such as `string|lte:items.*.long`.
+
+### Fixed
+
+- Fixed the validated data leaving out a whole list with an `array` rule when an `exclude` rule removes every item field that has a rule. Laravel keeps the other fields of each item.
+  - With an escaped dot in a rule key, such as `a\.b`: affects `RuleSet` in 1.56.0 to 1.63.2.
+  - With a rule on a field of an object, such as `author.name`: affects `RuleSet` and form requests with `HasFluentRules` in 1.63.0 to 1.63.2.
+
+**Full Changelog**: https://github.com/SanderMuller/laravel-fluent-validation/compare/1.63.2...1.63.3
+
 ## 1.63.2 - 2027-01-01
 
 ### Fixed
