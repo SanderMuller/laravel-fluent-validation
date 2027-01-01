@@ -145,7 +145,8 @@ final class CustomRuleRuns
 
             return new ClosureValidationRule(static function (string $attribute, mixed $value, Closure $fail) use ($callback, $path, &$runs): void {
                 if (! $runs instanceof self) {
-                    $callback($path, $value, $fail);
+                    // Not `$callback()`, for the reason in run().
+                    $callback->__invoke($path, $value, $fail);
 
                     return;
                 }
@@ -180,7 +181,9 @@ final class CustomRuleRuns
             return $error;
         };
 
-        $rule instanceof ValidationRule ? $rule->validate($path, $value, $fail) : $rule($path, $value, $fail);
+        // With `$rule()`, the strict types of this file would stop PHP from converting
+        // the value to the type of a closure's parameter, as it does in Laravel.
+        $rule instanceof ValidationRule ? $rule->validate($path, $value, $fail) : $rule(...)->__invoke($path, $value, $fail);
 
         $messages = [];
 

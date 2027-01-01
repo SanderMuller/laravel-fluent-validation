@@ -76,7 +76,8 @@ final class CompiledWildcardRules
 
         /** @var callable(mixed, string, array<array-key, mixed>, mixed): array<array-key, mixed> $callback */
         $callback = (new ReflectionProperty(NestedRules::class, 'callback'))->getValue($rule);
-        $rules = $callback($value, $attribute, $values, $context);
+        // Not `$callback()`: Laravel has no strict types here, so PHP converts the value to the type of the parameter.
+        $rules = $callback(...)->__invoke($value, $attribute, $values, $context);
 
         return Rule::compile($attribute, $rules, self::readsAllValues($rules) ? $values : [$attribute => $value]);
     }
