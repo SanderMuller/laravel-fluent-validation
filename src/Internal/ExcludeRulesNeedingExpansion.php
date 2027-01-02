@@ -139,10 +139,10 @@ final class ExcludeRulesNeedingExpansion
      */
     private static function leavesExcludeToLaravel(string $field, array $itemRules): bool
     {
-        $below = array_filter(array_keys($itemRules), static fn (int|string $other): bool => str_starts_with($other . '.', $field . '.'));
-
-        if (ExcludedFieldRules::of(array_values($below), $itemRules) !== []) {
-            return true;
+        foreach (array_keys($itemRules) as $other) {
+            if (str_starts_with($other . '.', $field . '.') && ExcludedFieldRules::of([$other], $itemRules) !== []) {
+                return true;
+            }
         }
 
         $rule = $itemRules[$field];

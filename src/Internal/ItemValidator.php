@@ -98,7 +98,7 @@ final readonly class ItemValidator
 
             $fastPass = $dispatchFastChecks === [] || $passAll($itemData);
 
-            if ($fastPass && $this->passSlowRules($presenceChecks, $rulesKey, $dispatchSlowRules, $effectiveRules, $itemData)) {
+            if ($fastPass && ($dispatchSlowRules === [] || $presenceChecks?->pass($rulesKey, $dispatchSlowRules, $effectiveRules, $itemData) === true)) {
                 continue;
             }
 
@@ -128,19 +128,6 @@ final readonly class ItemValidator
         }
 
         return $errors;
-    }
-
-    /**
-     * Whether the item passes its slow rules without Laravel: it has none,
-     * or {@see PresenceFastChecks} can tell.
-     *
-     * @param  array<string, mixed>  $slowRules
-     * @param  array<string, mixed>  $rules
-     * @param  array<string, mixed>  $itemData
-     */
-    private function passSlowRules(?PresenceFastChecks $checks, string $rulesKey, array $slowRules, array $rules, array $itemData): bool
-    {
-        return $slowRules === [] || ($checks instanceof PresenceFastChecks && $checks->pass($rulesKey, $slowRules, $rules, $itemData));
     }
 
     /**

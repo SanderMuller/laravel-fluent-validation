@@ -40,8 +40,13 @@ final class ExcludedFieldRules
 
     private static function isReadByOtherField(mixed $rule): bool
     {
+        if ($rule === 'boolean') {
+            return true;
+        }
+
         $name = \is_array($rule) ? $rule[0] ?? null : $rule;
 
-        return \is_string($name) && ($name === 'boolean' || Str::studly(explode(':', $name, 2)[0]) === 'DateFormat');
+        // The search is much cheaper than Str::studly(), and most rules have no date.
+        return \is_string($name) && stripos($name, 'date') !== false && Str::studly(explode(':', $name, 2)[0]) === 'DateFormat';
     }
 }

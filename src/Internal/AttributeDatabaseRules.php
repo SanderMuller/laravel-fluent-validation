@@ -23,8 +23,10 @@ final class AttributeDatabaseRules
     public static function mayBeIn(array $rules): bool
     {
         foreach ($rules as $attributeRules) {
-            if (\is_array($attributeRules) || (\is_string($attributeRules) && self::mentions($attributeRules))) {
-                return true;
+            foreach (\is_array($attributeRules) ? $attributeRules : [$attributeRules] as $rule) {
+                if ($rule instanceof Exists || $rule instanceof Unique || (\is_string($rule) && self::mentions($rule))) {
+                    return true;
+                }
             }
         }
 
@@ -70,6 +72,6 @@ final class AttributeDatabaseRules
 
     private static function mentions(string $rules): bool
     {
-        return stripos($rules, 'exists') !== false || stripos($rules, 'unique') !== false;
+        return preg_match('/exists|unique/i', $rules) === 1;
     }
 }
