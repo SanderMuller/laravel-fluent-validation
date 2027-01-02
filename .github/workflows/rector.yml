@@ -8,11 +8,13 @@ on:
     paths:
       - '**.php'
       - 'rector.php'
+      - 'composer.json'
       - '.github/workflows/rector.yml'
   pull_request:
     paths:
       - '**.php'
       - 'rector.php'
+      - 'composer.json'
       - '.github/workflows/rector.yml'
 
 permissions:
@@ -38,14 +40,43 @@ jobs:
       - name: Install composer dependencies
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
 
-      - name: Cache Rector results
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # The key carries the commit SHA because actions/cache never overwrites a key:
+      # without it, the first save is restored forever. Only a push to main saves,
+      # because a pull_request cache is visible to that pull request only.
+      # cache-prune.yml deletes superseded entries.
+      # cache/nette.configurator is left out: PHPStan keys the compiled container on
+      # the whole environment, and GITHUB_RUN_ID changes every run.
+      # composer.lock is in the key because Rector does not check a file again when only
+      # a rule package changed. No restore key falls back to a cache built from other inputs.
+      - name: Restore Rector cache
+        id: rector_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/rector/
-          key: rector-cache-${{ hashFiles('rector.php') }}
-          restore-keys: rector-cache-
+          path: |
+            .cache/rector/
+            .cache/rectorContainer/cache/PHPStan
+          key: rector-cache-${{ hashFiles('composer.lock', 'rector.php') }}-${{ github.sha }}
+          restore-keys: |
+            rector-cache-${{ hashFiles('composer.lock', 'rector.php') }}-
 
       - name: Run Rector
+        id: rector
         run: |
           mkdir -p .cache/rector .cache/rectorContainer
           vendor/bin/rector process --dry-run
+
+      # Also after a failed run: Rector caches only files that it finished without a
+      # finding, so the next run still reports the failure. Without this, a failure on
+      # main after a package or config change leaves every pull request without a cache.
+      - name: Save Rector cache
+        if: >-
+          ${{ ! cancelled()
+          && github.event_name == 'push' && github.ref == 'refs/heads/main'
+          && steps.rector.outcome != 'skipped'
+          && steps.rector_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/rector/
+            .cache/rectorContainer/cache/PHPStan
+          key: rector-cache-${{ hashFiles('composer.lock', 'rector.php') }}-${{ github.sha }}
