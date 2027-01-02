@@ -5,6 +5,7 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Grammars\MySqlGrammar;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\DatabasePresenceVerifier;
@@ -16,11 +17,12 @@ use Throwable;
  * replaying the rule's where conditions (normalized to explicit operators by
  * DatabaseRuleWheres) and the unique-rule ignore clause.
  *
- * The database decides which input values match, with one
- * `MAX(CASE WHEN column = ? ...)` column per value. A collation or a type
- * coercion can match a stored value that differs from the input ('ALICE'
- * and 'alice', '05' and 5), so comparing the stored values with the input
- * in PHP gives wrong results.
+ * A collation or a type coercion can match a stored value that differs from
+ * the input ('ALICE' and 'alice', '05' and 5). So the database decides which
+ * input values match, with one `MAX(CASE WHEN column = ? ...)` column per
+ * value. That costs the number of values times the number of rows, so a
+ * larger batch first reads the stored values. An input that equals one of them
+ * matches, and only the other inputs need the query with the columns.
  *
  * @phpstan-import-type NormalizedWhere from DatabaseRuleWheres
  *
@@ -30,6 +32,15 @@ final class BatchPresenceQuery
 {
     /** Each value is bound twice; SQL Server allows 2100 parameters per query. */
     private const CHUNK_SIZE = 500;
+
+    /** Up to this number of values, one query with a column per value is the fastest. */
+    private const FLAGS_MAX = 25;
+
+    /** The drivers that give a stored value back as PHP reads it here, see {@see equalsInput()}. */
+    private const COMPARABLE_DRIVERS = ['sqlite', 'mysql', 'mariadb', 'pgsql'];
+
+    /** MySQL compares a larger integer with a string as floats, so two of them can be equal. */
+    private const EXACT_DIGITS = 15;
 
     /** A lock wait timeout and a deadlock. */
     private const MYSQL_LOCK_ERRORS = [1205, 1213];
@@ -55,23 +66,11 @@ final class BatchPresenceQuery
     ): array {
         $matched = [];
 
-        foreach (array_chunk($values, self::CHUNK_SIZE) as $chunk) {
+        $newQuery = static function () use ($connection, $table, $wheres, $ignore, $idColumn): Builder {
             $query = ($connection !== null
                 ? DB::connection($connection)->table($table)
                 : DB::table($table)
             )->useWritePdo();
-
-            $comparedColumn = self::comparedColumn($query, $column);
-            $wrappedColumn = $query->getGrammar()->wrap($comparedColumn);
-            $selects = [];
-
-            foreach (array_keys($chunk) as $index) {
-                $selects[] = "MAX(CASE WHEN {$wrappedColumn} = ? THEN 1 ELSE 0 END) AS m{$index}";
-            }
-
-            // The column is quoted by the grammar and every value is bound.
-            $query->selectRaw(implode(', ', $selects), $chunk); // @phpstan-ignore argument.type
-            $query->whereIn($comparedColumn, $chunk);
 
             // Replay where conditions (matches DatabasePresenceVerifier::addWhere()).
             foreach ($wheres as $where) {
@@ -82,19 +81,149 @@ final class BatchPresenceQuery
                 $query->where($idColumn, '<>', $ignore);
             }
 
-            $row = (array) $query->first();
+            return $query;
+        };
 
-            foreach ($chunk as $index => $value) {
-                $flag = $row['m' . $index] ?? 0;
+        foreach (array_chunk($values, self::CHUNK_SIZE) as $chunk) {
+            if (\count($chunk) > self::FLAGS_MAX && \in_array(DB::connection($connection)->getDriverName(), self::COMPARABLE_DRIVERS, true)) {
+                [$equal, $chunk] = self::splitByStoredValues($newQuery(), $column, $chunk);
+                $matched = [...$matched, ...$equal];
 
-                // Drivers return the flag as an int or as a string.
-                if ($flag === 1 || $flag === '1') {
-                    $matched[] = $value;
+                if ($equal !== [] && \count($chunk) > self::FLAGS_MAX) {
+                    // Mostly no row is left without the values that are equal.
+                    [, $chunk] = self::splitByStoredValues($newQuery(), $column, $chunk);
                 }
+            }
+
+            if ($chunk !== []) {
+                $matched = [...$matched, ...self::matchedByDatabase($newQuery(), $column, $chunk)];
             }
         }
 
         return $matched;
+    }
+
+    /**
+     * @param  non-empty-list<mixed>  $values
+     * @return list<mixed>  the values that match a row
+     */
+    private static function matchedByDatabase(Builder $query, string $column, array $values): array
+    {
+        $comparedColumn = self::comparedColumn($query, $column);
+        $wrappedColumn = $query->getGrammar()->wrap($comparedColumn);
+        $selects = [];
+
+        foreach (array_keys($values) as $index) {
+            $selects[] = "MAX(CASE WHEN {$wrappedColumn} = ? THEN 1 ELSE 0 END) AS m{$index}";
+        }
+
+        // The column is quoted by the grammar and every value is bound.
+        $query->selectRaw(implode(', ', $selects), $values); // @phpstan-ignore argument.type
+        $row = (array) self::whereAnyOf($query, $comparedColumn, $values)->first();
+        $matched = [];
+
+        foreach ($values as $index => $value) {
+            $flag = $row['m' . $index] ?? 0;
+
+            // Drivers return the flag as an int or as a string.
+            if ($flag === 1 || $flag === '1') {
+                $matched[] = $value;
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
+     * Reads the stored values that match an input, and splits the inputs.
+     *
+     * @param  list<mixed>  $values
+     * @return array{0: list<mixed>, 1: list<mixed>}  the values that match a row, and those that only the database can decide
+     */
+    private static function splitByStoredValues(Builder $query, string $column, array $values): array
+    {
+        $comparedColumn = self::comparedColumn($query, $column);
+        $query->selectRaw($query->getGrammar()->wrap($comparedColumn) . ' AS v') // @phpstan-ignore argument.type
+            ->distinct();
+        $stored = self::whereAnyOf($query, $comparedColumn, $values)->pluck('v')->all();
+
+        if ($stored === []) {
+            return [[], []];
+        }
+
+        $equal = [];
+        $onlyIntegers = true;
+
+        foreach ($stored as $value) {
+            $onlyIntegers = $onlyIntegers && \is_int($value);
+
+            if (self::equalsInput($value)) {
+                $equal[$value] = true;
+            }
+        }
+
+        $matched = [];
+        $undecided = [];
+
+        foreach ($values as $value) {
+            if (\is_string($value) && isset($equal[$value])) {
+                $matched[] = $value;
+            } elseif (! $onlyIntegers || ! self::isPlainInteger($value)) {
+                $undecided[] = $value;
+            }
+        }
+
+        return [$matched, $undecided];
+    }
+
+    /**
+     * Adds the condition that the column equals one of the values. MySQL
+     * compares a `TIME` column with a list as text, so `10:00` in a list does
+     * not match a stored `10:00:00`. It gets each time on its own, as Laravel
+     * sends it.
+     *
+     * @param  list<mixed>  $values
+     */
+    private static function whereAnyOf(Builder $query, Expression|string $column, array $values): Builder
+    {
+        // The grammar of MariaDB extends that of MySQL.
+        $times = $query->getGrammar() instanceof MySqlGrammar ? array_values(array_filter($values, self::isLikeTime(...))) : [];
+
+        if ($times === []) {
+            return $query->whereIn($column, $values);
+        }
+
+        return $query->where(static function (Builder $query) use ($column, $values, $times): void {
+            $query->whereIn($column, array_values(array_filter($values, static fn (mixed $value): bool => ! self::isLikeTime($value))));
+
+            foreach ($times as $time) {
+                $query->orWhere($column, '=', $time);
+            }
+        });
+    }
+
+    /** Whether the value can be a time with a colon, such as `10:00` or `2025-01-01T10:00:00Z`. */
+    private static function isLikeTime(mixed $value): bool
+    {
+        return \is_string($value) && str_contains($value, ':') && preg_match('/\A[\s\d.:TZ+-]+[a-z]*\z/i', $value) === 1;
+    }
+
+    /**
+     * Whether the database finds a stored value equal to an input with the
+     * same text. The text of a fraction can be rounded, and that of a boolean
+     * differs per driver.
+     *
+     * @phpstan-assert-if-true int|string $stored
+     */
+    private static function equalsInput(mixed $stored): bool
+    {
+        return \is_int($stored) || (\is_string($stored) && (! is_numeric($stored) || ctype_digit($stored)));
+    }
+
+    /** Whether an integer column holds the value only as the integer with the same text. */
+    private static function isPlainInteger(mixed $value): bool
+    {
+        return \is_string($value) && preg_match('/\A(?:0|-?[1-9]\d{0,' . (self::EXACT_DIGITS - 1) . '})\z/', $value) === 1;
     }
 
     /**

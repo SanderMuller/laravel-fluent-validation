@@ -84,6 +84,21 @@ final class PrecomputedPresenceVerifier implements DatabasePresenceVerifierInter
         $this->queryLookups[$key] = $lookup;
     }
 
+    /**
+     * The answers of a batched query, or null when no batch ran that query.
+     *
+     * @internal
+     *
+     * @param  array<string, string>  $conditions
+     * @return array{queried: array<string, true>, found: array<string, true>}|null
+     */
+    public function queryLookup(?string $connection, string $table, string $column, array $conditions, ?string $excludeId, ?string $idColumn): ?array
+    {
+        $key = $this->queryKey($connection, $table, $column, $excludeId, $idColumn, $conditions);
+
+        return $key === null ? null : ($this->queryLookups[$key] ?? null);
+    }
+
     /** @param  array<mixed>  $extra */
     public function getCount(mixed $collection, mixed $column, mixed $value, mixed $excludeId = null, mixed $idColumn = null, array $extra = []): int
     {

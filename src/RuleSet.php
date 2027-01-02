@@ -712,6 +712,11 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $topLevel = $topValidated === null
             ? TopLevelValidation::run($data, $laravelRules, $messages, $attributes, $this->stopOnFirstFailure ? $fail : null)
             : new TopLevelResult($engineRules->topRules, $topValidated);
+
+        if ($topLevel->changedData !== null) {
+            return $this->validateExpanded($data, $messages, $attributes, $rules, $topLevel, $runs);
+        }
+
         $excludedFields = [];
 
         if (CustomRuleOrder::canDiffer($engineRules->itemRuleObjects, $this->stopOnFirstFailure)) {

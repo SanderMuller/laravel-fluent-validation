@@ -685,76 +685,48 @@ it('RuleSet validates the items of a parent that fails max:N like native, in one
         ->and($widgetQueries)->toHaveCount(1);
 });
 
-it('RuleSet nested second-level wildcard does NOT batch today (accidental DoS safety)', function (): void {
-    setupGuardsDatabase();
+/** @return array<string, array{0: array<string, mixed>, 1: array<string, mixed>, 2: list<string>}> the rules, the data and the error keys */
+function guardsItemPathCases(): array
+{
+    $exists = 'integer|exists:testing.widgets,id';
 
-    // Nested wildcards: orders.*.items.*.id. The RuleSet path's collectValues()
-    // does a direct `$itemData[$field] ?? null` lookup which fails for nested
-    // `.*.` field names — so nested batching is a no-op. Pin this so any
-    // future change to enable nested batching MUST also add the guards.
-    $orders = [];
-    for ($o = 0; $o < 2; ++$o) {
-        $items = [];
-        for ($i = 1; $i <= 2; ++$i) {
-            $items[] = ['id' => $i];
-        }
-
-        $orders[] = ['items' => $items];
-    }
-
-    DB::connection('testing')->enableQueryLog();
-
-    RuleSet::from([
-        'orders' => FluentRule::array()->required()->each([
-            'items' => FluentRule::array()->required()->each([
-                'id' => FluentRule::integer()->required()->exists('testing.widgets', 'id'),
-            ]),
-        ]),
-    ])->validate(['orders' => $orders]);
-
-    $queryLog = DB::connection('testing')->getQueryLog();
-    DB::connection('testing')->disableQueryLog();
-
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
-
-    // 4 per-item queries (2 orders × 2 items) — NOT a single batched whereIn.
-    // The day nested batching lands, this assertion flips and a guard lands too.
-    expect(count($widgetQueries))->toBeGreaterThan(1);
-});
-
-it('ItemValidator disables batching when presence conditionals are present', function (): void {
-    setupGuardsDatabase();
-
-    // required_without triggers hasPresenceConditionals → batch verifier is
-    // not built; per-item DB queries still run as today. This test pins the
-    // gating behaviour, NOT that this path is DoS-safe.
-    $items = [
-        ['id' => 1],
-        ['id' => 2],
+    return [
+        'a field below a field' => [['items.*.widget.id' => $exists], ['items' => [['widget' => ['id' => 1]], ['widget' => ['id' => 9]], ['widget' => 'x'], []]], ['items.1.widget.id']],
+        'a field in a nested list' => [['orders.*.items.*.id' => $exists], ['orders' => [['items' => [['id' => 1], ['id' => 2]]], ['items' => [['id' => 3], ['id' => 9], ['id' => 'x']]]]], ['orders.1.items.1.id', 'orders.1.items.2.id']],
+        'a nested list of values' => [['orders.*.ids.*' => $exists], ['orders' => [['ids' => [1, 2]], ['ids' => [3, 9]]]], ['orders.1.ids.1']],
+        'a field in two nested lists' => [['a.*.b.*.c.*.id' => $exists], ['a' => [['b' => [['c' => [['id' => 1], ['id' => 9]]]]]]], ['a.0.b.0.c.1.id']],
+        'a presence condition' => [['items.*.id' => 'required_without:items.*.other|' . $exists], ['items' => [['id' => 1], ['id' => 9], ['other' => 1], []]], ['items.1.id', 'items.3.id']],
+        'a value condition' => [['items.*.type' => 'string', 'items.*.id' => 'required_if:items.*.type,a|' . $exists], ['items' => [['type' => 'a', 'id' => 1], ['type' => 'b', 'id' => 9], ['type' => 'a'], ['type' => 'b']]], ['items.1.id', 'items.2.id']],
     ];
+}
+
+it('runs one query for the values of all items', function (string $case): void {
+    setupGuardsDatabase();
+    [$rules, $data, $expected] = guardsItemPathCases()[$case];
 
     DB::connection('testing')->enableQueryLog();
-
-    RuleSet::from([
-        'items' => FluentRule::array()->required()->each([
-            'id' => FluentRule::integer()->exists('testing.widgets', 'id')
-                ->requiredWithout('other'),
-        ]),
-    ])->validate(['items' => $items]);
-
-    $queryLog = DB::connection('testing')->getQueryLog();
+    $errors = validationOutcome(static fn (): array => RuleSet::from($rules)->validate($data));
+    $queries = DB::connection('testing')->getQueryLog();
     DB::connection('testing')->disableQueryLog();
 
-    $widgetQueries = array_filter(
-        $queryLog,
-        static fn (array $q): bool => str_contains($q['query'], 'widgets'),
-    );
+    expect($queries)->toHaveCount(1)
+        ->and(array_keys($errors))->toBe($expected);
 
-    // Per-item queries (2 items = 2 queries). Would be 1 if batching fired.
-    expect(count($widgetQueries))->toBeGreaterThan(1);
+    assertEntryPointParity($rules, $data, passes: false);
+})->with(array_keys(guardsItemPathCases()));
+
+it('does not batch a nested list above the limit', function (): void {
+    setupGuardsDatabase();
+    BatchDatabaseChecker::$maxValuesPerGroup = 2;
+
+    try {
+        DB::connection('testing')->enableQueryLog();
+        RuleSet::from(['orders.*.ids.*' => 'integer|exists:testing.widgets,id'])->validate(['orders' => [['ids' => [1, 2]], ['ids' => [3]]]]);
+
+        expect(DB::connection('testing')->getQueryLog())->toHaveCount(3);
+    } finally {
+        BatchDatabaseChecker::$maxValuesPerGroup = 10_000;
+    }
 });
 
 it('filterValuesByType drops numeric strings for integer:strict rule', function (): void {

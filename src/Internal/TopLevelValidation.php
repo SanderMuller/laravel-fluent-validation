@@ -144,9 +144,12 @@ final class TopLevelValidation
     public static function run(array $data, array $rules, array $messages, array $attributes, ?Closure $failFirst = null): TopLevelResult
     {
         $validator = self::validator($data, $rules, $messages, $attributes)->stopOnFirstFailure($failFirst instanceof Closure);
+        $dataBefore = self::canChangeData($rules) ? $validator->getData() : null;
+        $fails = $validator->fails();
+        $changedData = $dataBefore === null ? null : self::changedData($validator, $dataBefore);
 
-        if (! $validator->fails()) {
-            return self::passed($validator, $rules);
+        if (! $fails) {
+            return self::passed($validator, $rules, $data, $changedData);
         }
 
         /** @var array<string, list<string>> $errors */
@@ -156,7 +159,7 @@ final class TopLevelValidation
             $failFirst($errors);
         }
 
-        return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator));
+        return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator), $changedData);
     }
 
     /**
@@ -187,16 +190,72 @@ final class TopLevelValidation
         $validator = ItemValidator::makeMemoizingValidator($data, $rules, [], [], $runs);
         $validator->setPlaceholderAttribute(static fn (string $attribute): string => $attribute);
 
-        return $validator->stopOnFirstFailure()->fails() ? null : self::passed($validator, $rules);
+        return $validator->stopOnFirstFailure()->fails() ? null : self::passed($validator, $rules, $data);
     }
 
-    /** @param  array<string, mixed>  $rules  compiled */
-    private static function passed(ValidatorContract $validator, array $rules): TopLevelResult
+    /**
+     * @param  array<string, mixed>  $rules  compiled
+     * @param  array<array-key, mixed>  $data
+     * @param  array<array-key, mixed>|null  $changedData  {@see changedData()}
+     */
+    private static function passed(ValidatorContract $validator, array $rules, array $data, ?array $changedData = null): TopLevelResult
     {
+        if ($changedData === null && self::validatesWholeFields($rules)) {
+            /** @var array<string, mixed> $validated */
+            $validated = array_intersect_key($data, $rules);
+
+            return new TopLevelResult($rules, $validated);
+        }
+
         /** @var array<string, mixed> $validated */
         $validated = $validator->validated();
 
-        return new TopLevelResult($rules, $validated, excluded: self::excludedAttributes($validator));
+        return new TopLevelResult($rules, $validated, excluded: self::excludedAttributes($validator), changedData: $changedData);
+    }
+
+    /**
+     * Can a rule of the application change the data of the validator, for
+     * example with setValue()?
+     *
+     * @param  array<string, mixed>  $rules  compiled
+     */
+    private static function canChangeData(array $rules): bool
+    {
+        $wholeDataRules = new WholeDataRules();
+
+        foreach ($rules as $rule) {
+            if ($wholeDataRules->existIn($rule)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The data of the validator when a rule changed it, or null. Laravel
+     * also removes the excluded attributes from it.
+     *
+     * @param  array<array-key, mixed>  $dataBefore
+     * @return array<array-key, mixed>|null
+     */
+    private static function changedData(BaseValidator $validator, array $dataBefore): ?array
+    {
+        ExcludedData::forget($dataBefore, self::excludedAttributes($validator));
+
+        return $validator->getData() === $dataBefore ? null : $validator->getData();
+    }
+
+    /**
+     * Whether the validated data is each field as it came in. Laravel's
+     * validator walks through the whole value of a field to tell, which
+     * takes time for a large list.
+     *
+     * @param  array<string, mixed>  $rules  compiled
+     */
+    private static function validatesWholeFields(array $rules): bool
+    {
+        return strpbrk(implode('', array_keys($rules)), '.\\{') === false && ! ExcludeRuleFinder::canExclude($rules);
     }
 
     /**

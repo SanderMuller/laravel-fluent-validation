@@ -63,7 +63,7 @@ final class OwnItemReferences
     private static function staysInItem(string|array|Unique $part, string $prefix, array $fieldRules, array $groupRules, string $ruleKey): bool
     {
         if ($part instanceof Unique) {
-            return ! FormattedParameters::exist([(string) $part]);
+            return ! FormattedParameters::existInUnique([(string) $part]);
         }
 
         [$name, $field] = \is_string($part) ? explode(':', $part, 2) : [$part[0] ?? null, $part[1] ?? null];
@@ -75,7 +75,7 @@ final class OwnItemReferences
         $name = self::$studlyNames[$name] ??= Str::studly(trim($name));
 
         if (! isset($fieldRules[$name])) {
-            return $name !== 'InArray' && ($name !== 'Unique' || ! FormattedParameters::exist((array) $part));
+            return $name !== 'InArray' && ($name !== 'Unique' || ! FormattedParameters::existInUnique((array) $part));
         }
 
         $isDateRule = isset(OutsideItemReferences::DATE_RULES[$name]);

@@ -20,7 +20,7 @@ final class LaravelValueRules
 {
     /** Per rule, the fewest parameters it needs. With fewer, Laravel throws or a check of `RuleConfigBuilder` covers it. */
     private const RULES = [
-        'ascii' => 0, 'boolean' => 1, 'contains' => 1, 'decimal' => 1, 'doesnt_contain' => 1, 'doesnt_end_with' => 1, 'doesnt_start_with' => 1,
+        'array' => 1, 'ascii' => 0, 'boolean' => 1, 'contains' => 1, 'decimal' => 1, 'doesnt_contain' => 1, 'doesnt_end_with' => 1, 'doesnt_start_with' => 1,
         'email' => 1, 'encoding' => 1, 'ends_with' => 1, 'hex_color' => 0, 'ipv4' => 0, 'ipv6' => 0, 'json' => 0, 'list' => 0, 'lowercase' => 0,
         'mac_address' => 0, 'max_digits' => 1, 'min_digits' => 1, 'multiple_of' => 1, 'numeric' => 1, 'required_array_keys' => 1, 'starts_with' => 1,
         'timezone' => 0, 'uppercase' => 0, 'url' => 1,

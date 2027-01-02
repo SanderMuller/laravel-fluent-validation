@@ -13,6 +13,7 @@ use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
@@ -37,9 +38,9 @@ use Stringable;
  *   second time. The full path takes the errors of a closure or a
  *   `ValidationRule` that ran, but not those of another rule of the
  *   application, nor of one in a rule list with a `Rule::when()`, see
- *   {@see WholeDataRules::holdsApplicationCode()}. A database rule would run
- *   its query twice. So would the closure of `Rule::forEach()`, which can
- *   also return each rule above.
+ *   {@see WholeDataRules::holdsApplicationCode()}. The closure of
+ *   `Rule::forEach()` would run twice, and it can also return each rule above.
+ * - A database or password rule can also run twice, see {@see RepeatableRules}.
  * - A field name without `*` in a wildcard rule, such as `same:code`, means
  *   the top-level field in Laravel. RuleSet reads it the same way in a string
  *   rule, except in a date rule, where a `date_format` can make it a literal
@@ -81,7 +82,7 @@ final class RuleSetFirstGate
             $parts = self::parts($rule);
             $hasNoCondition = $rule === $sourceRules[$key];
 
-            if (! self::allowsKey($key) || ! self::allowsParts($parts, $rule) || $wholeDataRules->holdsApplicationCode($rule, exceptKept: $hasNoCondition) || (str_contains($key, '*') && self::namesTopLevelField($parts, $fieldLocalRules, $compiledRules))) {
+            if (! self::allowsKey($key) || ! self::allowsParts($parts, $rule) || ! RepeatableRules::only($parts, $rule, $key) || $wholeDataRules->holdsApplicationCode($rule, exceptKept: $hasNoCondition) || (str_contains($key, '*') && self::namesTopLevelField($parts, $fieldLocalRules, $compiledRules))) {
                 return false;
             }
         }
@@ -107,7 +108,7 @@ final class RuleSetFirstGate
         $other = false;
 
         foreach ($parts as [$name, $part]) {
-            if ($name === 'exists' || $name === 'unique' || $part instanceof DataAwareRule || ($part instanceof ValidatorAwareRule && ! CustomRuleFastCheck::isLaravelEnumRule($part)) || $part instanceof CompilableRules || $part instanceof Exists || $part instanceof Unique) {
+            if (! $part instanceof Password && ($part instanceof DataAwareRule || ($part instanceof ValidatorAwareRule && ! CustomRuleFastCheck::isLaravelEnumRule($part)) || $part instanceof CompilableRules)) {
                 return false;
             }
 
@@ -217,8 +218,8 @@ final class RuleSetFirstGate
             return self::tupleAsLaravelReads($part);
         }
 
-        // The text of the enum rule lists its cases, and names no field.
-        if (! $part instanceof Stringable || isset(self::CALLBACK_RULES[$part::class]) || CustomRuleFastCheck::isLaravelEnumRule($part)) {
+        // The text of the enum rule lists its cases, and names no field. RepeatableRules refuses a database rule that reads one.
+        if (! $part instanceof Stringable || $part instanceof Exists || $part instanceof Unique || isset(self::CALLBACK_RULES[$part::class]) || CustomRuleFastCheck::isLaravelEnumRule($part)) {
             return [$part];
         }
 

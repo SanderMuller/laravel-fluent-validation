@@ -10,6 +10,7 @@ use Illuminate\Validation\Rules\Unique;
 use SanderMuller\FluentValidation\Internal\AttributeDatabaseRules;
 use SanderMuller\FluentValidation\Internal\BatchPresenceQuery;
 use SanderMuller\FluentValidation\Internal\DatabaseRuleMeta;
+use SanderMuller\FluentValidation\Internal\ItemPathValues;
 use SanderMuller\FluentValidation\Internal\PresenceValue;
 use SanderMuller\FluentValidation\Internal\ValueTypePredicates;
 use Throwable;
@@ -183,27 +184,11 @@ final class BatchDatabaseChecker
      */
     public static function collectValues(array $batchableFields, array $items, bool $isScalar, array $fieldRules = []): array
     {
-        /** @var array<string, list<mixed>> $allValues */
-        $allValues = [];
-
-        foreach ($items as $item) {
-            /** @var array<string, mixed> $itemData */
-            $itemData = $isScalar ? ['_v' => $item] : (\is_array($item) ? $item : []);
-
-            foreach (array_keys($batchableFields) as $field) {
-                $value = $itemData[$field] ?? null;
-
-                if ($value !== null && $value !== '') {
-                    $allValues[$field][] = $value;
-                }
-            }
-        }
-
         /** @var array<string, array{rule: Exists|Unique, values: list<mixed>}> $groups */
         $groups = [];
 
         foreach ($batchableFields as $field => $rule) {
-            $raw = $allValues[$field] ?? [];
+            $raw = self::valuesOf($items, (string) $field, $isScalar);
             $rulesForField = $fieldRules[$field] ?? null;
             $filtered = (\is_array($rulesForField) || \is_string($rulesForField))
                 ? self::filterValuesByType($raw, $rulesForField)
@@ -222,6 +207,31 @@ final class BatchDatabaseChecker
         }
 
         return self::uniqueGroupValues($groups);
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $items
+     * @return list<mixed>  the values that an item has for the field
+     */
+    private static function valuesOf(array $items, string $field, bool $isScalar): array
+    {
+        $values = [];
+
+        foreach ($items as $item) {
+            $itemValues = match (true) {
+                $isScalar => $field === '_v' ? [$item] : [],
+                \is_array($item) => ItemPathValues::of($item, $field),
+                default => [],
+            };
+
+            foreach ($itemValues as $value) {
+                if ($value !== null && $value !== '') {
+                    $values[] = $value;
+                }
+            }
+        }
+
+        return $values;
     }
 
     /**

@@ -8,9 +8,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
+use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\FluentFormRequest;
@@ -278,7 +281,13 @@ function ruleSetFirstFullPathRules(): array
         'an exclude rule after another rule' => ['items.*.name' => ['string', 'exclude_unless:items.*.type,b']],
         'an exclude rule after required_if' => ['items.*.name' => ['required_if:items.*.type,a', 'exclude_unless:items.*.type,b']],
         'an exclude_with rule after another rule' => ['items.*.name' => 'string|exclude_with:items.*.type'],
-        'an exists rule' => ['items.*.name' => 'string|exists:users,name'],
+        'an exists rule that the batch cannot replay' => ['items.*.name' => 'string|exists:users'],
+        'an exists rule with a closure' => ['items.*.name' => [Rule::exists('users', 'name')->where(static fn (mixed $query): mixed => $query)]],
+        'a top-level exists rule with a closure' => ['items.*.name' => 'string', 'name' => [Rule::exists('users', 'name')->where(static fn (mixed $query): mixed => $query)]],
+        'a password rule on the items' => ['items.*.name' => [Password::min(3)]],
+        'a password rule that asks another server' => ['items.*.name' => 'string', 'password' => [Password::min(3)->uncompromised()]],
+        'a password rule with a rule of the application' => ['items.*.name' => 'string', 'password' => [Password::min(3)->rules([rejectsBad()])]],
+        'a password rule with a rule of the application next to a condition' => ['items.*.name' => 'string', 'password' => [Rule::when(true, ['required']), Password::min(3)->rules([rejectsBad()])]],
         'a rule of Validator::extend()' => ['items.*.name' => 'string|always_passes'],
         'a custom rule in Rule::when()' => ['items.*.name' => ['string', Rule::when(true, static fn (): array => [rejectsBad()])]],
         'a custom rule that the field lists twice' => ['items.*.name' => array_fill(0, 2, rejectsBad())],
@@ -297,7 +306,6 @@ function ruleSetFirstFullPathRules(): array
 
 it('takes the full path for a rule that a pass in RuleSet does not cover', function (string $case): void {
     ValidatorFacade::extend('always_passes', static fn (): bool => true);
-    // The batch of the exists rule queries the table when the validator is made.
     Schema::create('users', static function (Blueprint $table): void {
         $table->id();
         $table->string('name');
@@ -454,13 +462,63 @@ it('leaves a bare name that only Laravel reads correctly to the full path', func
     'a date rule' => [['items.*.end' => 'date|after:start']],
 ]);
 
-it('leaves a database rule object to the full path', function (mixed $rule): void {
-    expect(RuleSetFirstGate::allows(['items.*.name' => ['string', $rule]]))->toBeFalse()
-        ->and(RuleSetFirstGate::allows(['items.*.name' => ['string']]))->toBeTrue();
-})->with([
-    'exists' => [Rule::exists('users', 'name')],
-    'unique' => [Rule::unique('users', 'name')],
-]);
+/** @return array<string, array<string, mixed>> */
+function ruleSetFirstRepeatableRules(): array
+{
+    return [
+        'exists on the items' => ['items.*.name' => 'string|exists:users,name'],
+        'an exists object on the items' => ['items.*.name' => ['string', Rule::exists('users', 'name')]],
+        'unique on the items' => ['items.*.name' => ['string', Rule::unique('users', 'name')->ignore(5)]],
+        'exists on a field' => ['items.*.name' => 'string', 'name' => 'required|exists:users,name'],
+        'unique without a column on a field' => ['items.*.name' => 'string', 'name' => ['required', Rule::unique('users')]],
+        'a password' => ['items.*.name' => 'string', 'password' => ['required', Password::min(6)->letters()]],
+        'exists and a custom rule' => ['items.*.name' => 'string|exists:users,name', 'items.*.type' => [rejectsBad()]],
+    ];
+}
+
+it('takes the path in RuleSet first for a database or password rule', function (string $case, bool $passes): void {
+    Schema::create('users', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+    DB::table('users')->insert([['name' => 'ann'], ['name' => 'bob']]);
+
+    $rules = ruleSetFirstRepeatableRules()[$case];
+    $name = str_contains($case, 'unique') === $passes ? 'eve' : 'ann';
+    $data = ['name' => $name, 'password' => $passes ? 'secret' : '123456', 'items' => [['type' => 'a', 'name' => $name], ['type' => 'a', 'name' => str_contains($case, 'unique') ? 'zed' : 'bob']]];
+
+    expect(ruleSetFirstValidator(plainRuleSetFirstRequest($rules, $data))::class)->toBe(PrevalidatedValidator::class);
+
+    assertEntryPointParity(static fn (): array => ruleSetFirstRepeatableRules()[$case], $data, $passes);
+})->with(array_keys(ruleSetFirstRepeatableRules()))->with(['passes' => true, 'fails' => false]);
+
+it('keeps the presence verifier that a hook sets', function (): void {
+    $verifier = new class implements PresenceVerifierInterface {
+        /** @param  array<mixed>  $extra */
+        public function getCount($collection, $column, $value, $excludeId = null, $idColumn = null, array $extra = []): int
+        {
+            return $value === 'known' ? 1 : 0;
+        }
+
+        /**
+         * @param  array<mixed>  $values
+         * @param  array<mixed>  $extra
+         */
+        public function getMultiCount($collection, $column, array $values, array $extra = []): int
+        {
+            return 0;
+        }
+    };
+    Schema::create('users', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(['items.*.name' => 'string|exists:users,name'], ['items' => [['name' => 'known'], ['name' => 'other']]]));
+    $validator->setPresenceVerifier($verifier);
+
+    expect(array_keys($validator->errors()->toArray()))->toBe(['items.1.name']);
+});
 
 it('takes the path in RuleSet first for an exclude rule after bail, nullable or sometimes', function (): void {
     $rules = ['items.*.name' => ['bail', 'nullable', 'sometimes', 'exclude_unless:items.*.type,b', 'string']];

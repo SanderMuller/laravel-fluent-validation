@@ -67,7 +67,9 @@ final readonly class ItemValidator
         /** @var array<string, list<string>> $errors */
         $errors = [];
 
-        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $this->batchVerifier($plan, $items, $isScalar), $this->runs);
+        $verifier = $this->batchVerifier($plan, $items, $isScalar);
+        $presenceChecks = $verifier instanceof PrecomputedPresenceVerifier ? new PresenceFastChecks($this->compiler, $verifier) : null;
+        $validators = new CachedItemValidators($itemMessages, $itemAttributes, $verifier, $this->runs);
         $names = new ItemAttributeNames($isScalar, array_map(strval(...), array_keys($itemRules)), $parent, $itemMessages, $itemAttributes, $this->references, $this->sources);
 
         foreach ($items as $index => $item) {
@@ -77,11 +79,14 @@ final readonly class ItemValidator
 
             $dispatchValue = $plan->dispatchField !== null ? DispatchField::key($itemData, $plan->dispatchField) : null;
 
+            $rulesKey = $dispatchValue ?? '';
+
             if ($dispatchValue !== null) {
                 [$effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $excludedFields[$index], $passAll] = $byDispatch[$dispatchValue] ??= $plan->forDispatch($dispatchValue, $itemData);
             } elseif ($conditionalFields !== [] || $siblingFields !== []) {
                 $reducedRules ??= ReducedRulesCache::for($this->compiler, $itemRules, $conditionalFields, $itemMessages, $siblingFields, $plan->rulesBelow);
                 [$reduced, $reducedKey] = $reducedRules->reduce($itemData);
+                $rulesKey = $reducedKey;
                 // Many items reduce identically, so reuse beats recompiling.
                 [$effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $excludedFields[$index], $passAll] = $byReduced[$reducedKey] ??= $plan->reduced($reduced, $reducedKey);
             } else {
@@ -91,28 +96,26 @@ final readonly class ItemValidator
                 $dispatchSlowRules = $plan->slowRules;
             }
 
-            if ($dispatchFastChecks !== []) {
-                $fastPass = $passAll($itemData);
+            $fastPass = $dispatchFastChecks === [] || $passAll($itemData);
 
-                if ($fastPass && $dispatchSlowRules === []) {
+            if ($fastPass && $this->passSlowRules($presenceChecks, $rulesKey, $dispatchSlowRules, $effectiveRules, $itemData)) {
+                continue;
+            }
+
+            if ($fastPass && $dispatchFastChecks !== []) {
+                $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $effectiveRules, $plan, $itemData, $dispatchValue, $laravelRulesByDispatch);
+
+                if ($reducedSlowRules === []) {
                     continue;
                 }
 
-                if ($fastPass) {
-                    $reducedSlowRules = $this->rulesForLaravel($dispatchSlowRules, $effectiveRules, $plan, $itemData, $dispatchValue, $laravelRulesByDispatch);
+                $failed = $validators->validate($reducedSlowRules, $itemData, $index, $names, $excludedFields);
 
-                    if ($reducedSlowRules === []) {
-                        continue;
-                    }
-
-                    $failed = $validators->validate($reducedSlowRules, $itemData, $index, $names, $excludedFields);
-
-                    if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
-                        return $errors;
-                    }
-
-                    continue;
+                if ($failed instanceof BaseValidator && $this->errors->collectErrors($failed, $parent, $index, $isScalar, $errors, $this->stopAt)) {
+                    return $errors;
                 }
+
+                continue;
             }
 
             $laravelRules = ($plan->laravelFields)($effectiveRules, $dispatchFastChecks, $dispatchSlowRules, $itemData);
@@ -128,16 +131,31 @@ final readonly class ItemValidator
     }
 
     /**
+     * Whether the item passes its slow rules without Laravel: it has none,
+     * or {@see PresenceFastChecks} can tell.
+     *
+     * @param  array<string, mixed>  $slowRules
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, mixed>  $itemData
+     */
+    private function passSlowRules(?PresenceFastChecks $checks, string $rulesKey, array $slowRules, array $rules, array $itemData): bool
+    {
+        return $slowRules === [] || ($checks instanceof PresenceFastChecks && $checks->pass($rulesKey, $slowRules, $rules, $itemData));
+    }
+
+    /**
      * Looks up the exists/unique values of all items at once, so the item
-     * validators run no query for them. Not with a conditional rule: the
-     * rules can then differ per item.
+     * validators run no query for them. With a conditional rule, the rules
+     * can differ per item, so the values of each item go in the batch.
      *
      * @param  array<int|string, mixed>  $items
      */
     private function batchVerifier(ItemRulePlan $plan, array $items, bool $isScalar): ?PrecomputedPresenceVerifier
     {
-        return $plan->conditionalFields === [] && $plan->siblingFields === [] && BatchDatabaseChecker::isAvailable()
-            ? $this->compiler->buildBatchVerifier($plan->slowRules, $items, $isScalar)
+        $rules = $plan->conditionalFields === [] && $plan->siblingFields === [] ? $plan->slowRules : $plan->itemRules;
+
+        return AttributeDatabaseRules::mayBeIn($rules) && BatchDatabaseChecker::isAvailable()
+            ? $this->compiler->buildBatchVerifier($rules, $items, $isScalar)
             : null;
     }
 
@@ -159,10 +177,10 @@ final readonly class ItemValidator
         }
 
         // The validator removes an excluded field, and the fields below it, only
-        // after its loop, so a rule that reads one still sees its `boolean` rule.
+        // after its loop, so a rule that reads one still sees its `boolean` or `date_format` rule.
         // A kept field that passed its fast check is not in the rules either,
         // but is not excluded.
-        return $rules === [] ? [] : $rules + array_diff_key($plan->excludedBooleanRules, $reducedRules);
+        return $rules === [] ? [] : $rules + array_diff_key($plan->excludedFieldRules, $reducedRules);
     }
 
     /**

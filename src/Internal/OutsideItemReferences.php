@@ -163,7 +163,8 @@ final class OutsideItemReferences
     private static function onlyLaravelReads(string $name, array $parameters, array $fields): bool
     {
         return $name === 'InArray'
-            || (($fields !== [] || $name === 'Unique') && FormattedParameters::exist(\array_slice($parameters, \count($fields)), $fields));
+            || ($name === 'Unique' && FormattedParameters::existInUnique($parameters))
+            || ($fields !== [] && FormattedParameters::exist(\array_slice($parameters, \count($fields)), $fields));
     }
 
     /**

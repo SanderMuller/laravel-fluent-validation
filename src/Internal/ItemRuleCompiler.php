@@ -5,6 +5,7 @@ namespace SanderMuller\FluentValidation\Internal;
 use Closure;
 use Illuminate\Support\Arr;
 use SanderMuller\FluentValidation\BatchDatabaseChecker;
+use SanderMuller\FluentValidation\FastCheck\DateFormatComparison;
 use SanderMuller\FluentValidation\FastCheckCompiler;
 use SanderMuller\FluentValidation\PrecomputedPresenceVerifier;
 use SanderMuller\FluentValidation\PresenceConditionalReducer;
@@ -119,27 +120,6 @@ final class ItemRuleCompiler
         }
 
         return $below;
-    }
-
-    /**
-     * Rules that let Laravel exclude each given field that has a `boolean`
-     * rule, and still see that rule when another rule reads the field.
-     *
-     * @param  list<array-key>  $fields  the fields that an exclude rule can remove, and those below them
-     * @param  array<string, mixed>  $itemRules
-     * @return array<string, list<string>>
-     */
-    public static function excludedBooleanRules(array $fields, array $itemRules): array
-    {
-        $rules = [];
-
-        foreach ($fields as $field) {
-            if (ConditionalValueMatcher::hasBooleanRule((string) $field, $itemRules)) {
-                $rules[(string) $field] = ['exclude', 'boolean'];
-            }
-        }
-
-        return $rules;
     }
 
     /**
@@ -304,6 +284,10 @@ final class ItemRuleCompiler
             }
         }
 
+        if (PresenceRuleCheck::isIn($rule)) {
+            return PresenceRuleCheck::for($field, explode('|', $rule), fn (string $others): ?Closure => $this->fieldCheck($field, $others, $compiledRules));
+        }
+
         $valueCheck = FastCheckCompiler::compile($rule);
 
         // Nested wildcard field (e.g., options.*.label): expand and check each item
@@ -315,7 +299,7 @@ final class ItemRuleCompiler
                 : NestedFieldCheck::for($parentField, $childField, $rule, $compiledRules);
         }
 
-        $itemAwareCheck = $valueCheck instanceof Closure ? null : $this->compileItemAwareCheck($field, $rule);
+        $itemAwareCheck = $valueCheck instanceof Closure ? null : $this->compileItemAwareCheck($field, $rule, $compiledRules);
 
         if (! $valueCheck instanceof Closure && ! $itemAwareCheck instanceof Closure) {
             return null;
@@ -360,13 +344,17 @@ final class ItemRuleCompiler
             : null;
     }
 
-    /** @return (Closure(mixed, array<array-key, mixed>): bool)|null */
-    private function compileItemAwareCheck(string $field, string $rule): ?Closure
+    /**
+     * @param  array<string, mixed>  $compiledRules
+     * @return (Closure(mixed, array<array-key, mixed>): bool)|null
+     */
+    private function compileItemAwareCheck(string $field, string $rule, array $compiledRules): ?Closure
     {
         // Pass the attribute name so `confirmed` can rewrite to
         // `same:${attr}_confirmation`.
         return FastCheckCompiler::compileWithItemContext($rule, $field)
-            ?? FastCheckCompiler::compileWithPresenceConditionals($rule);
+            ?? FastCheckCompiler::compileWithPresenceConditionals($rule)
+            ?? DateFormatComparison::compile($rule, $compiledRules);
     }
 
     /**

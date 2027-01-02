@@ -30,9 +30,9 @@ The package compiles 60+ rules into PHP closures that bypass Laravel's validator
 
 - **Type checks:** `string`, `numeric`, `email`, `date`, `array`, `list`, `boolean`, `in`, `regex`
 - **Sizes:** `min`, `max`, `between` and `size`, with or without a type rule
-- **Formats and contents:** for example `url`, `uuid`, `ipv4`, `json`, `timezone`, `mac_address`, `hex_color`, `decimal`, `multiple_of`, `starts_with`, `lowercase` and `contains`. `email` with a `dns` check goes through Laravel.
-- **Presence gates:** `required`, `prohibited`
-- **Date / size / equality comparisons:** literal dates plus wildcard-sibling references (`after:items.*.start_date`, `gte:items.*.min_price`, `same:items.*.password`, `confirmed`)
+- **Formats and contents:** for example `url`, `uuid`, `ipv4`, `json`, `timezone`, `mac_address`, `hex_color`, `decimal`, `multiple_of`, `starts_with`, `lowercase`, `contains` and the keys of `array:name,price`. `email` with a `dns` check goes through Laravel.
+- **Presence gates:** `required`, `prohibited`, `filled`, `present`, `missing`
+- **Date / size / equality comparisons:** literal dates plus wildcard-sibling references (`after:items.*.start_date`, `gte:items.*.min_price`, `same:items.*.password`, `confirmed`), also for a date with one `date_format`
 - **Presence-conditional:** `required_with`, `required_without`, `required_with_all`, `required_without_all`
 - **Value-conditional:** `required_if`, `required_unless`, `prohibited_if`, `prohibited_unless`
 
@@ -46,7 +46,7 @@ Closures that take the validator as their fourth argument, rule objects that rea
 
 ## Batched database validation
 
-Laravel runs one query per item for `exists` and `unique` on a wildcard array. `HasFluentRules` and `RuleSet::validate()` run one `whereIn` query per distinct query instead, also with scalar `where()` clauses. This applies to rule objects such as `Rule::exists('users', 'email')` and to string rules such as `exists:users,email`. Error messages and `validated()` output do not change.
+Laravel runs one query per item for `exists` and `unique` on a wildcard array. `HasFluentRules` and `RuleSet::validate()` read the values of all items in one query instead, also with scalar `where()` clauses. With more than 25 distinct values, a second or third query can follow for the values that have no identical text in the table, because the database decides whether `ANN` equals `ann`. This applies to rule objects such as `Rule::exists('users', 'email')` and to string rules such as `exists:users,email`, and to fields in a nested list such as `orders.*.items.*.id`. Error messages and `validated()` output do not change.
 
 These rules are not batched and run per item: closure callbacks, more than one `where()` on the same column, (on newer Laravel releases) a literal `where()` value of `NULL`, `NOT_NULL` or one that starts with `!`, and (on older Laravel releases) a JSON path column such as `meta->code`. A string rule also runs per item when it has no column, a model class as the table, or an ignored id that is `0` or comes from the data (`[id]`).
 
@@ -97,7 +97,8 @@ The form request uses only the full path when:
 - it is precognitive
 - the validation factory makes a subclass of `Illuminate\Validation\Validator`, see below
 - an exclude rule comes after a rule other than `bail`, `nullable` or `sometimes`. An `exclude_if` or `exclude_unless` may also come after a `required_if` or `prohibited_if` that reads the same field, if it keeps the field for each value of that rule, as in `required_if:type,a|exclude_unless:type,a`
-- a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`), or is `exists` or `unique`. Laravel's enum rule does not count.
+- a rule reads the data or the validator (`DataAwareRule`, `ValidatorAwareRule`). Laravel's enum rule and `Password` rule do not count.
+- a wildcard field has an `exists` or `unique` rule that is [not batched](#batched-database-validation) or a `Password` rule, or a field has an `exists` or `unique` rule with a closure callback. A `Password` rule with `uncompromised()` or `rules()` also counts on a top-level field.
 - a rule is an older rule class with a `passes()` method, a closure that takes the validator as its fourth argument, a closure or rule object of your application in a rule list with `Rule::when()`, another rule object of your application that is not a `ValidationRule`, or a rule from `Validator::extend()`. A failing request would run it twice, and a rule that uses up a token, for example, fails the second time.
 - a rule key is a top-level `*` or holds an escaped dot
 - `RuleSet` expands the wildcard rules itself, for example for a duplicate below `distinct` or for `items.*.*`, see [below](#when-this-wont-help)
@@ -117,7 +118,6 @@ A form request with a `withValidator()` or `after()` method validates with `Rule
 These cases get little or no speedup:
 
 - **`gt`/`gte`/`lt`/`lte` without a type flag.** Laravel derives comparison type from an accompanying rule (`string`/`array`/`numeric`/`integer`). Without one, these fall through to Laravel. With a type flag, sibling-field comparisons like `numeric|gt:items.*.min_price` are fast-checked.
-- **`date_format` + date field-ref.** Laravel parses both sides with the declared format and has lenient missing-ref handling our strtotime-based closure can't match. Falls through to Laravel.
 - **Multi-param `different:a,b,c`.** Single-field `different:a` is fast-checked; comma-list forms fall through.
 - **Closures and custom `ValidationRule` objects on the full path of a form request or in `FluentValidator`.** Laravel's validator runs them, so their fields have no fast check.
 - **Custom rules on a wildcard field that can read all of the data.** That is a rule object that reads the data or the validator, a closure that takes the validator as its fourth argument, a rule from `Validator::extend()`, and an older rule class with a `passes()` method. `RuleSet` validates each item on its own, so it cannot do that for a rule set with such a rule. It expands the wildcard rules and validates all items in one validator, as a form request on the full path does. The other fields keep their fast checks.

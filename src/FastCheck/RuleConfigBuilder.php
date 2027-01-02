@@ -75,9 +75,9 @@ final class RuleConfigBuilder
     public static function parseValuePart(string $part, array $config): ?array
     {
         // Simple boolean flags. `prohibited` intentionally excluded here —
-        // ProhibitedCompiler owns that family. `filled` not fast-checkable:
-        // distinguishing absent vs present-null requires presence tracking
-        // the closure doesn't have.
+        // ProhibitedCompiler owns that family. `filled`, `present` and
+        // `missing` tell an absent field from a null, which the closure
+        // cannot: see ItemRuleCompiler.
         $boolFlags = [
             'required', 'string', 'numeric', 'boolean',
             'array', 'email', 'date', 'url', 'ip', 'uuid', 'ulid',
@@ -106,6 +106,7 @@ final class RuleConfigBuilder
             preg_match('/^max:(?!-?[\d.]{16})(-?\d+(?:\.\d+)?)$/', $part, $bound) === 1 => [...$config, 'max' => min((float) $bound[1], $config['max'] ?? PHP_INT_MAX)],
             preg_match('/^between:(?![\d.]{16})(\d+(?:\.\d+)?),(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bounds) === 1 => self::withBounds($config, (float) $bounds[1], (float) $bounds[2]),
             preg_match('/^size:(?![\d.]{16})(\d+(?:\.\d+)?)$/', $part, $bound) === 1 => self::withBounds($config, (float) $bound[1], (float) $bound[1]),
+            str_starts_with($part, 'array:') => self::parseLaravelRule($part, [...$config, 'array' => true]),
             str_starts_with($part, 'digits:') => [...$config, 'digits' => (int) substr($part, 7)],
             str_starts_with($part, 'digits_between:') => self::parseDigitsBetween($config, substr($part, 15)),
             str_starts_with($part, 'in:') => [...$config, 'in' => self::parseInValues(substr($part, 3))],

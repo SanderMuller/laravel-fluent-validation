@@ -50,7 +50,8 @@ final class FullPathValidator
             return null;
         }
 
-        $validator = self::make($base, $conditions->prepared($prepare($data, $flatRules)), array_keys($flatRules), $data, $messages, $attributes, $closureResults, $topLevel, $runs)
+        // Laravel expands the wildcards before a custom rule can change the data.
+        $validator = self::make($base, $conditions->prepared($prepare($data, $flatRules)), array_keys($flatRules), $topLevel->changedData ?? $data, $messages, $attributes, $closureResults, $topLevel, $runs)
             ->stopOnFirstFailure($stopOnFirstFailure);
         RulesForData::set($validator, static fn (array $data): PreparedRules => $prepare($data, $flatRules));
         $validator->excludeUnvalidatedArrayKeys = $excludeUnvalidatedArrayKeys || $validator->excludeUnvalidatedArrayKeys;

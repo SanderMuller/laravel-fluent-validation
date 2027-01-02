@@ -15,6 +15,7 @@ final readonly class TopLevelResult
      * @param  array<string, list<string>>  $errors
      * @param  array<array-key, mixed>  $failed  the failed rules, as Laravel's validator keeps them
      * @param  list<string>  $excluded  the attributes an exclude rule removed
+     * @param  array<array-key, mixed>|null  $changedData  the data of Laravel's validator, when a custom rule changed it
      */
     public function __construct(
         public array $rules,
@@ -22,6 +23,7 @@ final readonly class TopLevelResult
         public array $errors = [],
         public array $failed = [],
         public array $excluded = [],
+        public ?array $changedData = null,
     ) {}
 
     /**

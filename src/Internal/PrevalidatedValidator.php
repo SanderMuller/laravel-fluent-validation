@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation\Internal;
 
 use Closure;
 use Illuminate\Support\MessageBag;
+use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\ValidationRuleParser;
 use Illuminate\Validation\Validator;
 use SanderMuller\FluentValidation\OptimizedValidator;
@@ -398,6 +399,14 @@ final class PrevalidatedValidator extends OptimizedValidator
         $this->attributeNamesReplaced = true;
 
         return parent::setAttributeNames($attributes);
+    }
+
+    /** The full path sets a verifier with the batched queries, which must not replace that of the code. */
+    public function setPresenceVerifier(PresenceVerifierInterface $presenceVerifier): void
+    {
+        $this->settleBeforeChange();
+
+        parent::setPresenceVerifier($presenceVerifier);
     }
 
     public function setRules(array $rules): static

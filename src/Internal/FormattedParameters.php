@@ -34,4 +34,21 @@ final class FormattedParameters
 
         return false;
     }
+
+    /**
+     * Whether only Laravel reads the parameters of a `unique` rule as it does:
+     * it also replaces `[id]` with the value of the top-level field `id`.
+     *
+     * @param  array<array-key, mixed>  $parameters
+     */
+    public static function existInUnique(array $parameters): bool
+    {
+        foreach ($parameters as $parameter) {
+            if (\is_string($parameter) && str_contains($parameter, '[')) {
+                return true;
+            }
+        }
+
+        return self::exist($parameters);
+    }
 }

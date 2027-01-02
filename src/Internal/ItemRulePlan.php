@@ -63,7 +63,7 @@ final class ItemRulePlan
      * @param  array<string, mixed>  $slowRules
      * @param  Closure(array<string, mixed>, array<array-key, Closure(array<array-key, mixed>): bool>, array<string, mixed>, array<string, mixed>): array<string, mixed>  $laravelFields
      * @param  array<string, list<string>>  $rulesBelow  {@see ItemRuleCompiler::rulesBelow()}
-     * @param  array<string, list<string>>  $excludedBooleanRules  {@see ItemRuleCompiler::excludedBooleanRules()}
+     * @param  array<string, list<mixed>>  $excludedFieldRules  {@see ExcludedFieldRules::of()}
      */
     private function __construct(
         private readonly ItemRuleCompiler $compiler,
@@ -77,7 +77,7 @@ final class ItemRulePlan
         public readonly array $slowRules,
         public readonly Closure $laravelFields,
         public readonly array $rulesBelow,
-        public readonly array $excludedBooleanRules,
+        public readonly array $excludedFieldRules,
         public readonly ItemPath $path,
     ) {}
 
@@ -309,7 +309,7 @@ final class ItemRulePlan
             $slowRules,
             self::laravelFieldFilter($isScalar, $itemRules, $fastChecks, $passChecks),
             $rulesBelow,
-            ItemRuleCompiler::excludedBooleanRules([...array_keys($conditionalFields), ...array_merge(...array_values($rulesBelow))], $itemRules),
+            ExcludedFieldRules::of([...array_keys($conditionalFields), ...array_merge(...array_values($rulesBelow))], $itemRules),
             $path,
         );
     }

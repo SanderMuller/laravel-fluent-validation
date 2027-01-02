@@ -47,7 +47,7 @@ final class PlainRuleJoiner
     }
 
     /** @param  array<int|string, mixed>  $rules */
-    private static function join(array $rules, bool $isDependency): ?string
+    public static function join(array $rules, bool $isDependency = false): ?string
     {
         $parts = [];
 

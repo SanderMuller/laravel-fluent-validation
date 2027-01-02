@@ -86,6 +86,18 @@ it('gives the errors of Laravel for a form request with fluent rules', function 
     assertOnPostgres($inTransaction, static fn () => assertRejectedBeforeExistsParity());
 })->with(['without a transaction' => false, 'in a transaction' => true]);
 
+it('matches the values of a large batch like Laravel', function (string $rule, array $values, bool $inTransaction): void {
+    assertOnPostgres($inTransaction, static fn () => assertEntryPointParity(
+        ['items' => 'required|array', 'items.*.value' => $rule],
+        ['items' => array_map(static fn (mixed $value): array => ['value' => $value], [...$values, ...range(100, 130)])],
+        passes: false,
+    ));
+})->with([
+    'an integer column' => ['integer|exists:strict_products,id', [1, '1', '01', 2]],
+    'an integer column with unique' => ['integer|unique:strict_products,id', ['01', 1, 2]],
+    'a date column' => ['date|exists:strict_products,released_on', ['2024-01-01', '1 January 2024', '2024-1-1', '2024-01-02']],
+])->with(['without a transaction' => false, 'in a transaction' => true]);
+
 it('throws like Laravel for a value that no rule rejects', function (): void {
     setupPostgresDatabase();
 

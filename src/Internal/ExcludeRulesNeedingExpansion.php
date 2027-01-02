@@ -133,16 +133,16 @@ final class ExcludeRulesNeedingExpansion
      * Does Laravel run an exclude rule of the field? {@see ItemRuleCompiler}
      * decides `exclude_if` and `exclude_unless` itself, but it gives Laravel
      * an exclude rule for the excluded field, and for each field below it,
-     * that has a `boolean` rule.
+     * that has a rule in {@see ExcludedFieldRules}.
      *
      * @param  array<string, mixed>  $itemRules
      */
     private static function leavesExcludeToLaravel(string $field, array $itemRules): bool
     {
-        foreach (array_keys($itemRules) as $other) {
-            if (str_starts_with($other . '.', $field . '.') && ConditionalValueMatcher::hasBooleanRule((string) $other, $itemRules)) {
-                return true;
-            }
+        $below = array_filter(array_keys($itemRules), static fn (int|string $other): bool => str_starts_with($other . '.', $field . '.'));
+
+        if (ExcludedFieldRules::of(array_values($below), $itemRules) !== []) {
+            return true;
         }
 
         $rule = $itemRules[$field];
