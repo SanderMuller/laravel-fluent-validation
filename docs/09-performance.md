@@ -81,9 +81,15 @@ Each cache resets when it reaches its size cap. Rules that compare with the curr
 
 ## Form requests validate with RuleSet first
 
-`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order (up to Laravel 13.49, the order of a list that mixes arrays and other values [can differ](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md)). When it fails, the form request validates again on the full path, so the error messages do not change.
+`HasFluentRules` first validates the request with the per-item engine of `RuleSet`, which does not expand the wildcard rules. When the request passes, the form request uses that result: `validated()` gives the same keys and values as Laravel, in the same order (up to Laravel 13.49, the order of a list that mixes arrays and other values [can differ](https://github.com/SanderMuller/laravel-fluent-validation/blob/main/UPGRADING.md)). When it fails, `RuleSet` gives the error messages, which are the same as Laravel's. The full path runs only when code then reads more than the errors, for example `$validator->failed()`.
 
-A failing request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items. A closure or `ValidationRule` object that already ran does not run again: the full path takes its errors.
+A failing request validates again on the full path when:
+
+- a rule is a closure or a `ValidationRule` object. One that already ran does not run again: the full path takes its errors.
+- it stops at the first failure (`stopOnFirstFailure`)
+- a `withValidator()` method changes the messages, attribute names, value names or replacers of the validator
+
+Such a request costs more than on the full path alone, because `RuleSet` also validates the items up to the first one that fails: up to 50 % more CPU instructions for a simple rule set with 200 items, and up to 80 % with 10 items.
 
 The form request uses only the full path when:
 
@@ -97,14 +103,14 @@ The form request uses only the full path when:
 - `RuleSet` expands the wildcard rules itself, for example for a duplicate below `distinct` or for `items.*.*`, see [below](#when-this-wont-help)
 - a wildcard rule names a field without `*` in a date rule, a tuple or a rule object, such as `after:start`, `['same', 'code']` or `Rule::date()->before('start')`. Laravel reads such a name as the top-level field. A literal date, such as `after:today`, does not count.
 
-Code that reads or changes the rules of the validator after a pass gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
+Code that reads or changes the rules of the validator gets the rules of the full path. When the rules have an exclude rule, the first call that reads the rules or the data runs the exclude rules, because Laravel removed the excluded fields.
 
 A form request with a `withValidator()` or `after()` method validates with `RuleSet` first too. What the method does with the validator decides the gain:
 
 - An `after()` method, or a callback that `withValidator()` adds with `$validator->after()`, keeps all of it when it adds an error or reads `validated()` or `safe()`.
 - A `withValidator()` method that reads or changes the rules, or changes the data, for example with `getRules()`, `sometimes()` or `setData()`, makes the request use the full path.
 - A `withValidator()` method that validates, for example with `fails()`, `validated()` or `errors()`, validates the data twice, as in Laravel. The second time uses the full path.
-- Until the data fails, the `customMessages` and `customAttributes` properties do not hold the messages and labels of `FluentRule` objects. A hook that reads these properties does not see them, and a hook that assigns the properties does not remove them. Use `getDisplayableAttribute()`, `setCustomMessages()` and `setAttributeNames()`, which work as on the full path.
+- Until the full path runs, the `customMessages` and `customAttributes` properties do not hold the messages and labels of `FluentRule` objects. A hook that reads these properties does not see them, and a hook that assigns the properties does not remove them. Use `getDisplayableAttribute()`, `setCustomMessages()` and `setAttributeNames()`, which work as on the full path.
 
 ## When this won't help
 

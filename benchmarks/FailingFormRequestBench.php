@@ -15,8 +15,7 @@ use Tally\Attribute\Warmup;
 
 /**
  * The product import through a HasFluentRules form request, where every 10th
- * item fails. The request first validates with RuleSet's engine, and then on
- * the full path for the errors.
+ * item fails. RuleSet's engine gives the errors.
  */
 #[Warmup(1)]
 final class FailingFormRequestBench

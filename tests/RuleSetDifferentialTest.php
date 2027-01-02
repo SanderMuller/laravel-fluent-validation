@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Validation\Rule;
@@ -155,10 +156,28 @@ final class DifferentialFormRequest extends FluentFormRequest
     /** @var array<string, mixed> */
     public static array $testRules = [];
 
+    /** @var array<string, string> */
+    public static array $testMessages = [];
+
+    /** @var array<string, string> */
+    public static array $testAttributes = [];
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return self::$testRules;
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return self::$testMessages;
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return self::$testAttributes;
     }
 }
 
@@ -252,8 +271,7 @@ it('gives the same errors and validated data as native when the form request pas
         $fluent = $validator->fails() ? ['errors' => $validator->errors()->keys()] : ['validated' => $validator->validated()];
 
         // A pass in RuleSet must be a pass in Laravel, and a pass in Laravel
-        // must stay one. The errors of a failing request come from the full
-        // path, which the other differential tests cover.
+        // must stay one. The other differential tests cover the errors.
         $isPrevalidated = $validator::class === PrevalidatedValidator::class;
 
         if (! $isPrevalidated && isset($native['errors'])) {
@@ -273,3 +291,64 @@ it('gives the same errors and validated data as native when the form request pas
     // The RuleSet-first path must run often enough for the comparison to mean something.
     expect($prevalidated)->toBeGreaterThan(40);
 })->with(['without exclude rules' => [false], 'with leading exclude rules' => [true]]);
+
+final class DifferentialNativeRequest extends FormRequest
+{
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return DifferentialFormRequest::$testRules;
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return DifferentialFormRequest::$testMessages;
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return DifferentialFormRequest::$testAttributes;
+    }
+}
+
+it('gives the same messages and failed rules as native when the form request fails in RuleSet first', function (int $from): void {
+    $fromEngine = 0;
+    $random = new Randomizer(new Mt19937($from));
+
+    for ($seed = $from; $seed < $from + 200; $seed++) {
+        [$rules, $data] = $seed % 2 === 0 ? differentialCase($seed) : differentialExcludeCase($seed);
+        DifferentialFormRequest::$testRules = ['name' => 'required|string|min:2', 'items' => 'array|min:2', ...$rules];
+        DifferentialFormRequest::$testMessages = differentialPick($random, [[], ['required' => 'Give :attribute.'], ['items.*.f1.required' => 'Item :position needs f1.', 'items.0.f2.string' => 'First f2.']]);
+        DifferentialFormRequest::$testAttributes = differentialPick($random, [[], ['items.*.f1' => 'field one', 'name' => 'the name'], ['items.1.f2' => 'f2 of item :index']]);
+        $data['name'] = differentialPick($random, ['ab', 'a', null]);
+        $results = [];
+
+        foreach ([DifferentialNativeRequest::class, DifferentialFormRequest::class] as $class) {
+            $request = $class::createFrom(Request::create('/t', 'POST', $data));
+            $request->setContainer(app());
+            $request->setRedirector(resolve(Redirector::class));
+            $factory = resolve(Factory::class);
+
+            try {
+                $validator = (fn () => $this->createDefaultValidator($factory))->call($request);
+                $errors = $validator->errors()->toArray();
+                $fromEngine += $validator::class === PrevalidatedValidator::class && $errors !== [] && (fn (): bool => $this->rules === [])->call($validator) ? 1 : 0;
+                $results[] = [$errors, $validator->failed()];
+            } catch (Throwable $throwable) {
+                $results[] = $throwable::class;
+            }
+        }
+
+        expect($results[1])->toBe($results[0], sprintf(
+            "seed %d\nrules %s\ndata %s",
+            $seed,
+            json_encode(DifferentialFormRequest::$testRules, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        ));
+    }
+
+    // The engine must give the errors often enough for the comparison to mean something.
+    expect($fromEngine)->toBeGreaterThan(80);
+})->with(array_map(static fn (int $chunk): int => $chunk * 200, range(0, 7)));

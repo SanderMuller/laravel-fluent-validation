@@ -131,18 +131,19 @@ final class TopLevelValidation
     }
 
     /**
-     * With stopOnFirstFailure a failure calls `$fail`, because Laravel then
-     * reports no wildcard error.
+     * The result with the errors of all rules. With `$failFirst` the rules
+     * stop at the first failure and call it, as for stopOnFirstFailure,
+     * because Laravel then reports no wildcard error.
      *
      * @param  array<array-key, mixed>  $data
      * @param  array<string, mixed>  $rules  compiled
      * @param  array<string, string>  $messages
      * @param  array<string, string>  $attributes
-     * @param  Closure(array<string, list<string>>): never  $fail  throws the errors
+     * @param  (Closure(array<string, list<string>>): never)|null  $failFirst  throws the errors
      */
-    public static function run(array $data, array $rules, array $messages, array $attributes, bool $stopOnFirstFailure, Closure $fail): TopLevelResult
+    public static function run(array $data, array $rules, array $messages, array $attributes, ?Closure $failFirst = null): TopLevelResult
     {
-        $validator = self::validator($data, $rules, $messages, $attributes)->stopOnFirstFailure($stopOnFirstFailure);
+        $validator = self::validator($data, $rules, $messages, $attributes)->stopOnFirstFailure($failFirst instanceof Closure);
 
         if (! $validator->fails()) {
             return self::passed($validator, $rules);
@@ -151,8 +152,8 @@ final class TopLevelValidation
         /** @var array<string, list<string>> $errors */
         $errors = $validator->errors()->toArray();
 
-        if ($stopOnFirstFailure) {
-            $fail($errors);
+        if ($failFirst instanceof Closure) {
+            $failFirst($errors);
         }
 
         return new TopLevelResult($rules, [], $errors, $validator->failed(), self::excludedAttributes($validator));

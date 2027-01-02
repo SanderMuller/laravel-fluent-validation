@@ -162,6 +162,21 @@ function hookedItemRules(): array
     ];
 }
 
+/**
+ * Without a custom rule, the engine of RuleSet gives the errors. Without an
+ * exclude rule, code can read the data after a failure without another run.
+ *
+ * @return array<string, Closure(): array<string, mixed>>
+ */
+function hookedItemRuleSets(): array
+{
+    return [
+        'a custom rule' => hookedItemRules(...),
+        'no custom rule' => static fn (): array => [...hookedItemRules(), 'items.*.code' => 'required|in:x,y,z'],
+        'no custom rule and no exclude rule' => static fn (): array => [...hookedItemRules(), 'items.*.price' => 'required|numeric|max:50', 'items.*.code' => 'required|in:x,y,z'],
+    ];
+}
+
 /** @return array<string, array{0: array<string, mixed>}> */
 function hookedItemData(): array
 {
@@ -170,6 +185,7 @@ function hookedItemData(): array
     return [
         'all items pass' => [['items' => [$item, $item]]],
         'an item has an excluded field' => [['items' => [$item, ['type' => 'b', 'price' => 'no number', 'code' => 'y']]]],
+        'an item fails and another has an excluded field' => [['items' => [['type' => 'b', 'price' => 'no number', 'code' => 'y'], ['type' => 'a', 'price' => 60, 'code' => 'x']]]],
         'an item fails' => [['items' => [$item, ['type' => 'a', 'price' => 60, 'code' => 'bad']]]],
     ];
 }
@@ -200,12 +216,12 @@ it('does not expand the wildcard rules when a hook only adds an error or reads t
     'reads the validated data' => [static fn (Validator $validator): array => $validator->validated()],
 ]);
 
-it('gives a hook what the validator of Laravel gives it', function (bool $ruleSetFirst, array $data, string $hook, Closure $action): void {
+it('gives a hook what the validator of Laravel gives it', function (bool $ruleSetFirst, string $ruleSet, array $data, string $hook, Closure $action): void {
     // A closure that takes the validator keeps the request from validating in RuleSet first.
     $fullPath = ['note' => static function (string $attribute, mixed $value, Closure $fail, Validator $validator): void {}];
 
-    assertHookParity(static fn (): array => [...hookedItemRules(), ...($ruleSetFirst ? [] : $fullPath)], stringKeyed($data), $hook, $action);
-})->with(['RuleSet first' => [true], 'the full path' => [false]])->with(hookedItemData())->with(['withValidator', 'after'])->with([
+    assertHookParity(static fn (): array => [...hookedItemRuleSets()[$ruleSet](), ...($ruleSetFirst ? [] : $fullPath)], stringKeyed($data), $hook, $action);
+})->with(['RuleSet first' => [true], 'the full path' => [false]])->with(array_keys(hookedItemRuleSets()))->with(hookedItemData())->with(['withValidator', 'after'])->with([
     'nothing' => [static function (Validator $validator): void {}],
     'errors()' => [static fn (Validator $validator): array => $validator->errors()->toArray()],
     'an added error' => [static fn (Validator $validator): array => $validator->errors()->add('items', 'No.')->toArray()],
@@ -232,6 +248,18 @@ it('gives a hook what the validator of Laravel gives it', function (bool $ruleSe
     }],
     'valid()' => [static fn (Validator $validator): array => $validator->valid()],
     'invalid()' => [static fn (Validator $validator): array => $validator->invalid()],
+    'the validated data after it removes the errors' => [static function (Validator $validator): array {
+        foreach ($validator->errors()->keys() as $key) {
+            $validator->errors()->forget($key);
+        }
+
+        return $validator->validated();
+    }],
+    'an added error and the failed rules' => [static function (Validator $validator): array {
+        $validator->errors()->add('items', 'No.');
+
+        return [$validator->failed(), $validator->errors()->toArray()];
+    }],
     'attributes()' => [static fn (Validator $validator): array => $validator->attributes()],
 ]);
 
@@ -242,11 +270,11 @@ it('gives a hook the name that Laravel shows for an item field', function (strin
     'makeReplacements()' => [static fn (Validator $validator): string => $validator->makeReplacements('No :attribute.', 'items.0.first_name', 'String', [])],
 ]);
 
-it('counts a change that a hook makes before the validation', function (array $data, Closure $change): void {
-    assertHookParity(hookedItemRules(...), stringKeyed($data), 'withValidator', static function (Validator $validator) use ($change): void {
+it('counts a change that a hook makes before the validation', function (string $ruleSet, array $data, Closure $change): void {
+    assertHookParity(hookedItemRuleSets()[$ruleSet], stringKeyed($data), 'withValidator', static function (Validator $validator) use ($change): void {
         $change($validator);
     });
-})->with(hookedItemData())->with([
+})->with(array_keys(hookedItemRuleSets()))->with(hookedItemData())->with([
     'setData()' => [static fn (Validator $validator): Validator => $validator->setData(['items' => [['type' => 'a', 'price' => 70, 'code' => 'z']]])],
     'setValue()' => [static function (Validator $validator): void {
         $validator->setValue('items.0.price', 80);

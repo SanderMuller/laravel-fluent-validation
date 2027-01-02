@@ -546,6 +546,12 @@ class OptimizedValidator extends MemoizingValidator
         $this->messages = new MessageBag();
         $this->failedRules = [];
 
+        return $this->passesAfterHooks();
+    }
+
+    /** Runs the after hooks on the errors of the run, as Laravel does after its loop. */
+    protected function passesAfterHooks(): bool
+    {
         foreach ($this->after as $after) {
             if (\is_callable($after)) {
                 $after();

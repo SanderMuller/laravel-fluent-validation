@@ -93,12 +93,47 @@ it('gives the rules of the full path after a pass in RuleSet first', function ()
         ->and(array_keys($validator->getRules()))->toBe(['items', 'items.0.name', 'items.1.name']);
 });
 
-it('takes the full path when the request fails in RuleSet', function (): void {
+it('gives the errors of RuleSet when the request fails, and runs the full path when code reads the failed rules', function (): void {
     $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(['items.*.name' => 'string|min:3'], ['items' => [['name' => 'ab']]]));
 
     expect($validator->errors()->keys())->toBe(['items.0.name'])
+        ->and($validator->getData())->toBe(['items' => [['name' => 'ab']]])
+        ->and(hasFullPathRules($validator))->toBeFalse()
         ->and($validator->failed())->toBe(['items.0.name' => ['Min' => ['3']]])
+        ->and($validator->errors()->keys())->toBe(['items.0.name'])
         ->and(hasFullPathRules($validator))->toBeTrue();
+});
+
+it('takes the errors of the full path when the engine cannot give them', function (array $rules, Closure $change): void {
+    $data = ['name' => 'bad', 'items' => [['name' => 'ab']]];
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest(stringKeyed($rules), $data));
+    $change($validator);
+
+    expect($validator::class)->toBe(PrevalidatedValidator::class)
+        ->and($validator->errors()->has('items.0.name'))->toBeTrue()
+        ->and(hasFullPathRules($validator))->toBeTrue();
+})->with([
+    'a custom rule on an item field' => [['items.*.name' => ['string', 'min:3', rejectsBad()]], static function (): void {}],
+    'a closure on a top-level field' => [['name' => [static function (): void {}], 'items.*.name' => 'string|min:3'], static function (): void {}],
+    'stopOnFirstFailure' => [['items.*.name' => 'string|min:3'], static fn (Validator $validator) => $validator->stopOnFirstFailure()],
+    'a changed message' => [['items.*.name' => 'string|min:3'], static fn (Validator $validator) => $validator->setCustomMessages(['min' => 'Short.'])],
+    'a changed attribute name' => [['items.*.name' => 'string|min:3'], static fn (Validator $validator) => $validator->setAttributeNames(['name' => 'x'])],
+    'a name for a value' => [['items.*.name' => 'string|min:3'], static fn (Validator $validator) => $validator->setValueNames(['name' => ['a' => 'b']])],
+    'a replacer' => [['items.*.name' => 'string|min:3'], static function (Validator $validator): void {
+        $validator->addReplacer('min', static fn (string $message): string => $message);
+    }],
+]);
+
+it('runs a closure on a top-level field once when the request fails', function (): void {
+    $runs = 0;
+    $rules = ['name' => ['string', static function () use (&$runs): void {
+        $runs++;
+    }], 'items.*.name' => 'string|min:3'];
+    $validator = ruleSetFirstValidator(plainRuleSetFirstRequest($rules, ['name' => 'a', 'items' => [['name' => 'ab']]]));
+
+    expect($validator->errors()->keys())->toBe(['items.0.name'])
+        ->and($validator->failed())->toHaveKey('items.0.name')
+        ->and($runs)->toBe(1);
 });
 
 /** Whether the validator of a request holds the expanded rules, which the engine of RuleSet does not need. */

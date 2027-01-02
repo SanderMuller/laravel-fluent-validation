@@ -710,7 +710,7 @@ final class RuleSet implements Arrayable, IteratorAggregate
         $runs = new CustomRuleRuns();
         [$topValidated, $laravelRules] = TopLevelValidation::fastValidated($this->ruleCompiler, $data, $engineRules->topRules, $runs);
         $topLevel = $topValidated === null
-            ? TopLevelValidation::run($data, $laravelRules, $messages, $attributes, $this->stopOnFirstFailure, $fail)
+            ? TopLevelValidation::run($data, $laravelRules, $messages, $attributes, $this->stopOnFirstFailure ? $fail : null)
             : new TopLevelResult($engineRules->topRules, $topValidated);
         $excludedFields = [];
 

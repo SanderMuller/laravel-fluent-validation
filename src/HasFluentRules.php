@@ -4,6 +4,7 @@ namespace SanderMuller\FluentValidation;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
+use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Validator;
 use ReflectionMethod;
 use ReflectionNamedType;
@@ -347,8 +348,8 @@ trait HasFluentRules
     /**
      * A validator that first validates with RuleSet's own engine, which takes
      * each item without an expansion of the wildcard rules. When the request
-     * fails there, the rules of the full path give Laravel's messages. Null
-     * for a precognitive request, for a resolver that changes Laravel's
+     * fails there, the engine gives the errors, or the rules of the full path
+     * do, see {@see EnginePass}. Null for a precognitive request, for a resolver that changes Laravel's
      * validator, when no rule has a wildcard, or when {@see RuleSetFirstGate}
      * does not allow the rules. Code that reads or changes the
      * rules, such as a hook of the request, gets the rules of the full path.
@@ -377,7 +378,7 @@ trait HasFluentRules
         $validator = PrevalidatedValidator::make(
             $base,
             $data,
-            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure): ?array => $closureResults->runWith(static fn (): ?array => EnginePass::validated($flatRules, $compiled, $data, $runs, $stopOnFirstFailure)),
+            static fn (CustomRuleRuns $runs, bool $stopOnFirstFailure, ?array $names): array|MessageBag|null => $closureResults->runWith(static fn (): array|MessageBag|null => EnginePass::validate($flatRules, $compiled, $data, $runs, $stopOnFirstFailure, $names)),
             $compiled,
             $this->messages(),
             $this->attributes(),
