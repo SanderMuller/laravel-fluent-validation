@@ -2,9 +2,10 @@
 
 namespace SanderMuller\FluentValidation\Internal;
 
+use Closure;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\MessageBag;
 use SanderMuller\FluentValidation\FastCheck\LaravelValidatorClass;
-use SanderMuller\FluentValidation\RuleSet;
 
 /**
  * Validates the rules of a form request with the engine of `RuleSet`, which
@@ -79,14 +80,22 @@ final class EnginePass
         return $engineRules->validatedData($topLevel, $excludedFields, $data, $wholeGroups);
     }
 
-    /** @param  array<string, mixed>  $compiledRules */
+    /**
+     * {@see RuleSetFirstGate} allows no other code of the application.
+     *
+     * @param  array<string, mixed>  $compiledRules
+     */
     private static function holdCustomRule(array $compiledRules): bool
     {
-        $wholeDataRules = new WholeDataRules();
-
         foreach ($compiledRules as $rule) {
-            if ($wholeDataRules->holdsApplicationCode($rule)) {
-                return true;
+            if (\is_string($rule)) {
+                continue;
+            }
+
+            foreach (\is_array($rule) ? $rule : [$rule] as $part) {
+                if ($part instanceof Closure || $part instanceof ValidationRule) {
+                    return true;
+                }
             }
         }
 
@@ -106,7 +115,7 @@ final class EnginePass
         /** @var array<string, string> $messages */
         /** @var array<string, string> $attributes */
         [$messages, $attributes] = $names;
-        [$ruleMessages, $ruleAttributes] = RuleSet::extractMetadata($topRules);
+        [$ruleMessages, $ruleAttributes] = RuleMetadata::extract($topRules);
 
         return [$messages + $ruleMessages, $attributes + $ruleAttributes];
     }
